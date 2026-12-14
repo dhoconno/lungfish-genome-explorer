@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "yale-strep-pneumo-2000-v1.0.0",
+  "display_name": "yale-strep-pneumo 2000 bp v1.0.0",
+  "description": "Primerscheme designed for the whole genome of Streptococcus pneumoniae",
+  "organism": "Streptococcus pneumoniae",
+  "primer_count": 2292,
+  "amplicon_count": 1146,
+  "amplicon_size": 2000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-strep-pneumo/2000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "f20677cb93dcbd627adf2e494a95051915055b6b502f796be22f4a7d549e65ed",
+    "contigs": [
+      {
+        "name": "NC_017592.1",
+        "length": 2036867
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "yale-strep-pneumo/2000/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Freddy Gonzalez",
+      "Isabella Distefano",
+      "Chaney Kalinich",
+      "Seth Redmond",
+      "Nathan Grubaugh"
+    ],
+    "citations": [],
+    "primer_bed_md5": "ca2090fa4c64b75fd5d83c2f7858908f",
+    "reference_fasta_md5": "fe6730ebb4572f3e7d3e6d7f9bf45bdb",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-strep-pneumo/2000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

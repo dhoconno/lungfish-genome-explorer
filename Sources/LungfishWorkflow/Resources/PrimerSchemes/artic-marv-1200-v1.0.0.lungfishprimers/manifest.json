@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "artic-marv-1200-v1.0.0",
+  "display_name": "artic-marv 1200 bp v1.0.0",
+  "description": "Genomes for MARV and RAVV were downloaded from Genbank, aligned using MAFFT and alignment was used as the input for primalscheme3.",
+  "organism": "Orthomarburgvirus marburgense",
+  "primer_count": 127,
+  "amplicon_count": 16,
+  "amplicon_size": 1200,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-marv/1200/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "154ae9e5348a8fd891f1c45896f5c4dd2b4b235014c5c71ed5a9a332d1ad971e",
+    "contigs": [
+      {
+        "name": "NC_001608.3",
+        "length": 19111
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-marv/1200/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTIC network",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "de08005c31adc3e9a3fcb713aaa298d8",
+    "reference_fasta_md5": "99fef270892d906f609712ec8d613381",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-marv/1200/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

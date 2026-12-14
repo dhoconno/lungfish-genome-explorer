@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "yale-tb-2000-v1.0.0",
+  "display_name": "yale-tb 2000 bp v1.0.0",
+  "description": "Primerscheme designed for the whole genome of Mycobacterium tuberculosis",
+  "organism": "Mycobacterium tuberculosis",
+  "primer_count": 5128,
+  "amplicon_count": 2564,
+  "amplicon_size": 2000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-tb/2000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "28f5c363661aa479d15b2c3c8f5c63a45141074e8637b87e2fd50731697f6d48",
+    "contigs": [
+      {
+        "name": "reference",
+        "length": 4411532
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "yale-tb/2000/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Chaney Kalinich",
+      "Freddy Gonzalez",
+      "Isabella Distefano",
+      "Seth Redmond",
+      "Nathan Grubaugh"
+    ],
+    "citations": [],
+    "primer_bed_md5": "7e720bec9e7f68eb367f5a67024a93b1",
+    "reference_fasta_md5": "a5cd7cf2ad058fcad2e341d285cf16d7",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-tb/2000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

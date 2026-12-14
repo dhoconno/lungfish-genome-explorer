@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "artic-pan-ebola-1000-v2.0.0-sudan",
+  "display_name": "artic-pan-ebola 1000 bp v2.0.0-sudan",
+  "organism": "Orthoebolavirus",
+  "primer_count": 167,
+  "amplicon_count": 19,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-sudan",
+  "version": "v2.0.0-sudan",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "06e18979d361528d0814eed3f833e27aaadbf857351828850df5ccd1e01a8df3",
+    "contigs": [
+      {
+        "name": "NC_006432.1",
+        "length": 18875
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-pan-ebola/1000/v2.0.0-sudan",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTICnetwork",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "9f8038810739640e56a3300cf51b1cf5",
+    "reference_fasta_md5": "8778d7e2a3a402635f261365d0c81e28",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-sudan",
+    "unmodified": true,
+    "aliases": []
+  }
+}

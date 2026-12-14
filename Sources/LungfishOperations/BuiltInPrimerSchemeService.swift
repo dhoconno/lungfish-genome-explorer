@@ -5,33 +5,22 @@
 import Foundation
 import LungfishCore
 import LungfishIO
+import LungfishWorkflow
 
-/// Enumerates built-in .lungfishprimers bundles shipped in the app's Resources.
+/// Enumerates the built-in .lungfishprimers bundles. They are a LungfishWorkflow resource, found through
+/// ``BuiltInPrimerSchemeLocator`` (which reads ``RuntimeResourceLocator``), so the app and `lungfish-cli` list the same
+/// schemes from one copy.
 public enum BuiltInPrimerSchemeService {
-    /// Returns built-in primer scheme bundles from the portable app resource root.
+    /// Returns the built-in primer scheme bundles, sorted by name.
     public static func listBuiltInSchemes() -> [PrimerSchemeBundle] {
-        guard let folderURL = RuntimeResourceLocator.path("PrimerSchemes", in: .app) else {
-            return []
-        }
-        return loadSchemes(from: folderURL)
+        AmpliconPrimerSchemeResolver.builtInSchemes()
     }
 
     /// Returns built-in schemes from an explicitly injected bundle.
     public static func listBuiltInSchemes(in bundle: Bundle) -> [PrimerSchemeBundle] {
         guard let resourceURL = bundle.resourceURL else { return [] }
-        return loadSchemes(
-            from: resourceURL.appendingPathComponent("PrimerSchemes", isDirectory: true)
+        return BuiltInPrimerSchemeLocator.schemes(
+            in: resourceURL.appendingPathComponent(BuiltInPrimerSchemeLocator.folderName, isDirectory: true)
         )
-    }
-
-    private static func loadSchemes(from folderURL: URL) -> [PrimerSchemeBundle] {
-        guard let contents = try? FileManager.default.contentsOfDirectory(
-            at: folderURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        ) else { return [] }
-
-        return contents
-            .filter { $0.pathExtension == "lungfishprimers" }
-            .compactMap { try? PrimerSchemeBundle.load(from: $0) }
-            .sorted { $0.manifest.name < $1.manifest.name }
     }
 }

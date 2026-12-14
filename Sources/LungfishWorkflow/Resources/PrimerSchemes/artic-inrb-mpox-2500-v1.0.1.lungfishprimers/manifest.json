@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "artic-inrb-mpox-2500-v1.0.1",
+  "display_name": "artic-inrb-mpox 2500 bp v1.0.1",
+  "description": "A rebalanced version of artic-inrb-mpox/2500/v1.0.0",
+  "organism": "Monkeypox virus",
+  "primer_count": 147,
+  "amplicon_count": 71,
+  "amplicon_size": 2500,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.1",
+  "version": "v1.0.1",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "8f9ba70e30a0e373f39ffba4cb95ef3da3c3a3b8acc41751cca1ced2ed928ebb",
+    "contigs": [
+      {
+        "name": "KJ642613.1_masked",
+        "length": 196442
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-inrb-mpox/2500/v1.0.1",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTIC network",
+      "INRB",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "cd8a4ef1c4ab66b4e4cae8f0abc3f2d2",
+    "reference_fasta_md5": "7ca540c38981c844710721e5165d2b77",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.1",
+    "unmodified": true,
+    "aliases": []
+  }
+}

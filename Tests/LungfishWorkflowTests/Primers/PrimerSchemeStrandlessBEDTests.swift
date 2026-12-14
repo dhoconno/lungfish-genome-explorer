@@ -35,7 +35,7 @@ final class PrimerSchemeStrandlessBEDTests: XCTestCase {
     /// The 218 lines of LGE's bundled ARTIC V3 scheme, 6 columns each, alternate primers (`_LEFT_alt0`) included.
     static func bundledV3Lines() throws -> [String] {
         let url = repositoryRoot.appendingPathComponent(
-            "Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-nCoV-2019-V3.lungfishprimers/primers.bed")
+            "Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-nCoV-2019-V3.lungfishprimers/primers.bed")
         return try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
     }
 

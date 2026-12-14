@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "varvamp-hev3-ch1-m-i-uc-l-1000-v1.0.0",
+  "display_name": "varvamp-hev3-ch1-m-i-uc-l 1000 bp v1.0.0",
+  "description": "Pan-specfic primer scheme for HEV genotype 3 ch1, m, i, uc, l designed with varVAMP on the basis of full length genomes. The design utilizes degenerated primers and was validated on clinical samples and isolates.",
+  "organism": "Hepatitis E virus",
+  "primer_count": 12,
+  "amplicon_count": 6,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hev3-ch1-m-i-uc-l/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "8b57737b89c041adf809f6d6ccfa35319a35b906aad57f713debff6a8f0c5cfb",
+    "contigs": [
+      {
+        "name": "ambiguous_consensus",
+        "length": 7120
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "varvamp-hev3-ch1-m-i-uc-l/1000/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Jonas Fuchs"
+    ],
+    "citations": [],
+    "primer_bed_md5": "1376c891fc6bc631698877ee9edb3cfc",
+    "reference_fasta_md5": "cb7e70c64382a1a8434ab3923a6265c9",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hev3-ch1-m-i-uc-l/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

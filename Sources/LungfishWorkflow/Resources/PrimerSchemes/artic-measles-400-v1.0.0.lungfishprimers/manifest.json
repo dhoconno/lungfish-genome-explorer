@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "name": "artic-measles-400-v1.0.0",
+  "display_name": "artic-measles 400 bp v1.0.0",
+  "description": "A pan Measles morbillivirus scheme. All full length genomes have been downloaded and phylogenetically downsampled to 0.95 RTL.",
+  "organism": "Measles morbillivirus",
+  "primer_count": 374,
+  "amplicon_count": 47,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-measles/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "85699642c936b33d5506e18a966fb1d0da8318e77b66d6d1d83ea934b5da636e",
+    "contigs": [
+      {
+        "name": "NC_001498.1",
+        "length": 15894
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-measles/400/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Chris Kent",
+      "Quick Lab"
+    ],
+    "citations": [
+      "https://doi.org/10.1101/2024.12.20.629611"
+    ],
+    "primer_bed_md5": "b75c16322b1e1c5e606917b5653c01f1",
+    "reference_fasta_md5": "64a52bcc7c18986db1c11813db518390",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-measles/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

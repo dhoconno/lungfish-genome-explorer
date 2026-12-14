@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "name": "rsva-rsvb-1000-v1.0.0",
+  "display_name": "rsva-rsvb 1000 bp v1.0.0",
+  "description": "A Scheme for RSVA and RSVB. Schemes can be used separately or multiplexed",
+  "organism": "Human respiratory syncytial virus",
+  "primer_count": 315,
+  "amplicon_count": 39,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/rsva-rsvb/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "d69f3bae759b3c893234973d26b0f00f02fb7decb5d611ecd889462df99bead3",
+    "contigs": [
+      {
+        "name": "NC_038235.1",
+        "length": 15222
+      },
+      {
+        "name": "NC_001781.1",
+        "length": 15225
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "rsva-rsvb/1000/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Quick-lab",
+      "BCCDC"
+    ],
+    "citations": [],
+    "primer_bed_md5": "86ade75b8623839e69b0999ef9dbc0a0",
+    "reference_fasta_md5": "7e5199236195a5fb3a61b552225e9432",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/rsva-rsvb/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

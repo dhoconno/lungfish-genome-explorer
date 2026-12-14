@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "artic-pan-ebola-1000-v1.0.0",
+  "display_name": "artic-pan-ebola 1000 bp v1.0.0",
+  "organism": "Orthoebolavirus",
+  "primer_count": 129,
+  "amplicon_count": 19,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "4a43f697b31ec2525e65c08dcd9c6cb7f5ed5c9ba1dd254fe89ca621e43b7a2d",
+    "contigs": [
+      {
+        "name": "NC_006432.1",
+        "length": 18875
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-pan-ebola/1000/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "artic",
+      "quick-lab"
+    ],
+    "citations": [
+      "https://virological.org/t/near-real-time-genomic-characterization-of-the-2025-sudan-ebolavirus-outbreak-in-uganda-s-index-case-insights-into-evolutionary-origins/990"
+    ],
+    "primer_bed_md5": "6b9554c28693b521cfbe2246091c61af",
+    "reference_fasta_md5": "c5432a6813f9a2604ea5e5e2bb94508e",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

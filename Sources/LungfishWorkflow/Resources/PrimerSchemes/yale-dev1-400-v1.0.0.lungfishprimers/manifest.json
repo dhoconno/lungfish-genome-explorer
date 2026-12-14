@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "name": "yale-dev1-400-v1.0.0",
+  "display_name": "yale-dev1 400 bp v1.0.0",
+  "description": "Primer scheme for dengue virus serotype 1",
+  "organism": "Dengue virus type 1",
+  "primer_count": 70,
+  "amplicon_count": 35,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-dev1/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "d1d7aa3ecf89675179644c4750292ec4bd67fd94aeff9ebad4f6dace0390f20b",
+    "contigs": [
+      {
+        "name": "NC_001477.1",
+        "length": 10735
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "yale-dev1/400/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Chantal Vogels",
+      "Verity Hill",
+      "Mallery I Breban",
+      "Chrispin Chaguza",
+      "Afeez Sodeinde",
+      "Emma Taylor-Salmon",
+      "Abigail J. Porzucek",
+      "Nathan D Grubaugh"
+    ],
+    "citations": [
+      "https://doi.org/10.1186/s12864-024-10350-x"
+    ],
+    "primer_bed_md5": "d9313af2b6e87cf9afc0fee4d17ebeb0",
+    "reference_fasta_md5": "cad1eaac8e6d90db62c25c8a8b9a644b",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-dev1/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

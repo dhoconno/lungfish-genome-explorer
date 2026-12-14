@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "marv-2023-1000-v1.0.0",
+  "display_name": "marv-2023 1000 bp v1.0.0",
+  "description": "A scheme generated in response to the Marburg virus outbreak, currently (2023) reported in Equatorial Guinea and Cameroon",
+  "organism": "Orthomarburgvirus marburgense",
+  "primer_count": 138,
+  "amplicon_count": 22,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/marv-2023/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "914bbacc506b902b5ebb673694c27fab7da7a8ee4f9f940572712ab26f94f15e",
+    "contigs": [
+      {
+        "name": "MT586762.1",
+        "length": 19105
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "marv-2023/1000/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Chris Kent",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "dd71caa5dfb12f963704396ca3ecd28c",
+    "reference_fasta_md5": "2bca0f13c96d85bc48acaa1522531540",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/marv-2023/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

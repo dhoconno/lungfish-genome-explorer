@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "ont-midnight-sars-cov-2-1200-v3.0.0",
+  "display_name": "ont-midnight-sars-cov-2 1200 bp v3.0.0",
+  "description": "Accomodates Omicron BA.2",
+  "organism": "sars-cov-2",
+  "primer_count": 63,
+  "amplicon_count": 29,
+  "amplicon_size": 1200,
+  "source": "built-in",
+  "source_url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/ont-midnight-sars-cov-2/1200/v3.0.0",
+  "version": "v3.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "pha4ge/primer-schemes",
+    "commit": "2d25c497c88392fef6235afec28d32889ef0aea4",
+    "id": "ont-midnight-sars-cov-2/1200/v3.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Nikki Freed",
+      "Olin Silander",
+      "Oxford Nanopore Technologies"
+    ],
+    "citations": [
+      "https://dx.doi.org/10.17504/protocols.io.bwyppfvn"
+    ],
+    "url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/ont-midnight-sars-cov-2/1200/v3.0.0",
+    "unmodified": true,
+    "aliases": [
+      "Midnight-ONT/V3"
+    ]
+  }
+}

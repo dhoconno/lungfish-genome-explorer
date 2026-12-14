@@ -85,7 +85,7 @@ final class ViralReconReferenceAnnotationRealRunTests: XCTestCase {
             reference: .genome(ViralReconReferenceCatalog.canonicalAccession),
             primer: try ViralReconWizardPrimerStaging.stageForCanonicalReference(
                 primerBundleURL: repository.appendingPathComponent(
-                    "Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-nCoV-2019-V3.lungfishprimers",
+                    "Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-nCoV-2019-V3.lungfishprimers",
                     isDirectory: true
                 ),
                 projectURL: project,

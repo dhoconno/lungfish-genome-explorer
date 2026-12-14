@@ -1,0 +1,75 @@
+{
+  "schema_version": 2,
+  "name": "nomads-mvp-p-falciparum-1000-v1.0.0",
+  "display_name": "nomads-mvp-p-falciparum 1000 bp v1.0.0",
+  "description": "The NOMADS Minimum Viable Panel (MVP) approach enables rapid genomic surveillance of P. falciparum malaria using targeted nanopore sequencing. It includes amplicons targeting key antimalarial drug resistance genes (pfcrt, pfdhfr, pfdhps, pfkelch13, pfmdr1), rapid diagnostic test (RDT) antigens (pfhrp2, pfhrp3), a high diversity gene (pfama1), and the RTS'S vaccine target (pfcsp).",
+  "organism": "Plasmodium falciparum",
+  "primer_count": 20,
+  "amplicon_count": 10,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/nomads-mvp-p-falciparum/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "64bc881c2a9622c0407d302fc91752c25ab33bfbcbd27411b224bd13d32e1782",
+    "contigs": [
+      {
+        "name": "Pf3D7_03_v3_221191.222464",
+        "length": 1474
+      },
+      {
+        "name": "Pf3D7_04_v3_747914.749319",
+        "length": 1606
+      },
+      {
+        "name": "Pf3D7_05_v3_958023.958627",
+        "length": 805
+      },
+      {
+        "name": "Pf3D7_05_v3_960789.961724",
+        "length": 1136
+      },
+      {
+        "name": "Pf3D7_07_v3_403261.403953",
+        "length": 893
+      },
+      {
+        "name": "Pf3D7_08_v3_1373966.1375262",
+        "length": 1497
+      },
+      {
+        "name": "Pf3D7_08_v3_549324.550651",
+        "length": 1528
+      },
+      {
+        "name": "Pf3D7_11_v3_1294075.1294901",
+        "length": 1027
+      },
+      {
+        "name": "Pf3D7_13_v3_1724568.1725854",
+        "length": 1487
+      },
+      {
+        "name": "Pf3D7_13_v3_2840451.2841667",
+        "length": 1417
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "nomads-mvp-p-falciparum/1000/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "NOMADS"
+    ],
+    "citations": [],
+    "primer_bed_md5": "ed7ae7a624d8c45ee9dfee7c9b27d492",
+    "reference_fasta_md5": "85ef62556308c0663ed14e88d45467b9",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/nomads-mvp-p-falciparum/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

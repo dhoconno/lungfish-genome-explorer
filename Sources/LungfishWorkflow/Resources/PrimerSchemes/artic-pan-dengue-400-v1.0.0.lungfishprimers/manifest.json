@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "artic-pan-dengue-400-v1.0.0",
+  "display_name": "artic-pan-dengue 400 bp v1.0.0",
+  "description": "A 400bp scheme designed to work for all dengue subtypes",
+  "organism": "Dengue virus",
+  "primer_count": 368,
+  "amplicon_count": 29,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-dengue/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "7d3afa501aab4a4caa1e49c3b738bfd3b39fdc189b2768902465332eac311d29",
+    "contigs": [
+      {
+        "name": "MZ857203.1_KAJP2_Gambia_2010",
+        "length": 10179
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-pan-dengue/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTIC-network",
+      "DeZi Network"
+    ],
+    "citations": [],
+    "primer_bed_md5": "6ea45a1d1a65daee4bf3254e56accc0c",
+    "reference_fasta_md5": "a31748c927951fe164172d3b8232f07d",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-dengue/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

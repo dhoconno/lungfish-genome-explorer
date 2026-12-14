@@ -8,9 +8,9 @@ mkdir -p "$OUT"
 # first; fall back to the swift-package build bundle layout used by the
 # `.build/{debug,release}/lungfish-cli` binaries.
 LUNGFISH_DIR=$(cd "$(dirname "$LUNGFISH")" && pwd)
-SHIPPED_PRIMER_PATH="$LUNGFISH_DIR/../Resources/LungfishGenomeBrowser_LungfishApp.bundle/Contents/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers"
-SPM_APP_PRIMER_PATH="$LUNGFISH_DIR/../Resources/LungfishGenomeBrowser_LungfishApp.bundle/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers"
-SPM_PRIMER_PATH="$LUNGFISH_DIR/LungfishGenomeBrowser_LungfishApp.bundle/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers"
+SHIPPED_PRIMER_PATH="$LUNGFISH_DIR/../Resources/LungfishGenomeBrowser_LungfishWorkflow.bundle/Contents/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers"
+SPM_APP_PRIMER_PATH="$LUNGFISH_DIR/../Resources/LungfishGenomeBrowser_LungfishWorkflow.bundle/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers"
+SPM_PRIMER_PATH="$LUNGFISH_DIR/LungfishGenomeBrowser_LungfishWorkflow.bundle/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers"
 if [ -d "$SHIPPED_PRIMER_PATH" ]; then
     PRIMER_SCHEME="$SHIPPED_PRIMER_PATH"
 elif [ -d "$SPM_APP_PRIMER_PATH" ]; then

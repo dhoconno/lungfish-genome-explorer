@@ -20,7 +20,7 @@ final class FastqAmpliconDownsampleSet8ConformanceTests: XCTestCase {
     /// The app's built-in ARTIC SARS-CoV-2 V4.1 bundle, whose amplicons are A2's A41 amplicons.
     private static let articV41 = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
-        .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers")
+        .appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers")
     private var folder: URL!
 
     override func setUpWithError() throws {

@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "artic-yfv-west-east-africa-400-v1.0.0",
+  "display_name": "artic-yfv-west-east-africa 400 bp v1.0.0",
+  "description": "PrimerScheme for yellow fever virus (yfv). Targeted to both east and west african strains.",
+  "organism": "Yellow fever virus",
+  "primer_count": 303,
+  "amplicon_count": 30,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-yfv-west-east-africa/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "40d77559ea539ac841aa0f39e02a84234aa54529b29631c0be8ca9ab740f9bec",
+    "contigs": [
+      {
+        "name": "PQ441953.1",
+        "length": 10626
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-yfv-west-east-africa/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "quick-lab",
+      "artic-network"
+    ],
+    "citations": [],
+    "primer_bed_md5": "f061bf40a679846f0036ec8a9242d281",
+    "reference_fasta_md5": "b687d08a0227ccb08f2b79a9b7a0db1c",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-yfv-west-east-africa/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

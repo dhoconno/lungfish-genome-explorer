@@ -219,13 +219,13 @@ final class FastqAmpliconDownsampleProcessTests: XCTestCase {
         let bundle = try writeLabBundle()
         let bed = try String(contentsOf: bundle.appendingPathComponent("primers.bed"), encoding: .utf8)
         var lines = bed.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        lines[1] = lines[1].split(separator: "\t").prefix(5).joined(separator: "\t")
+        lines[1] = lines[1].split(separator: "\t").prefix(3).joined(separator: "\t")
         try lines.joined(separator: "\n").write(to: bundle.appendingPathComponent("primers.bed"), atomically: true, encoding: .utf8)
 
         let outcome = try await runToEnd(arguments(primerBED: false) + ["--primer-scheme", bundle.path])
         XCTAssertEqual(outcome.status, 65, outcome.stderr)
         XCTAssertEqual(outcome.last["error"] as? String,
-                       "Line 2 of Lab-V1.lungfishprimers/primers.bed has 5 columns. A primer BED line has 6 or 7.")
+                       "Line 2 of Lab-V1.lungfishprimers/primers.bed has 3 columns. A primer BED line has 4 to 8.")
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("minimap2-ran").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: child.path), "a refused run writes no child")
     }

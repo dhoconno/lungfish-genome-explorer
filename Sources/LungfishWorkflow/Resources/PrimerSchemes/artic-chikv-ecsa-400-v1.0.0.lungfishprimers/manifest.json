@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "artic-chikv-ecsa-400-v1.0.0",
+  "display_name": "artic-chikv-ecsa 400 bp v1.0.0",
+  "organism": "Chikungunya virus",
+  "primer_count": 105,
+  "amplicon_count": 33,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-chikv-ecsa/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "1717f232598af334f59d88c8f0d74f776ccae0d22b62b19f736b22ba111caa43",
+    "contigs": [
+      {
+        "name": "hChikV_Angola_NIID_NIID54_2016",
+        "length": 11237
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-chikv-ecsa/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "quick-lab",
+      "artic-network"
+    ],
+    "citations": [],
+    "primer_bed_md5": "5baff1de9489d4f3a62759bee611b8ea",
+    "reference_fasta_md5": "910eddd8a3e7b1b29a63ba24c48cf098",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-chikv-ecsa/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

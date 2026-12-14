@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "pan-measles-1000-v1.0.0",
+  "display_name": "pan-measles 1000 bp v1.0.0",
+  "organism": "Measles morbillivirus",
+  "primer_count": 132,
+  "amplicon_count": 20,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/pan-measles/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "85699642c936b33d5506e18a966fb1d0da8318e77b66d6d1d83ea934b5da636e",
+    "contigs": [
+      {
+        "name": "NC_001498.1",
+        "length": 15894
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "pan-measles/1000/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "artic network",
+      "quick lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "33c3448c2f09aed2166c0e22848866a9",
+    "reference_fasta_md5": "64a52bcc7c18986db1c11813db518390",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/pan-measles/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

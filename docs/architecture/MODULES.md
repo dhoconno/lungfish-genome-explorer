@@ -31,7 +31,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTaxTriageUI | library | Sources/LungfishTaxTriageUI | 5 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTaxonomyUI | library | Sources/LungfishTaxonomyUI | 15 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
-| LungfishWorkflow | library | Sources/LungfishWorkflow | 1677 | LungfishCore, LungfishIO |
+| LungfishWorkflow | library | Sources/LungfishWorkflow | 1680 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
@@ -2304,6 +2304,7 @@ None.
 - `AmpliconPrimerBEDReport` class, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `AmpliconPrimerBEDStage` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `AmpliconPrimerInputs` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerSchemeResolver.swift`
+- `AmpliconPrimerName` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerName.swift`
 - `AmpliconPrimerScheme` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerScheme.swift`
 - `AmpliconPrimerSchemeResolver` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerSchemeResolver.swift`
 - `AmpliconQualityFloorUnit` enum, `Sources/LungfishWorkflow/AmpliconDownsampling/AmpliconDownsamplingDefaults.swift`
@@ -2454,6 +2455,7 @@ None.
 - `BrackenProfileState` enum, `Sources/LungfishWorkflow/Metagenomics/BrackenProfileModels.swift`
 - `BrackenRankRequest` enum, `Sources/LungfishWorkflow/Metagenomics/BrackenProfileModels.swift`
 - `BrackenRankResolutionSource` enum, `Sources/LungfishWorkflow/Metagenomics/BrackenProfileModels.swift`
+- `BuiltInPrimerSchemeLocator` enum, `Sources/LungfishWorkflow/Primers/BuiltInPrimerSchemeLocator.swift`
 - `BundleAlignmentFilterResult` struct, `Sources/LungfishWorkflow/Alignment/BundleAlignmentFilterService.swift`
 - `BundleAlignmentFilterService` class, `Sources/LungfishWorkflow/Alignment/BundleAlignmentFilterService.swift`
 - `BundleAlignmentFilterServiceError` enum, `Sources/LungfishWorkflow/Alignment/BundleAlignmentFilterService.swift`
@@ -3794,6 +3796,7 @@ None.
 - `ViralReconParameterSchema` enum, `Sources/LungfishWorkflow/ViralRecon/ViralReconParameterSchema.swift`
 - `ViralReconPlatform` enum, `Sources/LungfishWorkflow/ViralRecon/ViralReconRunRequest.swift`
 - `ViralReconPreparedIlluminaSamples` struct, `Sources/LungfishWorkflow/ViralRecon/ViralReconReadPairing.swift`
+- `ViralReconPrimerSchemePolicy` enum, `Sources/LungfishWorkflow/ViralRecon/ViralReconPrimerSchemePolicy.swift`
 - `ViralReconPrimerSelection` struct, `Sources/LungfishWorkflow/ViralRecon/ViralReconRunRequest.swift`
 - `ViralReconPrimerStager` enum, `Sources/LungfishWorkflow/ViralRecon/ViralReconPrimerStager.swift`
 - `ViralReconProtocol` enum, `Sources/LungfishWorkflow/ViralRecon/ViralReconRunRequest.swift`

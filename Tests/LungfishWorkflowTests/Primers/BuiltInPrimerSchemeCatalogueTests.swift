@@ -31,7 +31,7 @@ final class BuiltInPrimerSchemeCatalogueTests: XCTestCase {
         XCTAssertTrue(names.isSuperset(of: [
             "ARTIC-SARS-CoV-2-V5.3.2", "ARTIC-SARS-CoV-2-V4.1", "ARTIC-SARS-CoV-2-V4", "ARTIC-nCoV-2019-V3",
             "Midnight-1200-V1", "NEB-VarSkip-vss1", "NEB-VarSkip-Long-vsl1", "QIASeqDIRECT-SARS2",
-            "artic-sars-cov-2-400-v5.4.2", "artic-inrb-mpox-2500-v1.0.1", "artic-flu-a-1200-v1.0.0",
+            "artic-sars-cov-2-400-v5.4.2", "artic-inrb-mpox-2500-v1.0.1", "artic-flu-a-800-v1.0.0",
             "midnight-sars-cov-2-1200-v2.0.0", "ont-midnight-sars-cov-2-1200-v3.0.0", "ARTIC-ZaireEbola-V3",
             "ZiBRA-ZikaAsian-V1",
         ]), "missing: \(Set(["artic-sars-cov-2-400-v5.4.2", "ARTIC-ZaireEbola-V3"]).subtracting(names))")

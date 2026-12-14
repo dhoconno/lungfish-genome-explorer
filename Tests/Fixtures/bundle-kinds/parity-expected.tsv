@@ -28,14 +28,14 @@ probe	fixture-msa-in-project	inside fixture-project-sarscov2-mafft, Multiple Seq
 probe	fixture-msa-compat-record-only	Tests/Fixtures/provenance-compat/cases/s4-msa-mafft-2026-05/Multiple Sequence Alignments/sars-cov-2-genomes-mafft.lungfishmsa
 probe	fixture-mhcref-compat-record-only	Tests/Fixtures/provenance-compat/cases/s4-mcm-mhcref-shipped/MCM-MHC-miSeq-20260617.lungfishmhcref
 probe	fixture-mhcref-mcm-resource	Sources/LungfishWorkflow/Resources/MCMHaplotyping/MCM-MHC-miSeq-20260617.lungfishmhcref
-probe	fixture-primers-artic-sars-cov-2-v4.1	Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers
-probe	fixture-primers-artic-sars-cov-2-v4	Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.lungfishprimers
-probe	fixture-primers-artic-sars-cov-2-v5.3.2	Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers
-probe	fixture-primers-artic-ncov-2019-v3	Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-nCoV-2019-V3.lungfishprimers
-probe	fixture-primers-midnight-1200-v1	Sources/LungfishApp/Resources/PrimerSchemes/Midnight-1200-V1.lungfishprimers
-probe	fixture-primers-neb-varskip-long-vsl1	Sources/LungfishApp/Resources/PrimerSchemes/NEB-VarSkip-Long-vsl1.lungfishprimers
-probe	fixture-primers-neb-varskip-vss1	Sources/LungfishApp/Resources/PrimerSchemes/NEB-VarSkip-vss1.lungfishprimers
-probe	fixture-primers-qiaseqdirect-sars2	Sources/LungfishApp/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers
+probe	fixture-primers-artic-sars-cov-2-v4.1	Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers
+probe	fixture-primers-artic-sars-cov-2-v4	Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.lungfishprimers
+probe	fixture-primers-artic-sars-cov-2-v5.3.2	Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers
+probe	fixture-primers-artic-ncov-2019-v3	Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-nCoV-2019-V3.lungfishprimers
+probe	fixture-primers-midnight-1200-v1	Sources/LungfishWorkflow/Resources/PrimerSchemes/Midnight-1200-V1.lungfishprimers
+probe	fixture-primers-neb-varskip-long-vsl1	Sources/LungfishWorkflow/Resources/PrimerSchemes/NEB-VarSkip-Long-vsl1.lungfishprimers
+probe	fixture-primers-neb-varskip-vss1	Sources/LungfishWorkflow/Resources/PrimerSchemes/NEB-VarSkip-vss1.lungfishprimers
+probe	fixture-primers-qiaseqdirect-sars2	Sources/LungfishWorkflow/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers
 probe	fixture-primers-iotests-valid-simple	Tests/LungfishIOTests/Resources/primerschemes/valid-simple.lungfishprimers
 probe	fixture-primers-workflowtests-mt192765	Tests/LungfishWorkflowTests/Resources/primerschemes/mt192765-integration.lungfishprimers
 probe	fixture-primers-workflowtests-valid-simple	Tests/LungfishWorkflowTests/Resources/primerschemes/valid-simple.lungfishprimers

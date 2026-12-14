@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "artic-dezi-pan-denv-1000-v1.0.0",
+  "display_name": "artic-dezi-pan-denv 1000 bp v1.0.0",
+  "description": "A scheme designed to target all Dengue serotypes using the PrimerDownSampling",
+  "organism": "Dengue virus",
+  "primer_count": 332,
+  "amplicon_count": 11,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-dezi-pan-denv/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "ecc0afee8ff7dac25d2147de3a37625964f34c8d93ec1ef931ead81097af0563",
+    "contigs": [
+      {
+        "name": "NC_002640.1",
+        "length": 10649
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-dezi-pan-denv/1000/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTIC network"
+    ],
+    "citations": [],
+    "primer_bed_md5": "aa545cf285fabb077d88e234d7e78956",
+    "reference_fasta_md5": "7ceaa553e3a3b727eb90f8de660c28ff",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-dezi-pan-denv/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

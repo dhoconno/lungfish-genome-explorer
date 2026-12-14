@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "artic-inrb-mpox-2500-v1.0.0-cladeiib",
+  "display_name": "artic-inrb-mpox 2500 bp v1.0.0-cladeiib",
+  "description": "Clade I genomes were aligned to clade I reference and Clade II genomes were aligned to clade II reference with squirrel. The two clades were consensus aligned using MAFFT and the alignment was used as the input for primalscheme3. BED files for each clade using primalbedtools",
+  "organism": "Monkeypox virus",
+  "primer_count": 147,
+  "amplicon_count": 71,
+  "amplicon_size": 2500,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0-cladeiib",
+  "version": "v1.0.0-cladeiib",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "37fe338f33533b6057ee7b5a762095262ede996bdac35c7662d8aed6022b9242",
+    "contigs": [
+      {
+        "name": "NC_063383.1_masked",
+        "length": 197209
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-inrb-mpox/2500/v1.0.0-cladeiib",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTIC network",
+      "INRB",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "209d92e5d0354854064f6ef1c2e5e3d8",
+    "reference_fasta_md5": "b6d72272045e76ca501cbb5371dd5a9d",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0-cladeiib",
+    "unmodified": true,
+    "aliases": []
+  }
+}

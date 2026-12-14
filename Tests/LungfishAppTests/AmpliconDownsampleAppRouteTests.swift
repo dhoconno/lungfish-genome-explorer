@@ -252,6 +252,8 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
         )
         let folder = root.appendingPathComponent("Lab Scheme.lungfishprimers", isDirectory: true)
         try FileManager.default.copyItem(at: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"), to: folder)
+        // A lab copy without the built-in's reference.fasta, so it asks for one (F10 gives every built-in its own).
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("reference.fasta"))
         let name = try PrimerSchemeBundle.load(from: folder).manifest.name
 
         state.chooseAmpliconDownsampleSchemeFolder(folder)
@@ -301,9 +303,10 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
 
     // MARK: - The primer scheme is required (F9)
 
-    /// The primer BED route is the only route, so Run stays off on every platform until a primer scheme and its
-    /// reference sequence are chosen, and the request then carries both.
-    @MainActor func testEveryPlatformNeedsAPrimerSchemeAndItsReference() throws {
+    /// The primer BED route is the only route, so Run stays off on every platform until a primer scheme is chosen. Every
+    /// built-in scheme holds its reference sequence (F10), so picking one fills the reference and the request names the
+    /// scheme with no --reference.
+    @MainActor func testEveryPlatformNeedsAPrimerSchemeAndABuiltInBringsItsReference() throws {
         let parent = try makeParentBundle(named: "S1")
         for platform in AmpliconPlatformChoice.allCases {
             let state = FASTQOperationDialogState(
@@ -314,14 +317,12 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
             XCTAssertNil(state.ampliconDownsampleLaunchRequest, "\(platform.rawValue): Run stays off")
             let scheme = try XCTUnwrap(state.ampliconDownsampleSchemes.builtIn.first)
             state.selectAmpliconDownsampleScheme(scheme.manifest.name)
-            XCTAssertEqual(state.ampliconDownsampleValidationMessage, "Select a reference sequence for this primer scheme.",
-                           platform.rawValue)
-            state.ampliconDownsampleSettings.referencePath = "/r/ref.fasta"
-            XCTAssertNil(state.ampliconDownsampleValidationMessage, platform.rawValue)
+            XCTAssertNil(state.ampliconDownsampleValidationMessage, "\(platform.rawValue): the scheme brings its reference")
+            XCTAssertFalse(state.ampliconDownsamplePrimerInput.needsReference, platform.rawValue)
             let request = try XCTUnwrap(state.ampliconDownsampleRequest, platform.rawValue)
             XCTAssertEqual(request.primerScheme, scheme.manifest.name, "\(platform.rawValue): a built-in scheme goes by its name")
             XCTAssertNil(request.primerBEDPath, platform.rawValue)
-            XCTAssertEqual(request.referencePath, "/r/ref.fasta", platform.rawValue)
+            XCTAssertNil(request.referencePath, platform.rawValue)
         }
     }
 
@@ -366,7 +367,7 @@ final class AmpliconDownsampleAppRouteTests: XCTestCase {
 
     private static func builtInScheme(_ name: String) -> URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)
+            .appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)
     }
 
     private func makeParentBundle(named name: String, in folder: URL? = nil) throws -> URL {

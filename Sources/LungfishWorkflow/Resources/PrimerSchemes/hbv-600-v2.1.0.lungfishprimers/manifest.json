@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "hbv-600-v2.1.0",
+  "display_name": "hbv 600 bp v2.1.0",
+  "description": "Contains additional Spike in primers for clades G and H",
+  "organism": "Hepatitis B virus",
+  "primer_count": 132,
+  "amplicon_count": 6,
+  "amplicon_size": 600,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hbv/600/v2.1.0",
+  "version": "v2.1.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "772fadf4a4064d2576c459102de296c193944742e9822eb315606875492d0b36",
+    "contigs": [
+      {
+        "name": "X02763",
+        "length": 3221
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "hbv/600/v2.1.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Dr Sheila Lumley",
+      "Chris Kent",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "d186c8414c5299e6a648bd0af83c6474",
+    "reference_fasta_md5": "b01f2e0109981e19316692538f57b4d9",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hbv/600/v2.1.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

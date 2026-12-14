@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "name": "yale-mpox-2000-v1.0.0",
+  "display_name": "yale-mpox 2000 bp v1.0.0",
+  "description": "Primerscheme designed for the global outbreak of human Monkeypox virus (hMPXV)",
+  "organism": "Monkeypox virus",
+  "primer_count": 326,
+  "amplicon_count": 163,
+  "amplicon_size": 2000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "d89e86982a1c513206c4d219d20da23de32e98d4370a89eb928713d8ea9fd46a",
+    "contigs": [
+      {
+        "name": "MT903345",
+        "length": 197205
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "yale-mpox/2000/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Nicholas F.G. Chen",
+      "Luc Gagne",
+      "Glen R. Gallagher",
+      "Chantal B.F. Vogels"
+    ],
+    "citations": [
+      "https://doi.org/10.1371/journal.pbio.3002151"
+    ],
+    "primer_bed_md5": "f9fe29b44517167f18f9eaf66a141c44",
+    "reference_fasta_md5": "585ffed8901fb4478dae3b9895e14376",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

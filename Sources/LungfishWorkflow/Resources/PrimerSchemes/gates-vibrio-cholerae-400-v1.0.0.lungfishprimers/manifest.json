@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "gates-vibrio-cholerae-400-v1.0.0",
+  "display_name": "gates-vibrio-cholerae 400 bp v1.0.0",
+  "organism": "Vibrio cholerae",
+  "primer_count": 529,
+  "amplicon_count": 262,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/gates-vibrio-cholerae/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "c22b58f12ccdcda30669be4b089e8d578c33bc5d6ffc2b8309ede342371448e2",
+    "contigs": [
+      {
+        "name": "AE003852",
+        "length": 2961182
+      },
+      {
+        "name": "AE003853",
+        "length": 1072319
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "gates-vibrio-cholerae/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Alvaro Garcia-Delgado",
+      "Christopher Kent"
+    ],
+    "citations": [],
+    "primer_bed_md5": "7ab3e7c75a338c6f96b42ec146e10428",
+    "reference_fasta_md5": "d8f8056e7fa74a98548e499b70071fb8",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/gates-vibrio-cholerae/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

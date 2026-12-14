@@ -29,12 +29,11 @@ public struct AmpliconPrimerInputs: Sendable, Equatable {
 /// is used with no code change.
 ///
 /// A bundle's reference is the FASTA given with it, else the `reference.fasta` the bundle holds. Nothing is fetched.
-/// Built-in bundles are read from `PrimerSchemes` in the Workflow resources and then in the app's resources
-/// (``RuntimeResourceLocator``). The CLI reaches the app's resources only when it runs from the app
-/// (`Lungfish.app/Contents/MacOS/lungfish-cli`) or beside a built app resource bundle.
+/// Built-in bundles are read from `PrimerSchemes` in the Workflow resources through ``BuiltInPrimerSchemeLocator``,
+/// which the app and every CLI build reach (F10).
 public enum AmpliconPrimerSchemeResolver {
     /// The reference FASTA a bundle may hold beside `primers.bed`.
-    public static let referenceFilename = "reference.fasta"
+    public static let referenceFilename = PrimerSchemeBundle.referenceFilename
     /// The folder extension of a primer scheme bundle.
     public static let bundleExtension = "lungfishprimers"
     /// The resources folder that holds the built-in bundles.
@@ -52,10 +51,7 @@ public enum AmpliconPrimerSchemeResolver {
         public var errorDescription: String? {
             switch self {
             case .unknownScheme(let name, let builtIn):
-                let known = builtIn.isEmpty
-                    ? "No built-in primer schemes were found, so give the path of a .lungfishprimers folder."
-                    : "Built-in schemes are \(builtIn.joined(separator: ", "))."
-                return "No primer scheme is named \(name). \(known)"
+                return "No primer scheme is named \(name). \(AmpliconPrimerSchemeResolver.knownNames(builtIn, near: name))"
             case .noReference(let scheme):
                 return "The primer scheme \(scheme) holds no reference sequence. Give --reference with the FASTA its "
                     + "primers sit on."
@@ -65,11 +61,20 @@ public enum AmpliconPrimerSchemeResolver {
         }
     }
 
-    /// The folders searched for built-in bundles, in order: the Workflow resources, which every CLI build carries, then
-    /// the app's.
+    /// The folder of built-in bundles, the Workflow resources that the app and every CLI build carry.
     public static func builtInFolders() -> [URL] {
-        [RuntimeResourceLocator.path(builtInFolderName, in: .workflow),
-         RuntimeResourceLocator.path(builtInFolderName, in: .app)].compactMap { $0 }
+        [BuiltInPrimerSchemeLocator.folder()].compactMap { $0 }
+    }
+
+    /// The words after "No primer scheme is named X.": every built-in name when there are few, else the names that hold
+    /// X, else how many there are with one example.
+    static func knownNames(_ builtIn: [String], near name: String) -> String {
+        if builtIn.isEmpty { return "No built-in primer schemes were found, so give the path of a .lungfishprimers folder." }
+        if builtIn.count <= 12 { return "Built-in schemes are \(builtIn.joined(separator: ", "))." }
+        let close = builtIn.filter { $0.range(of: name, options: .caseInsensitive) != nil }
+        if !close.isEmpty { return "Built-in schemes with that in their name are \(close.prefix(12).joined(separator: ", "))." }
+        let example = builtIn.contains("ARTIC-SARS-CoV-2-V5.3.2") ? "ARTIC-SARS-CoV-2-V5.3.2" : builtIn[0]
+        return "There are \(builtIn.count) built-in schemes, such as \(example), or give the path of a .lungfishprimers folder."
     }
 
     /// The built-in bundles sorted by name. When two folders hold one name, the first folder's bundle is kept.
@@ -89,8 +94,7 @@ public enum AmpliconPrimerSchemeResolver {
 
     /// The reference FASTA inside a bundle, nil when it holds none.
     public static func bundledReference(of scheme: PrimerSchemeBundle) -> URL? {
-        let url = scheme.url.appendingPathComponent(referenceFilename)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        scheme.referenceURL
     }
 
     /// The bundle `--primer-scheme` names: the path of a `.lungfishprimers` folder, else a built-in bundle's name.
@@ -106,6 +110,10 @@ public enum AmpliconPrimerSchemeResolver {
             }
         }
         if let match = builtIn.first(where: { $0.manifest.name == value }) { return match }
+        // A catalogue id or another alias, such as artic-sars-cov-2/400/v5.3.2 for ARTIC-SARS-CoV-2-V5.3.2.
+        if let match = builtIn.first(where: { $0.manifest.catalogue?.id == value || $0.manifest.catalogue?.aliases.contains(value) == true }) {
+            return match
+        }
         throw Problem.unknownScheme(name: value, builtIn: builtIn.map(\.manifest.name))
     }
 

@@ -10,6 +10,7 @@
 // primers are cut from that fixture genome.
 
 import Foundation
+import LungfishIO
 import LungfishTestSupport
 @testable import LungfishCLI
 @testable import LungfishWorkflow
@@ -53,10 +54,16 @@ final class FastqPrimerRemovalBundledSchemeTests: XCTestCase {
         )
     }
 
+    /// The default fits every bundled SARS-CoV-2 scheme on MN908947.3, the genome this suite cuts primers from. The
+    /// PrimalScheme catalogue (F10) adds schemes for other genomes, some with primers shorter than 15 bases (artic-flu-a
+    /// has 12), and a run on those without --kmer is refused with "Use --kmer 12 or less.".
     func testTheDefaultKmerFitsEveryBundledScheme() throws {
         let command = try FastqPrimerRemovalSubcommand.parse(["reads.fastq", "--ref", "primers.fasta", "-o", "trimmed.fastq"])
-        let names = try BundledScheme.names(repositoryRoot: repositoryRoot)
-        XCTAssertFalse(names.isEmpty)
+        let names = try BundledScheme.names(repositoryRoot: repositoryRoot).filter { name in
+            let bundle = BundledScheme.directory(repositoryRoot).appendingPathComponent("\(name).lungfishprimers")
+            return (try? PrimerSchemeBundle.load(from: bundle)).map { ViralReconPrimerSchemePolicy.isUsable($0.manifest) } ?? false
+        }
+        XCTAssertGreaterThanOrEqual(names.count, 8)
         for name in names {
             let scheme = try BundledScheme(named: name, repositoryRoot: repositoryRoot)
             XCTAssertLessThanOrEqual(
@@ -75,7 +82,7 @@ final class FastqPrimerRemovalBundledSchemeTests: XCTestCase {
         let primers: [(name: String, start: Int, end: Int, strand: String)]
 
         static func directory(_ repositoryRoot: URL) -> URL {
-            repositoryRoot.appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes", isDirectory: true)
+            repositoryRoot.appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes", isDirectory: true)
         }
 
         static func names(repositoryRoot: URL) throws -> [String] {

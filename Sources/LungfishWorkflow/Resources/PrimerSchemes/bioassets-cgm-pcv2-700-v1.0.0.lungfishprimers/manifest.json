@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "name": "bioassets-cgm-pcv2-700-v1.0.0",
+  "display_name": "bioassets-cgm-pcv2 700 bp v1.0.0",
+  "organism": "Porcine circovirus 2",
+  "primer_count": 11,
+  "amplicon_count": 4,
+  "amplicon_size": 700,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bioassets-cgm-pcv2/700/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "53f82dd089f2596bf0a9029bdf77214c275e808a654c9b7e2dce147078ead01b",
+    "contigs": [
+      {
+        "name": "NC_005148.1",
+        "length": 1768
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "bioassets-cgm-pcv2/700/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "bioassets-corporation"
+    ],
+    "citations": [],
+    "primer_bed_md5": "eaa8467b4ce7e57ebae0e246f465a11a",
+    "reference_fasta_md5": "d0ac088fd17608f42b9807019649afbb",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bioassets-cgm-pcv2/700/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

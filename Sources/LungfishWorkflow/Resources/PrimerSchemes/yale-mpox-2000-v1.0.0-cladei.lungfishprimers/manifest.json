@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "yale-mpox-2000-v1.0.0-cladei",
+  "display_name": "yale-mpox 2000 bp v1.0.0-cladei",
+  "description": "A copy of the yale-mpox for human Monkeypox virus (hMPXV) remapped from a Clade II reference genome to a Clade I",
+  "organism": "Monkeypox virus",
+  "primer_count": 326,
+  "amplicon_count": 163,
+  "amplicon_size": 2000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0-cladei",
+  "version": "v1.0.0-cladei",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "e2517f55e294fae53b1f35e6205b278a5072627d8d6293007af5f0c952f9f4fb",
+    "contigs": [
+      {
+        "name": "KJ642613.1",
+        "length": 196442
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "yale-mpox/2000/v1.0.0-cladei",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Artic Network",
+      "Nicholas F.G. Chen",
+      "Luc Gagne",
+      "Glen R. Gallagher",
+      "Chantal B.F. Vogels"
+    ],
+    "citations": [],
+    "primer_bed_md5": "5d1f7fc61e3fce597819a4a2a095e287",
+    "reference_fasta_md5": "5b7977abeef3917669889e901703b37a",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0-cladei",
+    "unmodified": true,
+    "aliases": []
+  }
+}

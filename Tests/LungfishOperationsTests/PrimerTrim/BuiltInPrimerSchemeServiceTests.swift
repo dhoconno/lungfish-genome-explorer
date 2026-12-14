@@ -54,19 +54,19 @@ final class BuiltInPrimerSchemeServiceTests: XCTestCase {
                     columns[5] == "+" || columns[5] == "-",
                     "\(scheme.manifest.name): bad strand in \(row)"
                 )
-                XCTAssertEqual(
-                    String(columns[0]),
-                    scheme.manifest.canonicalAccession,
-                    "\(scheme.manifest.name): BED contig must match the canonical accession"
+                XCTAssertTrue(
+                    scheme.manifest.knownReferenceNames.contains(String(columns[0])),
+                    "\(scheme.manifest.name): BED contig must be a reference the manifest names"
                 )
             }
         }
     }
 
-    /// Stages each bundled scheme against a real reference the way the Viral
-    /// Recon wizard does, proving primer derivation succeeds for all of them.
+    /// Stages each bundled scheme the Viral Recon wizard lists (the SARS-CoV-2 schemes on MN908947.3, F10) against a
+    /// reference the way the wizard does, proving primer derivation succeeds for all of them.
     func testEveryBundledSchemeStagesPrimersAgainstCanonicalReference() throws {
         let schemes = BuiltInPrimerSchemeService.listBuiltInSchemes()
+            .filter { ViralReconPrimerSchemePolicy.isUsable($0.manifest) }
         try XCTSkipIf(schemes.isEmpty, "no built-in schemes located in this environment")
 
         for scheme in schemes {

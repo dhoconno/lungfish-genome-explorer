@@ -98,7 +98,9 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
     /// The popup lists the built-in schemes, then the project's, then Choose BED File. A scheme whose bundle holds no
     /// reference asks for one, and a BED file takes the place of the scheme.
     func testTheRowsTakeASchemeAndItsReferenceOrABEDFile() throws {
-        let builtIn = try PrimerSchemeBundle.load(from: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"))
+        let folder = try TestTempDirectory.make(prefix: "import-scheme-no-reference")
+        defer { TestTempDirectory.cleanup(folder) }
+        let builtIn = try PrimerSchemeBundle.load(from: Self.copyWithoutReference("ARTIC-SARS-CoV-2-V5.3.2", into: folder))
         let controls = FASTQImportAmpliconDownsampleControls(builtIn: [builtIn], project: [])
         XCTAssertEqual(controls.schemePopup.itemTitles.first, "Choose a primer scheme")
         XCTAssertEqual(controls.schemePopup.itemTitles.last, "Choose BED File…")
@@ -121,7 +123,9 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
     /// reference.fasta in its bundle it asks for a reference, as a built-in scheme without one does, and the command
     /// names its folder, since only a built-in goes by name.
     func testAProjectSchemeWithNoReferenceIsListedAndAsksForOne() throws {
-        let custom = try PrimerSchemeBundle.load(from: Self.builtInScheme("QIASeqDIRECT-SARS2"))
+        let folder = try TestTempDirectory.make(prefix: "import-project-no-reference")
+        defer { TestTempDirectory.cleanup(folder) }
+        let custom = try PrimerSchemeBundle.load(from: Self.copyWithoutReference("QIASeqDIRECT-SARS2", into: folder))
         let controls = FASTQImportAmpliconDownsampleControls(builtIn: [], project: [custom])
         let titles = controls.schemePopup.itemTitles
         let header = try XCTUnwrap(titles.firstIndex(of: "In This Project"))
@@ -138,7 +142,29 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
 
     private static func builtInScheme(_ name: String) -> URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)
+            .appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)
+    }
+
+    /// A copy of a built-in scheme without the reference.fasta F10 gives every built-in, standing for a scheme that holds
+    /// no reference.
+    private static func copyWithoutReference(_ name: String, into folder: URL) throws -> URL {
+        let copy = folder.appendingPathComponent("\(name).lungfishprimers", isDirectory: true)
+        try FileManager.default.copyItem(at: builtInScheme(name), to: copy)
+        try FileManager.default.removeItem(at: copy.appendingPathComponent("reference.fasta"))
+        return copy
+    }
+
+    /// Every built-in scheme holds its reference (F10), so picking one needs no Choose Reference and the rows are ready.
+    func testABuiltInSchemeBringsItsReference() throws {
+        let builtIn = try PrimerSchemeBundle.load(from: Self.builtInScheme("ARTIC-SARS-CoV-2-V5.3.2"))
+        let controls = FASTQImportAmpliconDownsampleControls(builtIn: [builtIn], project: [])
+        controls.checkbox.performClick(nil)
+        controls.selectScheme(at: builtIn.url)
+        XCTAssertTrue(controls.isValid)
+        XCTAssertTrue(controls.referenceButton.isHidden, "no Choose Reference")
+        XCTAssertEqual(controls.referenceLabel.stringValue, "Reference: from the scheme")
+        XCTAssertEqual(controls.primerInput?.scheme, "ARTIC-SARS-CoV-2-V5.3.2")
+        XCTAssertNil(controls.primerInput?.referencePath)
     }
 
     // MARK: - The ONT folder sheet (review B2)

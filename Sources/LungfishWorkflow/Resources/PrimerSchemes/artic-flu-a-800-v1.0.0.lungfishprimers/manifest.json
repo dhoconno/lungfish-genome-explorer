@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "name": "artic-flu-a-800-v1.0.0",
+  "display_name": "artic-flu-a 800 bp v1.0.0",
+  "description": "PrimerScheme for influenza A utilising tuni-primers alongside internal-primers for larger segments",
+  "organism": "Influenza A virus",
+  "primer_count": 303,
+  "amplicon_count": 14,
+  "amplicon_size": 800,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-flu-a/800/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "9db53b2bc28ba1a80eb35c8f6691ac6f604813ebcb64de42bf3e952be6d90d16",
+    "contigs": [
+      {
+        "name": "pa_1934_Avian_A_chicken_Germany_1934_Germany_H7N1",
+        "length": 2151
+      },
+      {
+        "name": "pb1_1934_Avian_A_chicken_Germany_1934_Germany_H7N1",
+        "length": 2274
+      },
+      {
+        "name": "pb2_1934_Avian_A_chicken_Rostock_45_1934_Germany_H7N1",
+        "length": 2280
+      },
+      {
+        "name": "NC_026431.1",
+        "length": 982
+      },
+      {
+        "name": "NC_026432.1",
+        "length": 863
+      },
+      {
+        "name": "NC_026433.1",
+        "length": 1701
+      },
+      {
+        "name": "NC_026434.1",
+        "length": 1410
+      },
+      {
+        "name": "NC_026436.1",
+        "length": 1497
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-flu-a/800/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "artic-network"
+    ],
+    "citations": [],
+    "primer_bed_md5": "3a01f111d4223a265a2fa20e4e26a349",
+    "reference_fasta_md5": "b5490b7015ab4cf2b552d18904350cab",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-flu-a/800/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

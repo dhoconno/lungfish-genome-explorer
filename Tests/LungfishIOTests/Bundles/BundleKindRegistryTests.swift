@@ -168,7 +168,7 @@ final class BundleKindRegistryTests: XCTestCase {
 
     func testPrimerSchemeAndReferenceFixturesHoldTheNamedManifests() throws {
         let root = repositoryRoot()
-        let scheme = root.appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers")
+        let scheme = root.appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers")
         let reference = root.appendingPathComponent("TestData/TestGenome.lungfishref")
         let mhc = root.appendingPathComponent("Sources/LungfishWorkflow/Resources/MCMHaplotyping/MCM-MHC-miSeq-20260617.lungfishmhcref")
         let schemeDescriptor = try descriptor(.primerScheme)

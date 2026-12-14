@@ -307,7 +307,7 @@ extension BAMCommand {
                     emitFailure(error: wrapped, emitEvent: emitEvent, bundleURL: bundleURL)
                     throw wrapped
                 }
-                let knownAccessions = [scheme.manifest.canonicalAccession] + scheme.manifest.equivalentAccessions
+                let knownAccessions = scheme.manifest.knownReferenceNames
                 if let exactMatch = bamReferences.first(where: { knownAccessions.contains($0) }) {
                     targetReference = exactMatch
                 } else if let aliasMatch = bamReferences.first(where: { bamName in

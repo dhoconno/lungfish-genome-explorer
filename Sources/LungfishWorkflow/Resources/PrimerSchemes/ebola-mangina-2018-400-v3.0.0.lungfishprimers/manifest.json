@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "name": "ebola-mangina-2018-400-v3.0.0",
+  "display_name": "ebola-mangina-2018 400 bp v3.0.0",
+  "organism": "Ebola virus",
+  "primer_count": 144,
+  "amplicon_count": 72,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ebola-mangina-2018/400/v3.0.0",
+  "version": "v3.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "b49315b56d36075a57ecb1fbd7671af454f5720571263e9493ddac51a0068f45",
+    "contigs": [
+      {
+        "name": "drc_2018_man_ref",
+        "length": 18965
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "ebola-mangina-2018/400/v3.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Catherine Pratt"
+    ],
+    "citations": [],
+    "primer_bed_md5": "47a39b33fab95b68d34e132837d16d69",
+    "reference_fasta_md5": "6e96d3d1ce1f0caf24ef7ea9caab7341",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ebola-mangina-2018/400/v3.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

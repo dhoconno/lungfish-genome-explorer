@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "name": "ethz-eawag-h1n1-h3n2-400-v1.0.0",
+  "display_name": "ethz-eawag-h1n1-h3n2 400 bp v1.0.0",
+  "description": "Primer panel for wastewater-based genomic surveillance of influenza A virus that targets segments of the surface proteins HA, NA, and M of common influenza subtypes H1N1 and H3N2",
+  "organism": "H1N1 swine influenza virus and Influenza A virus H3N2",
+  "primer_count": 98,
+  "amplicon_count": 13,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ethz-eawag-h1n1-h3n2/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "a59458f3bfaf351e503b58098a9e09114e96dc740441860c215d41c9ccd952bf",
+    "contigs": [
+      {
+        "name": "mp.align_consensus",
+        "length": 1016
+      },
+      {
+        "name": "na.align_consensus",
+        "length": 1472
+      },
+      {
+        "name": "ha.align_consensus",
+        "length": 1829
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "ethz-eawag-h1n1-h3n2/400/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Anika John",
+      "Seju Kang",
+      "Lara Fuhrmann",
+      "Ivan Topolsky",
+      "Chris Kent",
+      "Josh Quick",
+      "Timothy R. Julian",
+      "Niko Beerenwinkel"
+    ],
+    "citations": [],
+    "primer_bed_md5": "e90efd4f16f533fcb39203cca854f7b1",
+    "reference_fasta_md5": "fe045198b2df5021549aede48fd6b2e5",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ethz-eawag-h1n1-h3n2/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

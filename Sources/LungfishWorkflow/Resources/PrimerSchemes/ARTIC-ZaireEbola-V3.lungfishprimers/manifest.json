@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "name": "ARTIC-ZaireEbola-V3",
+  "display_name": "ARTIC Zaire Ebola V3",
+  "description": "ARTIC Network tiling scheme for Zaire ebolavirus (Ebov-10-Pan), version 3.",
+  "organism": "Ebola virus",
+  "primer_count": 124,
+  "amplicon_count": 62,
+  "amplicon_size": 390,
+  "source": "built-in",
+  "source_url": "https://github.com/artic-network/primer-schemes/tree/e6ddb7c4a21a65e1e4ae3c21129f9d08c2cac12f/ZaireEbola/V3",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "c8f95c2ebe548113546bc82a6dbec1d307f2c7e62b555a5f80f1055aa75fe695",
+    "contigs": [
+      {
+        "name": "KR063671|Yambuku-Mayinga|DRC|1976-10-01",
+        "length": 18957
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "artic-network/primer-schemes",
+    "commit": "e6ddb7c4a21a65e1e4ae3c21129f9d08c2cac12f",
+    "id": "ZaireEbola/V3",
+    "license": "CC-BY-4.0",
+    "authors": [
+      "ARTIC Network"
+    ],
+    "citations": [
+      "Quick J, et al. Real-time, portable genome sequencing for Ebola surveillance. Nature 2016;530:228-232."
+    ],
+    "url": "https://github.com/artic-network/primer-schemes/tree/e6ddb7c4a21a65e1e4ae3c21129f9d08c2cac12f/ZaireEbola/V3",
+    "unmodified": false,
+    "aliases": []
+  }
+}

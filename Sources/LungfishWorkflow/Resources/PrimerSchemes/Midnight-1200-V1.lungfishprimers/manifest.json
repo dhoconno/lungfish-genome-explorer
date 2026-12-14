@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "name": "Midnight-1200-V1",
+  "display_name": "Midnight 1200 bp V1",
+  "description": "Freed/Silander Midnight 1200 bp amplicon scheme for SARS-CoV-2, designed for Oxford Nanopore rapid-barcoding workflows.",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "reference_accessions": [
+    {
+      "accession": "MN908947.3",
+      "canonical": true
+    },
+    {
+      "accession": "NC_045512.2",
+      "equivalent": true
+    }
+  ],
+  "primer_count": 58,
+  "amplicon_count": 29,
+  "source": "built-in",
+  "source_url": "https://github.com/nf-core/test-datasets/tree/viralrecon/genome/MN908947.3/primer_schemes/artic/nCoV-2019/V1200",
+  "version": "1.0.0",
+  "created": "2026-09-01T22:13:11Z",
+  "amplicon_size": 1200,
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "pha4ge/primer-schemes",
+    "commit": "2d25c497c88392fef6235afec28d32889ef0aea4",
+    "id": "midnight-sars-cov-2/1200/v1.0.0",
+    "status": "deprecated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Nikki Freed",
+      "Olin Silander"
+    ],
+    "citations": [
+      "https://dx.doi.org/10.17504/protocols.io.bwyppfvn"
+    ],
+    "url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/midnight-sars-cov-2/1200/v1.0.0",
+    "unmodified": false,
+    "aliases": [
+      "midnight-sars-cov-2/1200/v1.0.0",
+      "midnight-ont-v1",
+      "Midnight-ONT/V1",
+      "V1200"
+    ]
+  }
+}

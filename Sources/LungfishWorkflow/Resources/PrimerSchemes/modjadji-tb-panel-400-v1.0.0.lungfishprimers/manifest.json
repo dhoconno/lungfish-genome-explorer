@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "modjadji-tb-panel-400-v1.0.0",
+  "display_name": "modjadji-tb-panel 400 bp v1.0.0",
+  "description": "A primer panel for targeting full-length AMR genes and typing snps from mycobacterium tuberculosis",
+  "organism": "Mycobacterium tuberculosis",
+  "primer_count": 633,
+  "amplicon_count": 305,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/modjadji-tb-panel/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "533c67d347eeb2f4ce5ec9c69bad6809f0fe2a01fff30a14365b11d28e0cd7a6",
+    "contigs": [
+      {
+        "name": "NC_000962.3",
+        "length": 4411532
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "modjadji-tb-panel/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "articnetwork",
+      "modjadji"
+    ],
+    "citations": [],
+    "primer_bed_md5": "ca02b57a963539ca5618e712f2ad7c10",
+    "reference_fasta_md5": "0e8f3acd2c92f20c42105e014adbfe97",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/modjadji-tb-panel/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

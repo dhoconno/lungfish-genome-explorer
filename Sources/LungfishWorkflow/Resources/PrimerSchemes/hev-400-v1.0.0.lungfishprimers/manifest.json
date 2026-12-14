@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "hev-400-v1.0.0",
+  "display_name": "hev 400 bp v1.0.0",
+  "description": "A full genome scheme designed for the Hepatitis E virus. Utilising phylogenic downsampling to reduce representation bias",
+  "organism": "Hepatitis E virus",
+  "primer_count": 247,
+  "amplicon_count": 21,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hev/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "be92fea5675b9c07ac568d305c2131203f38c8dfd5e3f6cf2263013c6cb5693c",
+    "contigs": [
+      {
+        "name": "NC_001434.1",
+        "length": 7176
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "hev/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "artic network",
+      "quick lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "c74a6ee17c526bdbf6cb7f98435bd922",
+    "reference_fasta_md5": "5322c8052fb3d379b18ae06ca775237b",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hev/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

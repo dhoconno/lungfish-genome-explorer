@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "who-tb-amr-panel-1000-v2.0.0",
+  "display_name": "who-tb-amr-panel 1000 bp v2.0.0",
+  "description": "An updated version of who-tb-amr-panel/1000/v1.0.0, with 60 aditional amplicions to cover WHO-UCN-TB-2023 Mutations and the Freschi 2020 typing snps",
+  "organism": "Mycobacterium tuberculosis",
+  "primer_count": 328,
+  "amplicon_count": 164,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/who-tb-amr-panel/1000/v2.0.0",
+  "version": "v2.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "31f3baea3b16650e10edac75c0d8f729e84cbd427a89a682467d7d60bfce23dd",
+    "contigs": [
+      {
+        "name": "NC_000962.3",
+        "length": 4411532
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "who-tb-amr-panel/1000/v2.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Chris Kent",
+      "Quick lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "a63b24ae3669ebfd11c938c9fa37d648",
+    "reference_fasta_md5": "77cabd2a9f46614628d15371081ab4a1",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/who-tb-amr-panel/1000/v2.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

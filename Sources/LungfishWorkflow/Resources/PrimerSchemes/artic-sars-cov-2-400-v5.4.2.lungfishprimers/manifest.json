@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "artic-sars-cov-2-400-v5.4.2",
+  "display_name": "artic-sars-cov-2 400 bp v5.4.2",
+  "description": "An updated version of v5.3.2, with 4 spike in primers to improve the coverage for mutations found in JN.1",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "primer_count": 198,
+  "amplicon_count": 96,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.4.2",
+  "version": "v5.4.2",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "b09a4a3d6824dc4a9f3a17d480f3335f73cb1507897f6dad0de871e8f00d8637",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-sars-cov-2/400/v5.4.2",
+    "status": "validated",
+    "license": "CC-BY-4.0",
+    "authors": [
+      "Artic Network",
+      "Quick Lab",
+      "BCCDC"
+    ],
+    "citations": [],
+    "primer_bed_md5": "e7897c8be8e488836ce7777e7709ea53",
+    "reference_fasta_md5": "d11d06b5d1eb1d85c69e341c3c026e08",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.4.2",
+    "unmodified": true,
+    "aliases": []
+  }
+}

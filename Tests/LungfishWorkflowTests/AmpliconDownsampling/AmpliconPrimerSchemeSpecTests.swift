@@ -79,6 +79,22 @@ final class AmpliconPrimerSchemeSpecTests: XCTestCase {
         XCTAssertEqual(scheme.amplicons.map(\.name), ["QIAseq_221", "QIAseq_221-2"])
     }
 
+    /// The built-in QIAseq BED names an alternate primer `QIAseq_24-2_LEFT` with no `QIAseq_24-2_RIGHT`. Under the older
+    /// rule alone that amplicon had no RIGHT primer and the built-in scheme was refused. An alternate with no partner of
+    /// its own joins the amplicon its name stems from, as the import's amplicon count already folds `-2` tags.
+    func testAQIAseqAlternateWithNoPartnerJoinsItsAmplicon() throws {
+        let scheme = try AmpliconPrimerScheme(bedText: """
+            MN908947.3\t3317\t3345\tQIAseq_24-2_LEFT\t2\t+
+            MN908947.3\t3367\t3397\tQIAseq_24_LEFT\t2\t+
+            MN908947.3\t3562\t3585\tQIAseq_24_RIGHT\t2\t-
+            MN908947.3\t3700\t3720\tQIAseq_210_LEFT\t1\t+
+            MN908947.3\t3950\t3970\tQIAseq_210-2_RIGHT\t1\t-
+            """)
+        XCTAssertEqual(scheme.amplicons.map(\.name), ["QIAseq_24", "QIAseq_210"])
+        XCTAssertEqual(scheme.amplicons[0].leftStarts, [3317, 3367], "alternates stay in BED order")
+        XCTAssertEqual(scheme.amplicons[1].end, 3970)
+    }
+
     /// The app's ARTIC V5.3.2 names (`SARS-CoV-2_400_1_LEFT_1`) hold an underscore in the prefix, so today's rule names
     /// the amplicons, exactly as before F10.
     func testTheAppsV532NamesKeepTheirAmpliconNames() throws {

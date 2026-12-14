@@ -26,9 +26,11 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
             Reads that fit no amplicon form one unassigned group. The child bundle holds
             the kept reads in the parent's layout, amplicons.tsv and kept-ids.txt.
 
-            Give the primer scheme with --primer-scheme (a built-in scheme's name or the
-            path of a .lungfishprimers folder), or with --primer-bed and --reference. A
-            scheme bundle that holds reference.fasta needs no --reference.
+            Give the primer scheme with --primer-scheme (a built-in scheme's name, its
+            PrimalScheme catalogue id such as artic-inrb-mpox/2500/v1.0.1, or the path of
+            a .lungfishprimers folder), or with --primer-bed and --reference. Every
+            built-in scheme holds its reference.fasta and needs no --reference, and so
+            does any scheme bundle that holds one.
 
             Exit codes: 0 done (no amplicon with reads is a warning), 64 a usage error,
             65 input refused before any tool runs, 1 a tool or write failed (the child
@@ -36,8 +38,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
 
             Examples:
               lungfish-cli fastq amplicon-downsample sample.lungfishfastq \\
-                --primer-scheme ARTIC-SARS-CoV-2-V5.3.2 --reference MN908947.3.fasta \\
-                --output sample-cap.lungfishfastq
+                --primer-scheme ARTIC-SARS-CoV-2-V5.3.2 --output sample-cap.lungfishfastq
               lungfish-cli fastq amplicon-downsample R1.fastq.gz --r2 R2.fastq.gz \\
                 --primer-bed primers.bed --reference ref.fasta --cap 500 \\
                 --output child.lungfishfastq --format json
@@ -65,7 +66,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
     @Option(name: .customLong("primer-scheme"), help: "A built-in primer scheme's name or the path of a .lungfishprimers folder. Needs --reference unless the bundle holds reference.fasta")
     var primerScheme: String?
 
-    @Option(name: .customLong("primer-bed"), help: "A primer BED (6 or 7 columns), in place of --primer-scheme. Needs --reference")
+    @Option(name: .customLong("primer-bed"), help: "A primer BED (4 to 8 columns), in place of --primer-scheme. Needs --reference")
     var primerBED: String?
 
     @Option(name: .long, help: "The reference FASTA the primers sit on")

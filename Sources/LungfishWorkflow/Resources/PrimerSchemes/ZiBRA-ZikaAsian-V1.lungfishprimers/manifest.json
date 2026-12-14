@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "name": "ZiBRA-ZikaAsian-V1",
+  "display_name": "ZiBRA Zika Asian V1",
+  "description": "ZiBRA project 400 bp tiling scheme for Asian-lineage Zika virus, version 1.",
+  "organism": "Zika virus",
+  "primer_count": 70,
+  "amplicon_count": 35,
+  "amplicon_size": 450,
+  "source": "built-in",
+  "source_url": "https://github.com/zibraproject/zika-pipeline/tree/233b141055044aa40fb9dbd96b1f0ad96e05ea4a/schemes/ZikaAsian/V1",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "604f73d0a989238c712ede8f4417bb1f154b753b8a2ac0200e6776f188b82305",
+    "contigs": [
+      {
+        "name": "KJ776791.2",
+        "length": 10807
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "zibraproject/zika-pipeline",
+    "commit": "233b141055044aa40fb9dbd96b1f0ad96e05ea4a",
+    "id": "schemes/ZikaAsian/V1",
+    "license": "MIT",
+    "authors": [
+      "Nick Loman",
+      "the ZiBRA Project"
+    ],
+    "citations": [
+      "Quick J, et al. Multiplex PCR method for MinION and Illumina sequencing of Zika and other virus genomes directly from clinical samples. Nat Protoc 2017;12:1261-1276."
+    ],
+    "url": "https://github.com/zibraproject/zika-pipeline/tree/233b141055044aa40fb9dbd96b1f0ad96e05ea4a/schemes/ZikaAsian/V1",
+    "unmodified": false,
+    "aliases": []
+  }
+}

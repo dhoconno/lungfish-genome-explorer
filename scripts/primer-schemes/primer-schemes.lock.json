@@ -1,0 +1,1193 @@
+{
+  "schema": 1,
+  "written_by": "scripts/primer-schemes/refresh-primalscheme.py",
+  "sources": {
+    "quick-lab/primerschemes": {
+      "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+      "tarball": "https://codeload.github.com/quick-lab/primerschemes/tar.gz/3e35883415426e82b7794b7352c154ad908c5133",
+      "tarball_sha256": "3e0eb920945db0c26f818ee46f6d429ceda57b6cd43f3b16fe33361a21a53095"
+    },
+    "pha4ge/primer-schemes": {
+      "commit": "2d25c497c88392fef6235afec28d32889ef0aea4",
+      "tarball": "https://codeload.github.com/pha4ge/primer-schemes/tar.gz/2d25c497c88392fef6235afec28d32889ef0aea4",
+      "tarball_sha256": "36ec543abdfd910af6be6f445763b913589edf8857aa5f5bf231f05058645b3e"
+    },
+    "artic-network/primer-schemes": {
+      "commit": "e6ddb7c4a21a65e1e4ae3c21129f9d08c2cac12f"
+    },
+    "zibraproject/zika-pipeline": {
+      "commit": "233b141055044aa40fb9dbd96b1f0ad96e05ea4a"
+    },
+    "nebiolabs/VarSkip": {
+      "commit": "92d6ab662335851e617531e7bc6b3e194fc2633f"
+    }
+  },
+  "excluded": {
+    "artic-training-lhf/600/v1.0.0": "a synthetic target for ARTIC workshops",
+    "yale-powassan-virus/400/v1.0.0": "its RIGHT primers start after they end, and it names the West Nile taxon"
+  },
+  "aliases": {
+    "artic-sars-cov-2/400/v3.0.0": "ARTIC-nCoV-2019-V3",
+    "artic-sars-cov-2/400/v4.0.0": "ARTIC-SARS-CoV-2-V4",
+    "artic-sars-cov-2/400/v4.1.0": "ARTIC-SARS-CoV-2-V4.1",
+    "artic-sars-cov-2/400/v5.3.2": "ARTIC-SARS-CoV-2-V5.3.2",
+    "midnight-sars-cov-2/1200/v1.0.0": "Midnight-1200-V1"
+  },
+  "bundles": {
+    "ARTIC-SARS-CoV-2-V4": {
+      "origin": "built-in",
+      "id": "artic-sars-cov-2/400/v4.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "5335a08b8e6b03017b780fcbf6a3d6a8ee1519aa42b88928e19947055ec89527",
+        "manifest.json": "81692480a694ea919cd1f3984a7aafcd1c4b937496bc1705faebcbdc6503d427",
+        "primers.bed": "0be25749d5c615ad8550f5d748b3a13ab381db30be70511c6e1b526f31bfa00a",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "ARTIC-SARS-CoV-2-V4.1": {
+      "origin": "built-in",
+      "id": "artic-sars-cov-2/400/v4.1.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "54cbea86a67566474e07a7b98192c89df21abd748cb84067422d700b5e9bb730",
+        "manifest.json": "c30fc5c34fdbba5bda32242d90f3df2abc6b85ad2d43a857375c2354e594015f",
+        "primers.bed": "54d571f0237c847dcaf172ea48768367ca964710e1bf8cc63832b50c9320b7f0",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "ARTIC-SARS-CoV-2-V5.3.2": {
+      "origin": "built-in",
+      "id": "artic-sars-cov-2/400/v5.3.2",
+      "status": "validated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "066eaaf1857fd3bdc1dcc4f2468b3ebf96cc22cd609e198b89e7793a27f0f870",
+        "manifest.json": "be1a7661611538e081e81867662f4f88901ba46af17dde1b617b98bf319a5b73",
+        "primers.bed": "0d9d041004bae338fc046cb9c56ad0eb1d25575b25a3a0f0a4e29913ca8a7190",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "ARTIC-ZaireEbola-V3": {
+      "origin": "other repository",
+      "id": "ZaireEbola/V3",
+      "status": null,
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "377dc7f9559d63e0f2292c93cdd71b7e42c03960c8314760938805ad1768760d",
+        "manifest.json": "ad687e423122515d0d106121b0115324ed0eb35ff2c68100bd675db219691e4e",
+        "primers.bed": "f2cc48e51efdd8d02dd000d0d546188290aac16627f12f816fd82c01b7f734cc",
+        "reference.fasta": "c8f95c2ebe548113546bc82a6dbec1d307f2c7e62b555a5f80f1055aa75fe695"
+      }
+    },
+    "ARTIC-nCoV-2019-V3": {
+      "origin": "built-in",
+      "id": "artic-sars-cov-2/400/v3.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "4d98349dbd6dbf007277792e9f6224f5ea360abf694d8562efc2075bac4645af",
+        "manifest.json": "c6426dbd847a1f2d9c667a8da6b8b144ca3cb2613903d6282721ffc066235683",
+        "primers.bed": "6e98d7d5d1c6edac8ef0bac70d698e0828ae42bafe8f3bda0a6257d00ce414b5",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "Midnight-1200-V1": {
+      "origin": "built-in",
+      "id": "midnight-sars-cov-2/1200/v1.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "88f17b204c17c5d550365ef6e8e5da0d37a4c104c4b7a7fd87605222d1d2ed93",
+        "manifest.json": "122849fc5a1d5545a07018b313efc2bb6a7466a2072c28f2cfa043ad37b8bac4",
+        "primers.bed": "f46125b0ca73f7ef4269c29c74246da5fde45753ade905928ec7427688e6b20a",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "NEB-VarSkip-Long-vsl1": {
+      "origin": "built-in",
+      "id": "neb_vsl1a",
+      "status": null,
+      "license": "AGPL-3.0-only",
+      "files": {
+        "LICENSE-AGPL-3.0.txt": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+        "PROVENANCE.md": "0fd73fb2ebe7cceafcfb82b99c8d65918074aa80bea714e129151a5512d36f29",
+        "manifest.json": "e920f829b02a3b5c56d81c4aca56eca8e99eacbea19e34269e686ef827e8ca06",
+        "primers.bed": "3dc2b39d7023ab6ce7006d56da2609457e575404cb769c22de5043e4c9b7b107",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "NEB-VarSkip-vss1": {
+      "origin": "built-in",
+      "id": "neb_vss1a",
+      "status": null,
+      "license": "AGPL-3.0-only",
+      "files": {
+        "LICENSE-AGPL-3.0.txt": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+        "PROVENANCE.md": "3a4593e29c27950a7eb68f36ae72ca373289aacd5e757f45fcb5e2acabf6019d",
+        "manifest.json": "38fa76b95ca1442ea8c58ec1657e475bb2b6f6ee8e88a9310dbd6bacfd02aa39",
+        "primers.bed": "52b524a83429b31774b98b89e03e6ca89be2f14ea80da85cf5955bf06743a45e",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "QIASeqDIRECT-SARS2": {
+      "origin": "built-in",
+      "id": null,
+      "status": null,
+      "license": null,
+      "files": {
+        "PROVENANCE.md": "38a04c0529abba3928bc1d312560589a6bd86528acbf8ed567dce8a802b52fd9",
+        "manifest.json": "7aef32b29621fa7806ea85d570b23bac3efc71cac4a35a948d1aa222f3a95ae8",
+        "primers.bed": "17fe71eef82858e9b56ac48e9e22963cfe5cab8c434c1fcf410086f08984a64d",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "ZiBRA-ZikaAsian-V1": {
+      "origin": "other repository",
+      "id": "schemes/ZikaAsian/V1",
+      "status": null,
+      "license": "MIT",
+      "files": {
+        "LICENSE-MIT.txt": "91d05bf046c20690485c98a0562d006a88afd4cd7c6233c564e4825950ab590a",
+        "PROVENANCE.md": "3605854d9fb3d7cbac19f0fed2823be5744dddb1bc3b5ff2c40458576114ec7f",
+        "manifest.json": "95cd9c5539a859e0c7ad151fed56e741e7a51aa1c5736b087e175c506800a64d",
+        "primers.bed": "bb6c4eefd62835c52c14b5a52bdcfcd3fe3c55bb213e27f2072a4bba3376d67b",
+        "reference.fasta": "604f73d0a989238c712ede8f4417bb1f154b753b8a2ac0200e6776f188b82305"
+      }
+    },
+    "artic-bdbv-2026-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-bdbv-2026/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "8c80fe996b5641722e1a0ea6ff064b8d15f284a23db7f35d2dcdb9e9d4ad0bf9",
+        "manifest.json": "fdff7481c0faa2234104bd139a5a2917e0005027c9aa09519000ba7725f2e180",
+        "primers.bed": "79c1a4d1d9563ce6f78c5a0bab65ef4f2ea446076400248900ab85b6c36a45c5",
+        "reference.fasta": "70b500386c2c46555f5b983aaf683c6211ba360b47067e94b709ba34b4d1b4d1"
+      }
+    },
+    "artic-chikv-ecsa-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-chikv-ecsa/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "7f22734227df9606c4473cbe723826c9442c17ee0f79aaedf774fed2030a3ded",
+        "manifest.json": "364ce0ef8f52dd1533f8372cbd8eb0cae83aee9a291092ac89afe101343b38d1",
+        "primers.bed": "9a6bc87b98a59ca84dfe143f24de6f23bf18ac43621d5e505bea28abbff31cbd",
+        "reference.fasta": "1717f232598af334f59d88c8f0d74f776ccae0d22b62b19f736b22ba111caa43"
+      }
+    },
+    "artic-dezi-pan-denv-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-dezi-pan-denv/1000/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "8bdb0e4a143acdb98f566f1243885c43b89fc744484b9cbb375c4a07aaebba21",
+        "manifest.json": "5a0ba8eea1633692af17f76da8a990f5ebea515f02b3243e836bcd8991526d1a",
+        "primers.bed": "e21bbae4ae36f949da2fe801222a7d653448a87a98f7209b8ad84ae94a9ca28f",
+        "reference.fasta": "ecc0afee8ff7dac25d2147de3a37625964f34c8d93ec1ef931ead81097af0563"
+      }
+    },
+    "artic-flu-a-800-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-flu-a/800/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "a61dc41954b4f26362584c2e38972bb062008068468af5195807530d8ecf0682",
+        "manifest.json": "700dd3dd57f93176bc233dc220fa20a335fe43378e9e1552b90042409461c327",
+        "primers.bed": "9187bf59d554e77270dd78bea1ea33c47086d17903c12308c19ded63b74b4f1e",
+        "reference.fasta": "9db53b2bc28ba1a80eb35c8f6691ac6f604813ebcb64de42bf3e952be6d90d16"
+      }
+    },
+    "artic-inrb-mpox-2500-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/2500/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "b632505b966eece4867419dd1744e7404893f470e3197c704a657500c0e53faf",
+        "manifest.json": "4d538c163cf041edb9178f23374755326d1b6bd63421e6533cd0f680cb81fc31",
+        "primers.bed": "cef25dc49e34345cab78895a85f12626ea4c8f1fb7531e42c9b9a3ad0e52077d",
+        "reference.fasta": "8f9ba70e30a0e373f39ffba4cb95ef3da3c3a3b8acc41751cca1ced2ed928ebb"
+      }
+    },
+    "artic-inrb-mpox-2500-v1.0.0-cladeia": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/2500/v1.0.0-cladeia",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "3a9ecaca486655246b82b7a2c3c74a4a52c3a1cf45973553b119a68bdab26ac6",
+        "manifest.json": "778d88dfe683cd294ccc3e48e97ab8f98c0cccfe69aa1071ab85f7023a2b7e56",
+        "primers.bed": "cef25dc49e34345cab78895a85f12626ea4c8f1fb7531e42c9b9a3ad0e52077d",
+        "reference.fasta": "8f9ba70e30a0e373f39ffba4cb95ef3da3c3a3b8acc41751cca1ced2ed928ebb"
+      }
+    },
+    "artic-inrb-mpox-2500-v1.0.0-cladeib": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/2500/v1.0.0-cladeib",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "f3409c3e86d342609202d2e5883093b942a06e09873ccdd1d983a11af3265864",
+        "manifest.json": "32bc9f02b2f1c2ee9c74b7239416a48a71e0393b807cb69ffae1ac4c2cfd265d",
+        "primers.bed": "c23f5854b0420c92912789977e7f3f5034293e90e8570ff7a6553ee28e6bdadb",
+        "reference.fasta": "4865ffed264b22380a21e4e8cec8e93de58210ede417a6946f69023ad89e3cff"
+      }
+    },
+    "artic-inrb-mpox-2500-v1.0.0-cladeiia": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/2500/v1.0.0-cladeiia",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "8b2b1b6ec7698c40b920de002f9d3a3163ba744937baa6c9dd7b3c0cba2d994b",
+        "manifest.json": "e3ce1d0787130a045362c3831a30a1c87a60223a736e0924d8f743e698f4474f",
+        "primers.bed": "479b3925e5bc61bfcc7d1bfdbe29a69e1b9d89f3a4ce47c3e3a2da7305761eab",
+        "reference.fasta": "d0745dad407ecbe0e71365092005c485e5872e55b0c01d44459d38404573e301"
+      }
+    },
+    "artic-inrb-mpox-2500-v1.0.0-cladeiib": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/2500/v1.0.0-cladeiib",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "76a5ba014847568597eeca0d3f41451b6f524f4fb09b783dd7f0ef147ab65ab3",
+        "manifest.json": "558626fae0bd9fe49cc326732a8d4d6a12e54026a15df8faae2370748f1c26ad",
+        "primers.bed": "a92ac77500fd76d21beaf1abf68a8c073b08c0cc527d41c2939402dbcaec0a6d",
+        "reference.fasta": "37fe338f33533b6057ee7b5a762095262ede996bdac35c7662d8aed6022b9242"
+      }
+    },
+    "artic-inrb-mpox-2500-v1.0.1": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/2500/v1.0.1",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "bdd5f153e4a3bd67da767042c7d01813e7fedc94b2bbb204b17e6bb82e0a692b",
+        "manifest.json": "4c9a5f00f0511d3fdf726fa76f9afe0f737b36f83a935fa7d75e0f928c5d389a",
+        "primers.bed": "8e7f1eda8b875abb3ec3b7abdf2c416b71c18a9fc26ca7ebb767288de904a874",
+        "reference.fasta": "8f9ba70e30a0e373f39ffba4cb95ef3da3c3a3b8acc41751cca1ced2ed928ebb"
+      }
+    },
+    "artic-inrb-mpox-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-inrb-mpox/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "aff9640c95e997cb5a3a555702056af1f7a65793153cb02cda74d1af889dd950",
+        "manifest.json": "822986c32772243e1753354bf91db321f55796d3af9ff267f3f510fda1b6365f",
+        "primers.bed": "f2050a86b7578d6fd98b49df5cce35add56d53e727693173d23554c9df0dadd9",
+        "reference.fasta": "8f9ba70e30a0e373f39ffba4cb95ef3da3c3a3b8acc41751cca1ced2ed928ebb"
+      }
+    },
+    "artic-marv-1200-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-marv/1200/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "8a60563936132795216a12b48bed0d2fa58314a329bf3f49ccd7183eb53de4d8",
+        "manifest.json": "c77fbb461570075a64032365d6b923a3ab96a47239483fb3858b57c0ab90b311",
+        "primers.bed": "ec5aa7d52ccafc835944186a4f5f7197e26a9155086e00c0e0349647985c8809",
+        "reference.fasta": "154ae9e5348a8fd891f1c45896f5c4dd2b4b235014c5c71ed5a9a332d1ad971e"
+      }
+    },
+    "artic-measles-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-measles/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "51092f044e41d15e4726f8eda22cb450635955b8dd0509c2e754eb0613400c20",
+        "manifest.json": "871425e68328e10d5e909c9579e6f673bbf76b5d9f9566736e75761877bac382",
+        "primers.bed": "d28b6f9e9b69ea6e40c748b6c81939fc1916cec9d1822378ee186486e0c5f144",
+        "reference.fasta": "85699642c936b33d5506e18a966fb1d0da8318e77b66d6d1d83ea934b5da636e"
+      }
+    },
+    "artic-pan-dengue-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-dengue/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "379160bcb539f996ea029619736dc52e2604bf50a8d34005ebdd59e348844d48",
+        "manifest.json": "5f73e4b5beafac48aca506b5d2e8048460ce8aa57a53e8c7ac8fb3156f250c52",
+        "primers.bed": "c9b85d138a678c9b754fdf0031583ed91a18b972efd8d143bf2efdf06dc314b3",
+        "reference.fasta": "7d3afa501aab4a4caa1e49c3b738bfd3b39fdc189b2768902465332eac311d29"
+      }
+    },
+    "artic-pan-ebola-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-ebola/1000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "2c07c316034d33105d58348b4b642444dfdfd790d1dd2c8cc5e71d06540b6974",
+        "manifest.json": "124de49cf915fe4746753de75c7075e1cfd8fe7c731b335b749d0e9b4577506a",
+        "primers.bed": "c02eaf8d02630b2a01e1cf0b3d448f126bc3376bbf5f054a4eb7d661607550b8",
+        "reference.fasta": "4a43f697b31ec2525e65c08dcd9c6cb7f5ed5c9ba1dd254fe89ca621e43b7a2d"
+      }
+    },
+    "artic-pan-ebola-1000-v2.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-ebola/1000/v2.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "ea0a5e6f029db6006291297d4b31e9e2d0944bdcb2506d66f0cac918e5384a35",
+        "manifest.json": "db91904d914ca414e25430826e4753f283d293f1def468a6a89e2d37580456d6",
+        "primers.bed": "fc29628fb00b6dc3a3a57c7d2bbb8b0d97d43c7b3692231dc8be432032e1bd39",
+        "reference.fasta": "5dd2fc9208d6946df5c9ca30d16aa8be524d560aa595caff13f803d1c9ce414a"
+      }
+    },
+    "artic-pan-ebola-1000-v2.0.0-bombali": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-ebola/1000/v2.0.0-bombali",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "0cabba8f6ad06c26f088f698037c0cc34317cea243e61b4f75856d134f7ddfe6",
+        "manifest.json": "1bc3cb406940a66c4106e6d014dc35ccc6f0375342079b7f9b7561cd021f58b0",
+        "primers.bed": "bbcfb7e2a249c01307bbd976d5d2c4573f824f659611d73f20a08927d1afbd1b",
+        "reference.fasta": "278e636eba4e956fffe1bcb1222453c704a9d7e74a0cfddfb2d68011e24061be"
+      }
+    },
+    "artic-pan-ebola-1000-v2.0.0-bundibugyo": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-ebola/1000/v2.0.0-bundibugyo",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "58b828239c0074c7b47601ab209f588c7dee0d87cd63416be375e7f513d6a2f8",
+        "manifest.json": "e6b4f8ddf6362d37be766087fd2464b6f1aa12c14b6176ca16af298c8b2be6ad",
+        "primers.bed": "fc29628fb00b6dc3a3a57c7d2bbb8b0d97d43c7b3692231dc8be432032e1bd39",
+        "reference.fasta": "5dd2fc9208d6946df5c9ca30d16aa8be524d560aa595caff13f803d1c9ce414a"
+      }
+    },
+    "artic-pan-ebola-1000-v2.0.0-sudan": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-ebola/1000/v2.0.0-sudan",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "a2f5943ccc5ab409e41d5fe7e9ebb89957cc2da5e5a94b30fdbe191eade6f18f",
+        "manifest.json": "ef4d9b7e8af803d6775a525e978d8cfe1b046b52da812afc4c78807eddc324be",
+        "primers.bed": "ef6e1c2697115318b36437953c49c8cf7a11cac78b45a45dbfbb166231d09c82",
+        "reference.fasta": "06e18979d361528d0814eed3f833e27aaadbf857351828850df5ccd1e01a8df3"
+      }
+    },
+    "artic-pan-ebola-1000-v2.0.0-zaire": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-pan-ebola/1000/v2.0.0-zaire",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "e7c4a0de99dc5a45fdb99e7171a1aedeeb28822baac82746e348ba76352cb415",
+        "manifest.json": "1820ab11735177f23abd34a109a68f5360b2541f1a2b5a34cd259d9d5c69eae3",
+        "primers.bed": "4b0f355a6dc48309a916a71e5a69d2ef5dc26c003af1648be1195ca9789a2056",
+        "reference.fasta": "6ab6a400557fab7ecca8775ec38c4e8d62393de5a8a5d59f6ed15d652735b259"
+      }
+    },
+    "artic-sars-cov-2-1200-v5.2.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-sars-cov-2/1200/v5.2.0",
+      "status": "draft",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "009057bab70fa6ef6ece4105ac626916901cf223e90a8605fce30eb266fc05c8",
+        "manifest.json": "e75b8c23d66a87d6c198a6484d774e4e6614bb25245b11a17536bf81d2f05609",
+        "primers.bed": "3b6a453bbd5d6a8d77bd9e694cb8961081e15a740022684c0317a8589babd450",
+        "reference.fasta": "9e08a5c6ccabc87074b46989335c3bacdb9662cd5aa3058451255ded8e436226"
+      }
+    },
+    "artic-sars-cov-2-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-sars-cov-2/400/v1.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "a5d3f8552e66ced1675e376f1af2a4c89415606156b73abd46c1cfcb27368817",
+        "manifest.json": "e43df429910e1c96abe5af82634b3bf1481dffd2e6cdd396aeb4b2f063ea9fe8",
+        "primers.bed": "6f3e3899745e87087184550effda4d958d258c31d12d2832f6050c9dbb13271a",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "artic-sars-cov-2-400-v2.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-sars-cov-2/400/v2.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "cd65adaeb7268d7700db80e500571f998cbdd7f8b42605a86b30e5ea466f3f38",
+        "manifest.json": "ccfcb09b70d6655da5ab0b2d55395f51df82a4659fde57620697151d564c10f7",
+        "primers.bed": "215bfaa5b4ce97fab4c127fc480dc9bd52815271c70b69b742823f626bb40f7d",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "artic-sars-cov-2-400-v5.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-sars-cov-2/400/v5.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "4ea13b3da88c8f27d849d3be1865401d213283dffeb3112c71917f780774b29a",
+        "manifest.json": "242e84f6919375380aea59321e2b4433d77746409c1a76867d77a215da6685ec",
+        "primers.bed": "f3154104f2ac9d94bc33d59067e1b00e0765a11c19dee9546b6596ae18b805f3",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "artic-sars-cov-2-400-v5.2.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-sars-cov-2/400/v5.2.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "ba794c48390aa48a3e2a79336d86b8fb277cdc672ed10e66aa5c8f641d7b7801",
+        "manifest.json": "3df336e08cb26817586cdb7c167bd00f4b496f61de8c0646598b458137117464",
+        "primers.bed": "0ecb352ca8f3af112b7e4e050e1d507351270a61901f1a8a78b91dd3f033be22",
+        "reference.fasta": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a"
+      }
+    },
+    "artic-sars-cov-2-400-v5.4.2": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-sars-cov-2/400/v5.4.2",
+      "status": "validated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "1d19b59eda4a3af2f56a4bb1774bd15847c86656fa25914dab94d28014598d32",
+        "manifest.json": "1310ff37dda5c3494932781651cab102ffa4d8753eae23183e003683a9756c0c",
+        "primers.bed": "0c128550338fd7a9e9afdb256a1fa4820c3b8fcddca6bc5cd4fcb661a49b013d",
+        "reference.fasta": "b09a4a3d6824dc4a9f3a17d480f3335f73cb1507897f6dad0de871e8f00d8637"
+      }
+    },
+    "artic-yfv-west-east-africa-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "artic-yfv-west-east-africa/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "98b4e940f6addbae2a561b8cca48c43e15382cfdd0d8c146a9db8bcf985edbe2",
+        "manifest.json": "cb39b8d2f556057c7b52172ee6500ac26da0485933d61ba7891d6c2c08ec0db3",
+        "primers.bed": "f6c90b13eac6d760f2b9a9fed78614a85d9f94c1e79cfe3f2f102543b13f5a72",
+        "reference.fasta": "40d77559ea539ac841aa0f39e02a84234aa54529b29631c0be8ca9ab740f9bec"
+      }
+    },
+    "bccdc-andv-2026-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "bccdc-andv-2026/400/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "2e27164c5502ab27bc6ae279f23eba7871b0d5dbd2b46da8d96a98a72079bc04",
+        "manifest.json": "dfc6693718158b104e7ef61211293a35bb3a90340984587dc1a91b88e8f1d06e",
+        "primers.bed": "febde72d2dc7d9710b9fa467381cc9e0a851dc2582f4f8e6a9e60f09c89db570",
+        "reference.fasta": "49ea28f584a48a91dc8d76d58df9483983fa4257c369baf07590d8b890d3e3c2"
+      }
+    },
+    "bccdc-midnight-sars-cov-2-1200-v1.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "bccdc-midnight-sars-cov-2/1200/v1.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "4bd7eaac06ade2592104bca8f68fe2b20e13676bbcf0e5f24e7691946e7c5df1",
+        "manifest.json": "84feb22a7b7e7be0158113421837593167e3d3352b30d64a2efbc220b276a4b3",
+        "primers.bed": "ff7fd0957777aa991e5ba4273e0c3cdea8dd091b0cb1078dc0fd23aca5a90634",
+        "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
+      }
+    },
+    "bccdc-midnight-sars-cov-2-1200-v2.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "bccdc-midnight-sars-cov-2/1200/v2.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "c83459788846b43c22efa8a8269a3beb399941f671693fa76e8ffd3d3991f8df",
+        "manifest.json": "af0797d3080ab79bdd0ce40b870acffc9fcc8b7477e25bccebad5d83479e2e08",
+        "primers.bed": "d3b7c27c01c87a604a9648b180db25b170ec2629e8395a4d698bf5965f6a302e",
+        "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
+      }
+    },
+    "bccdc-midnight-sars-cov-2-1200-v3.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "bccdc-midnight-sars-cov-2/1200/v3.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "e0bc027a9a41b59484741e26e5ed343c9653c5cf311bc99f1e8d7dba5dcf39cb",
+        "manifest.json": "7aca0d47f88f92df844dea2e1cf92d35af4de7f24ac65a1875a885efb853bda8",
+        "primers.bed": "1a0ee6df04ccb4752800908833014022bca52386635a46832c7b5c3e847700f1",
+        "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
+      }
+    },
+    "bccdc-midnight-sars-cov-2-1200-v4.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "bccdc-midnight-sars-cov-2/1200/v4.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "db0650c2410c9b0da96ffe8bbc21d84fbea657c00699fc3431a67ef8762a7963",
+        "manifest.json": "aefe4e45395469f453d748c248b894c24435c297b86cf019a5d17229612a0ced",
+        "primers.bed": "277fb80daf5d462369069508237a400677079c4c554e23506b5915ace9570aff",
+        "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
+      }
+    },
+    "bccdc-mpox-2500-v2.3.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "bccdc-mpox/2500/v2.3.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "98a0dee13020537962e053eab530e9e023e2cf4137283dcdc216f387a041a1ac",
+        "manifest.json": "9da12a143f9b6e4d52e8804e74e43d5c2af00133f6287ec5d7e788f1662c52d6",
+        "primers.bed": "c233a141dc309165117c377eb6126e0f83c4f2ec9bf1394ae7acba0d5066fec7",
+        "reference.fasta": "d42cce2bce1c3e7c6f66c12c10221f6e5e633cf291923f0ae44a27c753c1ad8d"
+      }
+    },
+    "bccdc-mpox-3000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "bccdc-mpox/3000/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "24b3d72a2e951c6d0332e14dc09503c18f880dc34cdcd9650547399d439e9ef6",
+        "manifest.json": "c5bf9dd4d9529b96ddd41a3ff0a5b64921e7779a7ce2cd574e6354c464bed31d",
+        "primers.bed": "d907c0ec04475372bb5d08a7c9a835b12860d62d1917b9abbe746899ed3943e0",
+        "reference.fasta": "406b51f33eba53665c3cdb662d84583149ea66613aa9b7f3d73c35dcb808cf4d"
+      }
+    },
+    "bioassets-cgm-pcv2-700-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "bioassets-cgm-pcv2/700/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "b88bcd41b09ff8c3dfdec89e271a1852e197d9d9d17b6e8763b30fe7d9ccc478",
+        "manifest.json": "99f3d0d1a72adb30ecdeb7d27aca85633c3758e4fbdbfa169cf9ddfcee103286",
+        "primers.bed": "442559076e6ba3c76013eea1b5dc7d4d0bed52bb1df8ad5edd67d5284ca6a986",
+        "reference.fasta": "53f82dd089f2596bf0a9029bdf77214c275e808a654c9b7e2dce147078ead01b"
+      }
+    },
+    "ebola-equateur-2020-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "ebola-equateur-2020/400/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "f0c9de9295e7fd3763795ee1f0508803f0990c1ff2eecb29e60c04bac33ba339",
+        "manifest.json": "4748da6ec2a8c34c8aec254495aa0cf4e0279d29467f0033b9b36de6d2788fb3",
+        "primers.bed": "9f813a29faf2d1e1c5ba50f67771e2a51c530d0b03e8e5efe724be5f8ae8f629",
+        "reference.fasta": "5704aef619f037c4d378296bce915bdab673138157bf2ae88f5166182d919aae"
+      }
+    },
+    "ebola-mangina-2018-400-v3.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "ebola-mangina-2018/400/v3.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "4116a6965aa9741d821bbfc5247af55edb23280aeb07b85771852aa265d521bb",
+        "manifest.json": "0170f4fae1068d107f24ba678b27877ee0d2eb0f5b85bef8402ac2880806d427",
+        "primers.bed": "36a3f90304c966ad2c62ba59b69ba6e22e9282f64f31926a4fc25c4871fb3658",
+        "reference.fasta": "b49315b56d36075a57ecb1fbd7671af454f5720571263e9493ddac51a0068f45"
+      }
+    },
+    "eden-2500-v1.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "eden/2500/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "ea50d336cc222d0100205d276e12f5a14cd5407d0b2b0f9bd6cb7d17fc028c5d",
+        "manifest.json": "f0f237f78e70d29795c0383162f3b74ea64ebd0ca4276aaced8962b5d346d13b",
+        "primers.bed": "3816cc533ef389761caedb13b9629a665fd9131af61227957c32289050067e4b",
+        "reference.fasta": "b09a4a3d6824dc4a9f3a17d480f3335f73cb1507897f6dad0de871e8f00d8637"
+      }
+    },
+    "ethz-eawag-h1n1-h3n2-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "ethz-eawag-h1n1-h3n2/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "790fbb4f87ca04f2e94ebac5d8ec1754252b177ebc89488e2bf43bea39d8bdc7",
+        "manifest.json": "e3f28076598713ad4d29fa5bc588dc565d07c8293ea35e8c0d195c15453edc57",
+        "primers.bed": "2e77111962cceb39b692f058949dc160bf99cc79aac268e4ba6ecdc93d0e1b3d",
+        "reference.fasta": "a59458f3bfaf351e503b58098a9e09114e96dc740441860c215d41c9ccd952bf"
+      }
+    },
+    "gates-vibrio-cholerae-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "gates-vibrio-cholerae/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "3304b85578b1c2094b0bba6d8d53b5dafc74d2d2d313bcbbf1f2c9b3c114997e",
+        "manifest.json": "845c1f0e5f07a8ef12ada197637e5159d4804f3e0b09a53c0111e810447dff03",
+        "primers.bed": "cf2233e858d3bb6361033b021717ab8c090e10be0fef72f7f12ecbc490ecf73c",
+        "reference.fasta": "c22b58f12ccdcda30669be4b089e8d578c33bc5d6ffc2b8309ede342371448e2"
+      }
+    },
+    "hav-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "hav/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "2c710d6c83d5a32a6916f7afdab3e5a0e7c2ed9768af74f5e22372d000409b1d",
+        "manifest.json": "4f863f2acf6fe857fad08961f8c63f8ab0bd46fffcc24bb866b74ed840cb02b2",
+        "primers.bed": "4f6776ba079ba63975812b6d6f13afc5490aecd688d0d2f74ec866546d4217fd",
+        "reference.fasta": "941b0148dcb844490899c6e2a0d7d315057b601c2ab8841e9ad43bef707896ca"
+      }
+    },
+    "hbv-500-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "hbv/500/v1.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "c446f04a10867428c718d610d4c2350822bdc1422c849cd8a0189a57c0a2e0c3",
+        "manifest.json": "04c1921c6203e0cd9d8c68c5908cc722761ec717028b71d70d9caa3a5a89ba03",
+        "primers.bed": "f26c7c024a41a1a6d0f1061fae7c463b83904de5221359cc5902ee4d0fe54cb1",
+        "reference.fasta": "348d1a2160b33fa3669bad339afd139a24a1f685ebf0dc6dfe3e6297e10d68f1"
+      }
+    },
+    "hbv-500-v1.1.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "hbv/500/v1.1.0",
+      "status": "deprecated",
+      "license": "CC-BY-4.0",
+      "files": {
+        "PROVENANCE.md": "d1a4d235a32083d9eb956bd0ca876b65dc55b11eb23be2ccc8a79902ca6d4845",
+        "manifest.json": "103beb01eb1ba18ca9526249ce261793d7bb54c9ca32fada27f569db378a5903",
+        "primers.bed": "6f55c1a570d7ec9e636e38bbb29dfb674f1c1d31bf11536b670affcf7ff8cb47",
+        "reference.fasta": "348d1a2160b33fa3669bad339afd139a24a1f685ebf0dc6dfe3e6297e10d68f1"
+      }
+    },
+    "hbv-600-v2.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "hbv/600/v2.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "9e40208a0a7f7b6fbb9dca9b70618146dcfb882474c00e542af905f9c2a618f1",
+        "manifest.json": "1a5b270dc69bc0b56de076c20ead9f7fb632c2c6318c093680914eb49c98f4fa",
+        "primers.bed": "7e040f15098ae0250b8c8edb850c1090bd7f39d3c0c87a1125123715d60ce531",
+        "reference.fasta": "772fadf4a4064d2576c459102de296c193944742e9822eb315606875492d0b36"
+      }
+    },
+    "hbv-600-v2.1.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "hbv/600/v2.1.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "20c76d141e5b3d4ce1c162e814cd3fd838e1a5d641ec04be05d30017c8a14f01",
+        "manifest.json": "ff875b5691178c4be3c732a96a2ba69ac6615233fef0abf9730d4307354e7804",
+        "primers.bed": "5e0f8e32087c2b7c6388bde7899201e8ba4d467a673878e7438ed88f7bbab099",
+        "reference.fasta": "772fadf4a4064d2576c459102de296c193944742e9822eb315606875492d0b36"
+      }
+    },
+    "hev-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "hev/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "6c6748d2259387d6055b944e0709fae5a7379419b19dd65a814ed7f6ef2285fa",
+        "manifest.json": "cacaaf49a49e09139649462eb24751575e94a7910d6531f7246e63ebf269633b",
+        "primers.bed": "cdec551d3a38175864dc5d97741448bfe2d94bc87ca9f1e680bd5d26ad87f07b",
+        "reference.fasta": "be92fea5675b9c07ac568d305c2131203f38c8dfd5e3f6cf2263013c6cb5693c"
+      }
+    },
+    "marv-2023-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "marv-2023/1000/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "58c87dc201c69ced9a4749deee84def30e10bc1ccdec9e0184c7cc0933f85e1e",
+        "manifest.json": "856766544a4d0fe5e8d684ca7dcdc51b9cc740a20bdc42c6b3b92deeb01945c7",
+        "primers.bed": "8d6a3859d75b177f2ddb3f660f4e8d02b94156a1e4c733fa9a158895a8a82cdd",
+        "reference.fasta": "914bbacc506b902b5ebb673694c27fab7da7a8ee4f9f940572712ab26f94f15e"
+      }
+    },
+    "mers-cov-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "mers-cov/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "c02aaf99921b161d904fafca84de67b40b15d02e9f4f2bc2c744039ee32e951f",
+        "manifest.json": "05f948a4c4778fec3c10de65c33e8126605b5dc429cce1cdc9ca14912d1a8e90",
+        "primers.bed": "1efd65cb52bd9fa651971453145ceee746833327594491bd7e2dd56da9aeac06",
+        "reference.fasta": "db835204e4917b0c532dca8602522b9cc455b35dcfb7abae8aff021596bcc5be"
+      }
+    },
+    "midnight-sars-cov-2-1200-v2.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "midnight-sars-cov-2/1200/v2.0.0",
+      "status": "deprecated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "9e3eda3c8de861b409881ca0e30e2f00ca32d6e1acdff6b7bd2e64a5c85d757c",
+        "manifest.json": "ad4e07edf4bf9e8879fb9323841b79782e0cb89616a8b257346f46921640aea8",
+        "primers.bed": "e48d23b772a7c89826b74efcd55ab07ccc586ad95ee13260ff7772db1320df7a",
+        "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
+      }
+    },
+    "modjadji-tb-panel-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "modjadji-tb-panel/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "34b39691101e2177e403c722b9f2a01fea142f917e31a9489e2ff341420a51ea",
+        "manifest.json": "a669be4c774edd4f8a8ed132a247645c61c293c3d682d91880c2d343aa913ea4",
+        "primers.bed": "121cbc72485cc36a14e9f6b386a0c1d89e3762aac40dd144b0bc0a2423da4b12",
+        "reference.fasta": "533c67d347eeb2f4ce5ec9c69bad6809f0fe2a01fff30a14365b11d28e0cd7a6"
+      }
+    },
+    "modjadji-tb-panel-400-v1.1.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "modjadji-tb-panel/400/v1.1.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "00d596efde040409e2b29288f919206f64b47f5f683134ef3da00a848b5eb3db",
+        "manifest.json": "805af260a46ab6f8c5ce1d1b4f8a470bd3617fdc6e78ebdfa5c521b152c54860",
+        "primers.bed": "a19211b833f4664b36614ba205a69e1f5a11112d4c2449a5a5931cbac3386baa",
+        "reference.fasta": "533c67d347eeb2f4ce5ec9c69bad6809f0fe2a01fff30a14365b11d28e0cd7a6"
+      }
+    },
+    "modjadji-tb-panel-400-v1.1.1": {
+      "origin": "quick-lab/primerschemes",
+      "id": "modjadji-tb-panel/400/v1.1.1",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "6dd8eb9846f9685103ef70e165f6729161a3340c556b70c05656bf98241ec087",
+        "manifest.json": "716d4e8782d7f04de3278dd2c5b7a699c389a10a4019c413b2437071e85117f9",
+        "primers.bed": "40d2c596835c341789174392322022ff6a5ddee50ef146d826c5c34dd86ddac6",
+        "reference.fasta": "533c67d347eeb2f4ce5ec9c69bad6809f0fe2a01fff30a14365b11d28e0cd7a6"
+      }
+    },
+    "nipah-400-v1.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "nipah/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "af3b1ffb028b364806937925816ed1929104b05bd63b7e4562851ab496503816",
+        "manifest.json": "483d0e967c7d49a71097b03f9b035c8ceae76354579ab9512a17ad7543cfd0f3",
+        "primers.bed": "36a2c996015a04344dc700142a43586d84c11b7c27dee62e25079e08f14e6e43",
+        "reference.fasta": "815c8701e321c2a488e43d70300d0dfbd0a8deb088e784d23935cabf54892a3d"
+      }
+    },
+    "nomads-mvp-p-falciparum-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "nomads-mvp-p-falciparum/1000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "1c0051ca5e466280105785d01582499ec856f0c6902c89b144ed98173b71a1ee",
+        "manifest.json": "f3034ad0b99588064d22bf66b1be071fe8acaa599bc85372fb963a2fd74f9b9c",
+        "primers.bed": "007c02d78a9049661763551df7810074ba7b54f1f02f595781668a00021fe677",
+        "reference.fasta": "64bc881c2a9622c0407d302fc91752c25ab33bfbcbd27411b224bd13d32e1782"
+      }
+    },
+    "norovirus-gii-800-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "norovirus-gii/800/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "9a40608a6e23e54f1c5f1dbd2edc74eb97ececd8a5c19cf59729b69492433f70",
+        "manifest.json": "ede886ffd26409e10c4acc4a483923779549b3c8b5cbcec5e168c2f238d36743",
+        "primers.bed": "acec5b0c4df942d551454af15575ef67ab7985c3568e677c1a1d621f8a06c506",
+        "reference.fasta": "4270296a9de793935f87be19283b1a38c7bd5e04a99fe291f681ef899c35511a"
+      }
+    },
+    "norovirus-gii-800-v1.1.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "norovirus-gii/800/v1.1.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "6c7e9d7133a99695d09ad951a027f7002779d9fb2278a56257cc226251ce6ea7",
+        "manifest.json": "6c66a891511a631406e55af7aae687b9e3f3688f3c4ddf70142f0392d78595be",
+        "primers.bed": "2165c5aeda6b6630eee6de5bbe678f05de0628c11762eae6749fe42432448815",
+        "reference.fasta": "4270296a9de793935f87be19283b1a38c7bd5e04a99fe291f681ef899c35511a"
+      }
+    },
+    "ont-midnight-sars-cov-2-1200-v3.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "ont-midnight-sars-cov-2/1200/v3.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "4b81c7e2c821ecc4b15ca1b5461ab0202d19fbf8583e748555e6fc90a52900ec",
+        "manifest.json": "e726bc40a287a7a1983a500bf535088a48f74a2ff6d1a087eaded6cf092d4158",
+        "primers.bed": "b6d7b3a05988aad424b2a0de3bf70e0cc5762cd56efe813b48d894dacc15c657",
+        "reference.fasta": "4e43298c083d3da7bfbab890e351e3e58015f9bd7fac1bdee097d11ac89f785d"
+      }
+    },
+    "pan-measles-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "pan-measles/1000/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "fa45dcff61f779f7da95448131fcc88ef5f1c955f53e9193741568244a346aa0",
+        "manifest.json": "3184c1d38be6036bc002235cdce1da31477f793e373fc7ee3366d3e0948cf038",
+        "primers.bed": "a0af9a51211799e72d68145a0f74b6243dfbb25b67fb47c48b181e55a1821ba5",
+        "reference.fasta": "85699642c936b33d5506e18a966fb1d0da8318e77b66d6d1d83ea934b5da636e"
+      }
+    },
+    "rigshospitalet-2500-v1.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "rigshospitalet/2500/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "2a2d57a727eef4d6c34cd83563c50c5b134fc293ded640b2ec5392749fc3820e",
+        "manifest.json": "5a6993fc86f9c88ba08dc31ef5888f132d1671bc7e31b1ef351ab403739abef4",
+        "primers.bed": "491b706b69f776d4733c2be0f61ccc89e69164d7ccc4a0f0aedd7652d047fe24",
+        "reference.fasta": "2415f80de820bcbffddebbb919e8c23e14496932555f73ca5f0705b752b86966"
+      }
+    },
+    "rsva-rsvb-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "rsva-rsvb/1000/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "7d912719af31e7761362c18aa73081ebd4e7a4075eabe30b5a13281f32968040",
+        "manifest.json": "5d4556fca9fc6e7108bd612c580be0e77845ca8460bf888340bf29ac2bd3668e",
+        "primers.bed": "f257683bb66c189480d91db6b9805990c2f05f539c02f05b71ab6411b7908220",
+        "reference.fasta": "d69f3bae759b3c893234973d26b0f00f02fb7decb5d611ecd889462df99bead3"
+      }
+    },
+    "ukhsa-andes-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "ukhsa-andes/1000/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "7063ad5d85e4101786a00f25175cbc3d2680cb030b35e895c52651515aba3668",
+        "manifest.json": "162d6f1cec27fb3d89769dc49b872524aa18624c610c4f7f97305793e2a6bd91",
+        "primers.bed": "e287ca3f6538987bca7c38fd77d708f9ed6d2040fbe3466ba4880ca370836cdb",
+        "reference.fasta": "3396988738bc60e842f98e591a9e07015be8214871283dda99fdec81a31464d7"
+      }
+    },
+    "ukhsa-andes-1000-v1.1.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "ukhsa-andes/1000/v1.1.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "8a3859b25d89bfc4b5f3d033adfcc0277c0d450bd37d3e6f059de9db0a8ab7c9",
+        "manifest.json": "a912b14ce911d7a7e8e278ca614fd9cce871db5b37fbcf01a3236b2e7210dad9",
+        "primers.bed": "e66902e5f7f077f596886c337011d268fdb17552140d2bb2c23be4479bfe4613",
+        "reference.fasta": "3396988738bc60e842f98e591a9e07015be8214871283dda99fdec81a31464d7"
+      }
+    },
+    "varvamp-bodv-1-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-bodv-1/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "fc9126789699a4ec9c8d34aec9f04dfe8e56e41c4f71e7b554b5392e483c59b5",
+        "manifest.json": "b9d2058745c661fe8d9724fc49ca628fda92cfc8f3ac113f037fa6d8ae941eb1",
+        "primers.bed": "a6a0c78afd0ca56b0d76d8a33597ed06d3ec0cdf173d65f875a8ccb0be5a2f58",
+        "reference.fasta": "9c0019d0d492a3c1313750d813f2987fb26bcb74b69c89824ac1b408203af17d"
+      }
+    },
+    "varvamp-hav-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-hav/1000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "91a46e8ab857668fcf0abce95e177cf654f1399a7670512cb7b95c655fa535f6",
+        "manifest.json": "640d9d6ab7fb75d511600ca97c35aab35dfefd853b200e73917bb64c72501185",
+        "primers.bed": "0fdf6123716f703014fce5ebee7f6d56bf769ecbfacc76a6bd70d67ee77da4c8",
+        "reference.fasta": "71dbd39f419fa2a13bf489a3131fa036adbd7e9e4d19450b5718e7c2e9038d46"
+      }
+    },
+    "varvamp-hev3-ch1-m-i-uc-l-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-hev3-ch1-m-i-uc-l/1000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "d3d929d36dd76eae26247953f83f5eb636e80284c0679ab4f4922884a90cf9a8",
+        "manifest.json": "d6a923c1876cc1da593524be4348d9731b8d375c55d3738e803d240654794fb9",
+        "primers.bed": "98728fb11271d0d9745b981dae5bd5cdcd45f6dcdfc9f891131f4d889f81fb84",
+        "reference.fasta": "8b57737b89c041adf809f6d6ccfa35319a35b906aad57f713debff6a8f0c5cfb"
+      }
+    },
+    "varvamp-hev3ef-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-hev3ef/1000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "84c90f4e59dae19893c9960271e3634593f3efb2894f64a2cb2c7848c3f3ace0",
+        "manifest.json": "557a42281739ba37fe33d2aa2ffe5d0b727eaa9236e9cfb8049ec3cc362a5006",
+        "primers.bed": "ba8ca3a9fe9987e01fab003356485ebcabac2256ad15925856330ce4314ff732",
+        "reference.fasta": "e05c24c85c4ddcabe739a1b3eb43825d2757f13fc295b574c83168ad3fecc5d1"
+      }
+    },
+    "varvamp-polio-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-polio/1000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "60761454f5c39580ac7b8cd5f320ae664f433e431fdc8161f63f0a2e4547c649",
+        "manifest.json": "97deb476d988c222c735fd69b137b1e5f263dfae0034aa7e0597ed9af75effcc",
+        "primers.bed": "760f8e5de0d19eefe50809c11b67e934e53660c3baed0422d990f0fd43c4e6bd",
+        "reference.fasta": "2a52f237f388cee4f0b149e84360c897c21091d21c88b3b849c37fb163e550ee"
+      }
+    },
+    "varvamp-rathev-1200-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-rathev/1200/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "53b2f4c78b32264b8da80d34b181c60ae3d508f6710dc973bc69a471e1c09158",
+        "manifest.json": "3b50bc6c27ab44ddb418efd21c0907e18164594f8812988e9d7ac7a71a67831c",
+        "primers.bed": "b3533eae6b261c9d1d2d9df2c90aafa9cbc47e53c98058d50e3ad08e8d8e8e35",
+        "reference.fasta": "310d2948b6c7b4cea48e2e415406a24c0710998212a455ef6d70f606b7d547eb"
+      }
+    },
+    "varvamp-sars-cov-2-700-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "varvamp-sars-cov-2/700/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "b7ae8e9cd461a7ec88b60dec65555a9fb0e6de40a16b4fa292cdb14bfa0577b6",
+        "manifest.json": "cda1bd33a97ce0d5bb245e1ff7c9b2adbf2316f725b8da7aedddcff8e518c293",
+        "primers.bed": "4e2b61930c3d2836e810d406f9980e1eae42d1db5c79483ceba3775b10b43f23",
+        "reference.fasta": "c6d4300e24f70c6e2e8e2bbe3db967741cd66d0ca30dce9d15e7a573735392c3"
+      }
+    },
+    "who-tb-amr-panel-1000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "who-tb-amr-panel/1000/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "76d47ff1a968dbc47c12167a015fe36735d7d9e10e81c4757bf5aae2f80f3044",
+        "manifest.json": "33b9666ccd91558114b074f1bdb7c6aa4f7fb03e4ff37afcbfb9ede19812aaa2",
+        "primers.bed": "8b20826823d4f1c4bb71daf08b6ab23f459c8c3b1283046ff35afe48f104f809",
+        "reference.fasta": "31f3baea3b16650e10edac75c0d8f729e84cbd427a89a682467d7d60bfce23dd"
+      }
+    },
+    "who-tb-amr-panel-1000-v2.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "who-tb-amr-panel/1000/v2.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "faa25e83cff86ba16ab2ab4a911e5c0d940f17e1ea215cc426c9801a4da77752",
+        "manifest.json": "9c6d200644408af6934b6f1b6749a556da486abfc45ac290f9514035ef3315b5",
+        "primers.bed": "d71088f4894faa5ca0d36938bdcc85e915baef798692c4b67822dcfb3fa45e6b",
+        "reference.fasta": "31f3baea3b16650e10edac75c0d8f729e84cbd427a89a682467d7d60bfce23dd"
+      }
+    },
+    "yale-dev1-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-dev1/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "348e75b4610a5fbbfc229d197f074c12e7eb79f7ccf3fa7709d3a1868f4475ea",
+        "manifest.json": "218a71469d875d57921649150040b070e71ee8be2cb134088e8c8904dc61429e",
+        "primers.bed": "9b1766a43d197a1758fd3a640c7f7c48c945a3f12e1082b6a085d67bced3905e",
+        "reference.fasta": "d1d7aa3ecf89675179644c4750292ec4bd67fd94aeff9ebad4f6dace0390f20b"
+      }
+    },
+    "yale-dev2-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-dev2/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "66d4a053b4b8a7cc3106204ad5084cb5cdaeed2c04e46cbc02c370b6a84022bc",
+        "manifest.json": "340285e6bd6109f101c27151365f618cfdc994f83fede17d268369326750b2ca",
+        "primers.bed": "f1dc8db7c54f44dea9de7df6654b617f5f2a3692093aae5a26fcfd9190ce559d",
+        "reference.fasta": "789b034554acbd6fd8793d8925b9e5870e8ffebea588ca9ae23d13d2372cb898"
+      }
+    },
+    "yale-dev3-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-dev3/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "b4d7a17ffc4128b4bb8185dbe3239a9bc28b56b2e5cbf73a351da4805c41144e",
+        "manifest.json": "af57cdd8316ef62fb8c62a6bb120158d0b2530d675e1c185ba2abbe70f0b2e0e",
+        "primers.bed": "b32884613c134c096ea8dcef106e3814c389a3e3c687392e46e6bf9fda31c0d6",
+        "reference.fasta": "c5fc5d80d3116e688d98a414990da777cdbefd276c2453f2f9154fa1dc96f696"
+      }
+    },
+    "yale-dev4-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-dev4/400/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "87af15dacedf46cf41cfe197b24f375f34ad4ebc79e9af81c023a2b70eb9b3bd",
+        "manifest.json": "2b7f7b4d760074fa180bbe1dfaa7559520033f4c8be4588c8cb880b1a952bfcc",
+        "primers.bed": "3ae21a42327e5c8f63f155d923fef77079e355276081c6270853b57b17d261e3",
+        "reference.fasta": "7fc0ca87876404224588badc3dd3b181610ec7bf3798336f82e1efdad3ae2c26"
+      }
+    },
+    "yale-hmpv-a-400-v1.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "yale-hmpv-a/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "21bf2462d7486b8ba8dbcec89670155ae7f25e87740a42cb42650506df5f26d4",
+        "manifest.json": "ae3c8901d8d57cd4b5351aa31f4b7804dc5676d7c090ac9a0634fb0cde6edcc1",
+        "primers.bed": "707861117592cf236c241ac7d0160d98af5d1782495914b606a062de13bce66c",
+        "reference.fasta": "a061b7467dcbd44a3c96eb4be121444de1d853a18653f10b6ea4e76b9cb36976"
+      }
+    },
+    "yale-jcv-a-800-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-jcv-a/800/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "8c49c2e5bb614fda977b5ff70a27ff70af54e817f2b839f1c44f83188e79e6ce",
+        "manifest.json": "614b5ccdd53ae3d7d316e911f892195fad4e8ef40c2c290f578199659772605e",
+        "primers.bed": "82d2a110ae32186183e2a6a3a67f0f99a8866a9ea37d188d3014ec06bdfa495d",
+        "reference.fasta": "56f14918532e029c34e0a5cfcfd6d5ca07fbfb2638940be053e8fba99367ed53"
+      }
+    },
+    "yale-jcv-b-800-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-jcv-b/800/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "76b5ee260dcc4d4460c6106763a9ac5e7765af93de21d9a96b8e9f242ce54de6",
+        "manifest.json": "6a5b310d96c8f0c8f5a6a0b002fd352210fa917af54cc9c55260509a4270a9e1",
+        "primers.bed": "e460ed7996a7aa9d78208e434c2942c6cc4680146cdf09b857e7c613b52df502",
+        "reference.fasta": "c209be0f933da79fc38be9c57d785d798bff024c02924dfde5d4176e63f9cb1b"
+      }
+    },
+    "yale-mpox-2000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-mpox/2000/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "ef5f717f7adc7e7bf21a4596b164c696d8bcaa8c07fa12f6cbd70b4248c3bb4a",
+        "manifest.json": "b08b0bb22e6b1735feee1994037cce54a119570092971efdfbcd1e036a178855",
+        "primers.bed": "6c94a47215a929d6688c706559e5f3cc4c75420cc7787cee7cfcb3df344a4cfe",
+        "reference.fasta": "d89e86982a1c513206c4d219d20da23de32e98d4370a89eb928713d8ea9fd46a"
+      }
+    },
+    "yale-mpox-2000-v1.0.0-cladei": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-mpox/2000/v1.0.0-cladei",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "c8fb868b69deeebe0534960b19565cfe380a7debece594ce95044a18d626116d",
+        "manifest.json": "65293d4a13bacdd925394a4cdb2dd30f61e73aa7c50a8bee24d18e40ae2a0221",
+        "primers.bed": "feb80041ee347164ff7406a8c8caa9fe0843b7761d3970194e4193feef4d0553",
+        "reference.fasta": "e2517f55e294fae53b1f35e6205b278a5072627d8d6293007af5f0c952f9f4fb"
+      }
+    },
+    "yale-mpox-2000-v1.0.0-cladeii": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-mpox/2000/v1.0.0-cladeii",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "bcaf19b7575062cbfbc8fc50deeec41d984086d5e79f4eaa6cf6942ee327f86f",
+        "manifest.json": "a6fe2f9b3e5cef7809377ebbac8681114637e05dc4f164d501bb940ddd568fd7",
+        "primers.bed": "6c94a47215a929d6688c706559e5f3cc4c75420cc7787cee7cfcb3df344a4cfe",
+        "reference.fasta": "d89e86982a1c513206c4d219d20da23de32e98d4370a89eb928713d8ea9fd46a"
+      }
+    },
+    "yale-rsva-400-v1.0.0": {
+      "origin": "pha4ge/primer-schemes",
+      "id": "yale-rsva/400/v1.0.0",
+      "status": "draft",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "addb893c000a8ad3e7c272a504f96b022e3251c621e6cb866d5507944aa22f47",
+        "manifest.json": "da6b348b6f33f5ae43daa59ca97b17324d1baa9c5e60467d6c73d2a1bfdee8bc",
+        "primers.bed": "e13f0e68ea6001382f845c5824186bf23e1a888393c5c8a4abba9189f84de3f1",
+        "reference.fasta": "f2e1111e1a30e1e4edc77c25f5c9d32f0d6b3c0d6cbe74ec4d500f4613161f15"
+      }
+    },
+    "yale-strep-pneumo-2000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-strep-pneumo/2000/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "70f09ce195ced46543f8287d41e2ab89f642909d632bba9203b1f0d4362f6dbb",
+        "manifest.json": "e69af317ff816b52b8b2266566c82aaf59aac4392d3d395ac2ae4732a4d7da3c",
+        "primers.bed": "8a94091de9de1d4120110405a7290dde2468bc699d939b2be35de38f686e12a9",
+        "reference.fasta": "f20677cb93dcbd627adf2e494a95051915055b6b502f796be22f4a7d549e65ed"
+      }
+    },
+    "yale-tb-2000-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-tb/2000/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "3f5673347de1543e9269926a27d59914aee230babe23c6f0a5f12ae14ea04841",
+        "manifest.json": "1c4043e10fc956d8f1f315f79da22b5f11a8bc192ad6cf80688e8ecdd824dda4",
+        "primers.bed": "62b34a9d121a345942bef958ff6ca6af5293b9802fbf0ff13bf8eab939c34ac5",
+        "reference.fasta": "28f5c363661aa479d15b2c3c8f5c63a45141074e8637b87e2fd50731697f6d48"
+      }
+    },
+    "yale-west-nile-virus-400-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "yale-west-nile-virus/400/v1.0.0",
+      "status": "tested",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "9b481a48a9ff5fb4451807fafc8a720bf4b40e21279bad69a365010f6ce2e9d4",
+        "manifest.json": "a1981a3d0e4d51e4962645c706f241728c14dc76f996f1e1b2c9edc926e7f9d2",
+        "primers.bed": "1177965ecbe189bbd3b910651b98f09371ed01fb4f93e2297c9bff66ab856a37",
+        "reference.fasta": "fe1a08f3973122b73a3f29c15913ac9c4a712b29bc0ad3e732372fb668504a28"
+      }
+    },
+    "zibra-chikv-ecsa-300-v1.0.0": {
+      "origin": "quick-lab/primerschemes",
+      "id": "zibra-chikv-ecsa/300/v1.0.0",
+      "status": "validated",
+      "license": "CC-BY-SA-4.0",
+      "files": {
+        "PROVENANCE.md": "1c7d838ff78476debe6366cbed4f5ee45507ad33a3e4f96b4cba27eb56651d12",
+        "manifest.json": "4e38ae064c91bd2bae242203d7a9e42857d3597b6ef7b031abfaf43d2027762f",
+        "primers.bed": "c72459c9d124d58f29b3d099e8c49b85aa6e24a356d6e0594392e2771bbbd2fd",
+        "reference.fasta": "ee3540bfb7dafd6d0bcf06112d2a91fb51abbed876958b828a24a4b5119032ac"
+      }
+    }
+  }
+}

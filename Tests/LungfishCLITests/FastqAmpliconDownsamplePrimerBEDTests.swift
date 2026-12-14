@@ -60,9 +60,9 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
     }
 
     func testABEDLineOutOfShapeIsRefusedNamingTheLine() {
-        XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24\tamp_1_LEFT_1\t1")) { error in
+        XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24")) { error in
             XCTAssertEqual((error as? AmpliconInputRefusal)?.message,
-                           "Line 1 of the primer BED has 5 columns. A primer BED line has 6 or 7.")
+                           "Line 1 of the primer BED has 3 columns. A primer BED line has 4 to 8.")
         }
         XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: "MN908947.3\t0\t24\tamp_1_FWD\t1\t+")) { error in
             XCTAssertEqual((error as? AmpliconInputRefusal)?.message,
@@ -77,7 +77,7 @@ final class FastqAmpliconDownsamplePrimerBEDTests: XCTestCase {
     func testBothARTICV532BEDsGive96Amplicons() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let app = try String(contentsOf: root.appendingPathComponent(
-            "Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers/primers.bed"), encoding: .utf8)
+            "Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers/primers.bed"), encoding: .utf8)
         let appScheme = try AmpliconPrimerScheme(bedText: app)
         XCTAssertEqual(appScheme.primerCount, 192)
         XCTAssertEqual(appScheme.amplicons.count, 96)

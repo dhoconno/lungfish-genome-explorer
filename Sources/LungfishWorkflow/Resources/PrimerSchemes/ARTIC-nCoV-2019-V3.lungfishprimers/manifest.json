@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "name": "ARTIC-nCoV-2019-V3",
+  "display_name": "ARTIC SARS-CoV-2 V3",
+  "description": "ARTIC Network nCoV-2019 400 bp amplicon scheme, version 3. The most widely used SARS-CoV-2 tiling scheme.",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "reference_accessions": [
+    {
+      "accession": "MN908947.3",
+      "canonical": true
+    },
+    {
+      "accession": "NC_045512.2",
+      "equivalent": true
+    }
+  ],
+  "primer_count": 218,
+  "amplicon_count": 98,
+  "source": "built-in",
+  "source_url": "https://github.com/artic-network/artic-ncov2019/tree/master/primer_schemes/nCoV-2019/V3",
+  "version": "1.0.0",
+  "created": "2026-09-01T22:12:54Z",
+  "amplicon_size": 400,
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-sars-cov-2/400/v3.0.0",
+    "status": "deprecated",
+    "license": "CC-BY-4.0",
+    "authors": [
+      "artic network",
+      "quick lab"
+    ],
+    "citations": [
+      "https://doi.org/10.1038/nprot.2017.066"
+    ],
+    "primer_bed_md5": "28daaaaffdb5b4755679f63df52a4d64",
+    "reference_fasta_md5": "7f8995394dfc7d5ffeb9fe8322ade58c",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v3.0.0",
+    "unmodified": false,
+    "aliases": [
+      "artic-sars-cov-2/400/v3.0.0"
+    ]
+  }
+}

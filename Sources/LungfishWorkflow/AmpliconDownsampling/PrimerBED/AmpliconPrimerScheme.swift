@@ -26,10 +26,12 @@ public struct AmpliconPrimerAmplicon: Sendable, Equatable {
     public let rightStarts: [Int]
 }
 
-/// The amplicons of a primer BED (SCR sandbox/scripts/truth_assign.py:23-38, plan Primer BED mode). An amplicon is the
-/// primer name before its last `_LEFT`, or before its last `_RIGHT` when the name holds no `_LEFT`. Its outer ends are
-/// the lowest LEFT start and the highest RIGHT end. Amplicons are ordered by start, ties in the order the BED first
-/// names them, which is the order the fragment-end rule breaks a tie in.
+/// The amplicons of a primer BED (SCR sandbox/scripts/truth_assign.py:23-38, plan Primer BED mode). When every primer
+/// name follows the ARTIC primer scheme spec (``AmpliconPrimerName``), primers pair by contig and amplicon number, as
+/// primalbedtools does, and PROBE rows are skipped (F10). Otherwise an amplicon is the primer name before its last
+/// `_LEFT`, or before its last `_RIGHT` when the name holds no `_LEFT`, on its contig. Its outer ends are the lowest
+/// LEFT start and the highest RIGHT end. Amplicons are ordered by start, ties in the order the BED first names them,
+/// which is the order the fragment-end rule breaks a tie in.
 public struct AmpliconPrimerScheme: Sendable, Equatable {
     public let amplicons: [AmpliconPrimerAmplicon]
     /// Primer lines read.
@@ -45,51 +47,42 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
         return nil
     }
 
-    /// Parses BED text. A line that is blank or starts with `#` is skipped. Every other line has 6 or 7 tab-separated
-    /// columns, integer columns 2 and 3, and a column 4 primer name with `_LEFT` or `_RIGHT`, else the scheme is
-    /// refused naming the line. An amplicon needs one LEFT and one RIGHT primer.
+    /// Parses BED text. A line that is blank or starts with `#` is skipped. Every other line has 4 to 8 tab-separated
+    /// columns (column 5, the pool, is a label and may be missing, columns 6 to 8 are not read), integer columns 2 and 3,
+    /// and a column 4 primer name that gives its side, else the scheme is refused naming the line. An amplicon needs one
+    /// LEFT and one RIGHT primer.
     public init(bedText: String, fileName: String = "the primer BED") throws {
-        var order: [String] = []
-        var builders: [String: (contig: String, pool: String, left: [(start: Int, end: Int)], right: [(start: Int, end: Int)])] = [:]
-        var count = 0
-        for (offset, raw) in bedText.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let line = raw.hasSuffix("\r") ? raw.dropLast() : raw
-            if line.allSatisfy({ $0 == " " || $0 == "\t" }) || line.hasPrefix("#") { continue }
-            let number = offset + 1
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard fields.count == 6 || fields.count == 7 else {
-                throw AmpliconInputRefusal("Line \(number) of \(fileName) has \(fields.count) columns. A primer BED line has 6 or 7.",
-                                           recordNumber: number)
+        let rows = try AmpliconPrimerBEDRows(bedText: bedText, fileName: fileName)
+        var order: [AmpliconPrimerBEDRows.Key] = []
+        var builders: [AmpliconPrimerBEDRows.Key: (pool: String, prefixes: Set<String>, left: [(start: Int, end: Int)],
+                                                   right: [(start: Int, end: Int)])] = [:]
+        for row in rows.primers {
+            if builders[row.key] == nil {
+                order.append(row.key)
+                builders[row.key] = (row.pool, [], [], [])
             }
-            guard let start = Int(fields[1]), let end = Int(fields[2]), start >= 0, end >= start else {
-                throw AmpliconInputRefusal("Line \(number) of \(fileName) does not give a start and an end in columns 2 and 3.",
-                                           recordNumber: number)
-            }
-            guard let primer = Self.amplicon(ofPrimer: fields[3]) else {
-                throw AmpliconInputRefusal("Line \(number) of \(fileName) names primer \(fields[3]), which holds neither _LEFT nor _RIGHT.",
-                                           recordNumber: number)
-            }
-            count += 1
-            if builders[primer.amplicon] == nil {
-                order.append(primer.amplicon)
-                builders[primer.amplicon] = (fields[0], fields[4], [], [])
-            }
-            if primer.isLeft {
-                builders[primer.amplicon]?.left.append((start, end))
+            if let prefix = row.prefix { builders[row.key]?.prefixes.insert(prefix) }
+            if row.isLeft {
+                builders[row.key]?.left.append((row.start, row.end))
             } else {
-                builders[primer.amplicon]?.right.append((start, end))
+                builders[row.key]?.right.append((row.start, row.end))
             }
         }
+        // A name given on two contigs stays one name per contig, so the amplicon also names its contig.
+        let names = order.map { key in builders[key].map { AmpliconPrimerBEDRows.name(of: key, prefixes: $0.prefixes) } ?? key.name }
+        let repeated = Set(Dictionary(grouping: names, by: { $0 }).filter { $0.value.count > 1 }.keys)
         var amplicons: [AmpliconPrimerAmplicon] = []
-        for name in order {
-            guard let built = builders[name], let low = built.left.map(\.start).min(),
+        for (key, base) in zip(order, names) {
+            let name = repeated.contains(base) ? "\(key.contig):\(base)" : base
+            guard let built = builders[key], let low = built.left.map(\.start).min(),
                   let high = built.right.map(\.end).max() else {
                 throw AmpliconInputRefusal("Amplicon \(name) in \(fileName) needs both a LEFT and a RIGHT primer.", recordNumber: 0)
             }
-            amplicons.append(AmpliconPrimerAmplicon(name: name, contig: built.contig, pool: built.pool, start: low, end: high,
+            amplicons.append(AmpliconPrimerAmplicon(name: name, contig: key.contig, pool: built.pool, start: low, end: high,
                                                     leftStarts: built.left.map(\.start), rightEnds: built.right.map(\.end),
                                                     leftEnds: built.left.map(\.end), rightStarts: built.right.map(\.start)))
         }
+        let count = rows.primers.count
         guard !amplicons.isEmpty else {
             throw AmpliconInputRefusal("\(fileName) names no primers.", recordNumber: 0)
         }

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "ebola-equateur-2020-400-v1.0.0",
+  "display_name": "ebola-equateur-2020 400 bp v1.0.0",
+  "organism": "Ebola virus",
+  "primer_count": 122,
+  "amplicon_count": 61,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ebola-equateur-2020/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "5704aef619f037c4d378296bce915bdab673138157bf2ae88f5166182d919aae",
+    "contigs": [
+      {
+        "name": "equateur_2020_ref",
+        "length": 18943
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "ebola-equateur-2020/400/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "artic",
+      "INRB"
+    ],
+    "citations": [],
+    "primer_bed_md5": "6be82fd27771aea42806b6e5c7369229",
+    "reference_fasta_md5": "15288a70d5fc652bc82efa710e33cdc2",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ebola-equateur-2020/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

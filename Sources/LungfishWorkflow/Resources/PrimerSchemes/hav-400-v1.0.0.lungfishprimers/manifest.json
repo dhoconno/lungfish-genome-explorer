@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "hav-400-v1.0.0",
+  "display_name": "hav 400 bp v1.0.0",
+  "description": "A PrimerScheme for Human hepatitis A virus (HAV)",
+  "organism": "Human hepatitis A virus",
+  "primer_count": 276,
+  "amplicon_count": 23,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hav/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "941b0148dcb844490899c6e2a0d7d315057b601c2ab8841e9ad43bef707896ca",
+    "contigs": [
+      {
+        "name": "NC_001489.1",
+        "length": 7478
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "hav/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Chris Kent",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "cfe6cf31d9673a9e3ab0a8e20dc9ad57",
+    "reference_fasta_md5": "ab1fa7d7814de5eea0ba9d11644d0d6b",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hav/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

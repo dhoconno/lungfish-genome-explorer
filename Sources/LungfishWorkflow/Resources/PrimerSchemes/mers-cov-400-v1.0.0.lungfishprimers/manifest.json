@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "mers-cov-400-v1.0.0",
+  "display_name": "mers-cov 400 bp v1.0.0",
+  "organism": "Middle East respiratory syndrome-related coronavirus",
+  "primer_count": 172,
+  "amplicon_count": 81,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/mers-cov/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "db835204e4917b0c532dca8602522b9cc455b35dcfb7abae8aff021596bcc5be",
+    "contigs": [
+      {
+        "name": "NC_019843.3",
+        "length": 30119
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "mers-cov/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "quick lab",
+      "artic network"
+    ],
+    "citations": [],
+    "primer_bed_md5": "44cd0826cb40f4dae7ad8982d34f7009",
+    "reference_fasta_md5": "957cb36597491259c943120c55ca57d9",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/mers-cov/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

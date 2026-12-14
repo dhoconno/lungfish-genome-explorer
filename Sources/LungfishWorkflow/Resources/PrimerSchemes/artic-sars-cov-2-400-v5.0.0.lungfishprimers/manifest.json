@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "name": "artic-sars-cov-2-400-v5.0.0",
+  "display_name": "artic-sars-cov-2 400 bp v5.0.0",
+  "description": "Schemes generated for the SARs-CoV-2 Outbreak",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "primer_count": 192,
+  "amplicon_count": 96,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.0.0",
+  "version": "v5.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-sars-cov-2/400/v5.0.0",
+    "status": "deprecated",
+    "license": "CC-BY-4.0",
+    "authors": [
+      "artic network",
+      "quick lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "5f418a89de5057d03d6c3eb53cad7f65",
+    "reference_fasta_md5": "7f8995394dfc7d5ffeb9fe8322ade58c",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

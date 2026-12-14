@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "zibra-chikv-ecsa-300-v1.0.0",
+  "display_name": "zibra-chikv-ecsa 300 bp v1.0.0",
+  "organism": "Chikungunya virus",
+  "primer_count": 88,
+  "amplicon_count": 44,
+  "amplicon_size": 300,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/zibra-chikv-ecsa/300/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "ee3540bfb7dafd6d0bcf06112d2a91fb51abbed876958b828a24a4b5119032ac",
+    "contigs": [
+      {
+        "name": "KP164568.1",
+        "length": 11812
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "zibra-chikv-ecsa/300/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "quick-lab",
+      "loman-lab"
+    ],
+    "citations": [
+      "Multiplex PCR method for MinION and Illumina sequencing of Zika and other virus genomes directly from clinical samples. doi:10.1038/nprot.2017.066"
+    ],
+    "primer_bed_md5": "69837908bf4d89963193fc2c673fcea5",
+    "reference_fasta_md5": "7f06dfa1bf98cd8bc7ed4b86ec000b40",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/zibra-chikv-ecsa/300/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "varvamp-sars-cov-2-700-v1.0.0",
+  "display_name": "varvamp-sars-cov-2 700 bp v1.0.0",
+  "description": "Pan-specfic primer scheme for SARS-CoV-2 designed with varVAMP on the basis of full length genomes. The design utilizes degenerated primers and was validated on clinical samples and isolates.",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "primer_count": 110,
+  "amplicon_count": 55,
+  "amplicon_size": 700,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-sars-cov-2/700/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "c6d4300e24f70c6e2e8e2bbe3db967741cd66d0ca30dce9d15e7a573735392c3",
+    "contigs": [
+      {
+        "name": "ambiguous_consensus",
+        "length": 29831
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "varvamp-sars-cov-2/700/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Jonas Fuchs"
+    ],
+    "citations": [],
+    "primer_bed_md5": "dd970083426f3c0d986ce105548fb4c9",
+    "reference_fasta_md5": "c12180b68bcc554de9fa27522e491592",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-sars-cov-2/700/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

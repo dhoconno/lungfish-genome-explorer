@@ -158,7 +158,7 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         ]
         let primer = try ViralReconWizardPrimerStaging.stageForCanonicalReference(
             primerBundleURL: repository.appendingPathComponent(
-                "Sources/LungfishApp/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers",
+                "Sources/LungfishWorkflow/Resources/PrimerSchemes/QIASeqDIRECT-SARS2.lungfishprimers",
                 isDirectory: true
             ),
             projectURL: project,

@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "name": "ARTIC-SARS-CoV-2-V5.3.2",
+  "display_name": "ARTIC SARS-CoV-2 V5.3.2",
+  "description": "ARTIC Network SARS-CoV-2 400 bp amplicon scheme, version 5.3.2. The current ARTIC recommendation.",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "reference_accessions": [
+    {
+      "accession": "MN908947.3",
+      "canonical": true
+    },
+    {
+      "accession": "NC_045512.2",
+      "equivalent": true
+    }
+  ],
+  "primer_count": 192,
+  "amplicon_count": 96,
+  "source": "built-in",
+  "source_url": "https://github.com/artic-network/artic-ncov2019/tree/master/primer_schemes/nCoV-2019/V5.3.2",
+  "version": "1.0.0",
+  "created": "2026-09-01T22:12:59Z",
+  "amplicon_size": 400,
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-sars-cov-2/400/v5.3.2",
+    "status": "validated",
+    "license": "CC-BY-4.0",
+    "authors": [
+      "artic network",
+      "quick lab",
+      "bccdc"
+    ],
+    "citations": [],
+    "primer_bed_md5": "46a3aeddc452678bd0cd33efc1c9558f",
+    "reference_fasta_md5": "7f8995394dfc7d5ffeb9fe8322ade58c",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.3.2",
+    "unmodified": false,
+    "aliases": [
+      "artic-sars-cov-2/400/v5.3.2"
+    ]
+  }
+}

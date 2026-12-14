@@ -73,6 +73,13 @@ TOOL_LOCK_PATH = ROOT / "Sources/LungfishWorkflow/Resources/ManagedTools/third-p
 BUNDLED_PAYLOADS_PATH = ROOT / "Sources/LungfishWorkflow/Resources/ManagedTools/bundled-payloads.json"
 OVERRIDES_PATH = ROOT / "scripts/release/notices-overrides.json"
 NOTICES_PATH = ROOT / "THIRD-PARTY-NOTICES"
+PRIMER_SCHEMES_DIR = ROOT / "Sources/LungfishWorkflow/Resources/PrimerSchemes"
+PRIMER_SCHEME_LICENSES = {
+    "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
+    "CC-BY-SA-4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "MIT": "https://opensource.org/license/mit",
+    "AGPL-3.0-only": "https://www.gnu.org/licenses/agpl-3.0.html",
+}
 PACKAGE_RESOLVED_PATH = ROOT / "Package.resolved"
 CHECKOUTS_DIR = ROOT / ".build" / "checkouts"
 
@@ -271,7 +278,45 @@ def render_bundled_payload_section(entry: dict) -> str:
     return "\n".join(lines)
 
 
-def render_notices(tool_lock: dict, bundled_payloads: dict, shipped_deps: list[dict], excluded_deps: list[dict]) -> str:
+def load_primer_schemes(folder: pathlib.Path = PRIMER_SCHEMES_DIR) -> list[dict]:
+    """The manifest of every built-in primer scheme bundle, sorted by name."""
+    manifests = []
+    for path in sorted(folder.glob("*.lungfishprimers/manifest.json")):
+        manifests.append(load_json(path))
+    return sorted(manifests, key=lambda manifest: manifest["name"])
+
+
+def render_primer_scheme_section(manifest: dict) -> str:
+    """One scheme's notice, from its manifest's `catalogue` record (scripts/primer-schemes/refresh-primalscheme.py)."""
+    catalogue = manifest.get("catalogue") or {}
+    license_id = catalogue.get("license")
+    if license_id:
+        if license_id not in PRIMER_SCHEME_LICENSES:
+            raise NoticesGenerationError(f"primer scheme {manifest['name']} names licence {license_id}, which has no link here")
+        license_line = f"{license_id} ({PRIMER_SCHEME_LICENSES[license_id]})"
+    else:
+        license_line = catalogue.get("license_note") or "No licence published."
+    record = " ".join(part for part in (catalogue.get("registry"), catalogue.get("id")) if part)
+    if catalogue.get("unmodified") is True:
+        files = "unmodified"
+    elif catalogue.get("unmodified") is False and catalogue.get("registry") in ("quick-lab/primerschemes", "pha4ge/primer-schemes"):
+        files = "primers.bed is LGE's earlier copy with the registry entry's coordinates. reference.fasta is unmodified."
+    else:
+        files = "see PROVENANCE.md in the bundle for each file and any change"
+    lines = [
+        f"--- {manifest['display_name']} ({manifest['name']}) ---",
+        f"Scheme: {record or manifest['name']}",
+        f"Authors: {', '.join(catalogue.get('authors') or []) or 'not stated'}",
+        f"License: {license_line}",
+        f"Source: {catalogue.get('url') or 'not applicable'}",
+        f"Files: {files}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_notices(tool_lock: dict, bundled_payloads: dict, shipped_deps: list[dict], excluded_deps: list[dict],
+                   primer_schemes: list[dict] | None = None) -> str:
     sections = [
         "Lungfish Genome Explorer — Third-Party Notices",
         "=" * 48,
@@ -310,6 +355,22 @@ def render_notices(tool_lock: dict, bundled_payloads: dict, shipped_deps: list[d
             sections.append(f"- {entry['identity']} {entry['version']} ({entry['location']})")
             sections.append(f"  {entry['reason']}")
         sections.append("")
+
+    if primer_schemes is None:
+        primer_schemes = load_primer_schemes()
+    if primer_schemes:
+        sections.append(BAR)
+        sections.append("Primer schemes (data files bundled with the app)")
+        sections.append(BAR)
+        sections.append("")
+        sections.append("The built-in primer schemes are data files in the LungfishWorkflow resources")
+        sections.append("(PrimerSchemes). Each keeps its own licence, which the MIT License of LGE does")
+        sections.append("not cover. Each bundle's PROVENANCE.md holds the full attribution, and")
+        sections.append("\"unmodified\" means its BED and FASTA are byte-identical to the pinned upstream")
+        sections.append("files (scripts/primer-schemes/refresh-primalscheme.py).")
+        sections.append("")
+        for manifest in primer_schemes:
+            sections.append(render_primer_scheme_section(manifest))
 
     sections.append(BAR)
     sections.append("Managed tools (installed on demand, NOT bundled with the app)")

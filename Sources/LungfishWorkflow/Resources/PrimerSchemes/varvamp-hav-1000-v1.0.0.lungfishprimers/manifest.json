@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "varvamp-hav-1000-v1.0.0",
+  "display_name": "varvamp-hav 1000 bp v1.0.0",
+  "description": "Pan-specfic primer scheme for HAV designed with varVAMP on the basis of full length genomes. The design utilizes degenerated primers and was validated on clinical samples and isolates.",
+  "organism": "Human hepatitis A virus Hu/Arizona/HAS-15/1979",
+  "primer_count": 14,
+  "amplicon_count": 7,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hav/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "71dbd39f419fa2a13bf489a3131fa036adbd7e9e4d19450b5718e7c2e9038d46",
+    "contigs": [
+      {
+        "name": "ambiguous_consensus",
+        "length": 7306
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "varvamp-hav/1000/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Jonas Fuchs"
+    ],
+    "citations": [],
+    "primer_bed_md5": "bc39625c800f707d82a273c79bbf6710",
+    "reference_fasta_md5": "d65a09200bbec78ffa410740ba3143ff",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hav/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

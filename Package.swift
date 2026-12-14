@@ -262,7 +262,9 @@ let package = Package(
                 .copy("Resources/ONTGenotyping"),
                 .copy("Resources/PrimerDesignAdapters"),
                 .copy("Resources/PrimerOrdering"),
-                .copy("Resources/DemoProjects")
+                .copy("Resources/DemoProjects"),
+                // The built-in primer schemes, which the app and every CLI build reach (F10, BuiltInPrimerSchemeLocator).
+                .copy("Resources/PrimerSchemes")
             ]
         ),
         .testTarget(
@@ -570,7 +572,6 @@ let package = Package(
                 .copy("Resources/Help"),
                 .copy("Resources/HelpBook/Lungfish.help"),
                 .copy("Resources/Images"),
-                .copy("Resources/PrimerSchemes"),
             ]
         ),
         .testTarget(

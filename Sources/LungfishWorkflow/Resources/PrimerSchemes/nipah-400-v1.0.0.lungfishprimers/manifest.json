@@ -1,0 +1,36 @@
+{
+  "schema_version": 2,
+  "name": "nipah-400-v1.0.0",
+  "display_name": "nipah 400 bp v1.0.0",
+  "organism": "Nipah virus",
+  "primer_count": 120,
+  "amplicon_count": 60,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/nipah/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "815c8701e321c2a488e43d70300d0dfbd0a8deb088e784d23935cabf54892a3d",
+    "contigs": [
+      {
+        "name": "AJ564622.1",
+        "length": 18246
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "pha4ge/primer-schemes",
+    "commit": "2d25c497c88392fef6235afec28d32889ef0aea4",
+    "id": "nipah/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTIC network"
+    ],
+    "citations": [],
+    "url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/nipah/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

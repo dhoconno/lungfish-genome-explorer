@@ -2,7 +2,7 @@
 
 48 single Oxford Nanopore reads for the primer BED route on ARTIC SARS-CoV-2 V4.1, built for lane F3 (SCR
 briefs/F3-ont-bed.md, report SCR reports/F3-ont-bed.md). The scheme is the app's
-`Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers/primers.bed` and the reference is
+`Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers/primers.bed` and the reference is
 `../reference_MN908947.3.fasta`.
 
 | File | What it holds |

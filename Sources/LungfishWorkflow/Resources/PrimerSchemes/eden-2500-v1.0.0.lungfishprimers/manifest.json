@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "name": "eden-2500-v1.0.0",
+  "display_name": "eden 2500 bp v1.0.0",
+  "description": "Protocol includes addendum for ONT sequencing",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "primer_count": 28,
+  "amplicon_count": 14,
+  "amplicon_size": 2500,
+  "source": "built-in",
+  "source_url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/eden/2500/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "b09a4a3d6824dc4a9f3a17d480f3335f73cb1507897f6dad0de871e8f00d8637",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "pha4ge/primer-schemes",
+    "commit": "2d25c497c88392fef6235afec28d32889ef0aea4",
+    "id": "eden/2500/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "John-Sebastian Eden",
+      "Eby Sim"
+    ],
+    "citations": [
+      "https://dx.doi.org/10.17504/protocols.io.befyjbpw"
+    ],
+    "url": "https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/eden/2500/v1.0.0",
+    "unmodified": true,
+    "aliases": [
+      "sydney"
+    ]
+  }
+}

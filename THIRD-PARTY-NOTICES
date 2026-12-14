@@ -5839,6 +5839,688 @@ Test-only Swift package dependencies (not linked into the shipped app)
   Only depended on by XCUITest/unit test targets (see Package.swift); no non-test target imports ViewInspector, and it is not linked into the shipped app or CLI.
 
 ================================================================================
+Primer schemes (data files bundled with the app)
+================================================================================
+
+The built-in primer schemes are data files in the LungfishWorkflow resources
+(PrimerSchemes). Each keeps its own licence, which the MIT License of LGE does
+not cover. Each bundle's PROVENANCE.md holds the full attribution, and
+"unmodified" means its BED and FASTA are byte-identical to the pinned upstream
+files (scripts/primer-schemes/refresh-primalscheme.py).
+
+--- ARTIC SARS-CoV-2 V4 (ARTIC-SARS-CoV-2-V4) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v4.0.0
+Authors: artic network, quick lab
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v4.0.0
+Files: primers.bed is LGE's earlier copy with the registry entry's coordinates. reference.fasta is unmodified.
+
+--- ARTIC SARS-CoV-2 V4.1 (ARTIC-SARS-CoV-2-V4.1) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v4.1.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v4.1.0
+Files: primers.bed is LGE's earlier copy with the registry entry's coordinates. reference.fasta is unmodified.
+
+--- ARTIC SARS-CoV-2 V5.3.2 (ARTIC-SARS-CoV-2-V5.3.2) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v5.3.2
+Authors: artic network, quick lab, bccdc
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.3.2
+Files: primers.bed is LGE's earlier copy with the registry entry's coordinates. reference.fasta is unmodified.
+
+--- ARTIC Zaire Ebola V3 (ARTIC-ZaireEbola-V3) ---
+Scheme: artic-network/primer-schemes ZaireEbola/V3
+Authors: ARTIC Network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/artic-network/primer-schemes/tree/e6ddb7c4a21a65e1e4ae3c21129f9d08c2cac12f/ZaireEbola/V3
+Files: see PROVENANCE.md in the bundle for each file and any change
+
+--- ARTIC SARS-CoV-2 V3 (ARTIC-nCoV-2019-V3) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v3.0.0
+Authors: artic network, quick lab
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v3.0.0
+Files: primers.bed is LGE's earlier copy with the registry entry's coordinates. reference.fasta is unmodified.
+
+--- Midnight 1200 bp V1 (Midnight-1200-V1) ---
+Scheme: pha4ge/primer-schemes midnight-sars-cov-2/1200/v1.0.0
+Authors: Nikki Freed, Olin Silander
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/midnight-sars-cov-2/1200/v1.0.0
+Files: primers.bed is LGE's earlier copy with the registry entry's coordinates. reference.fasta is unmodified.
+
+--- NEB VarSkip Long v1 (NEB-VarSkip-Long-vsl1) ---
+Scheme: nebiolabs/VarSkip neb_vsl1a
+Authors: New England Biolabs
+License: AGPL-3.0-only (https://www.gnu.org/licenses/agpl-3.0.html)
+Source: https://github.com/nebiolabs/VarSkip/tree/92d6ab662335851e617531e7bc6b3e194fc2633f
+Files: see PROVENANCE.md in the bundle for each file and any change
+
+--- NEB VarSkip Short v1 (NEB-VarSkip-vss1) ---
+Scheme: nebiolabs/VarSkip neb_vss1a
+Authors: New England Biolabs
+License: AGPL-3.0-only (https://www.gnu.org/licenses/agpl-3.0.html)
+Source: https://github.com/nebiolabs/VarSkip/tree/92d6ab662335851e617531e7bc6b3e194fc2633f
+Files: see PROVENANCE.md in the bundle for each file and any change
+
+--- QIAseq Direct SARS-CoV-2 with Booster A (QIASeqDIRECT-SARS2) ---
+Scheme: QIAGEN
+Authors: QIAGEN N.V.
+License: No licence published by QIAGEN.
+Source: not applicable
+Files: see PROVENANCE.md in the bundle for each file and any change
+
+--- ZiBRA Zika Asian V1 (ZiBRA-ZikaAsian-V1) ---
+Scheme: zibraproject/zika-pipeline schemes/ZikaAsian/V1
+Authors: Nick Loman, the ZiBRA Project
+License: MIT (https://opensource.org/license/mit)
+Source: https://github.com/zibraproject/zika-pipeline/tree/233b141055044aa40fb9dbd96b1f0ad96e05ea4a/schemes/ZikaAsian/V1
+Files: see PROVENANCE.md in the bundle for each file and any change
+
+--- artic-bdbv-2026 400 bp v1.0.0 (artic-bdbv-2026-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-bdbv-2026/400/v1.0.0
+Authors: ARTICnetwork, INRB
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-bdbv-2026/400/v1.0.0
+Files: unmodified
+
+--- artic-chikv-ecsa 400 bp v1.0.0 (artic-chikv-ecsa-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-chikv-ecsa/400/v1.0.0
+Authors: quick-lab, artic-network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-chikv-ecsa/400/v1.0.0
+Files: unmodified
+
+--- artic-dezi-pan-denv 1000 bp v1.0.0 (artic-dezi-pan-denv-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-dezi-pan-denv/1000/v1.0.0
+Authors: ARTIC network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-dezi-pan-denv/1000/v1.0.0
+Files: unmodified
+
+--- artic-flu-a 800 bp v1.0.0 (artic-flu-a-800-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-flu-a/800/v1.0.0
+Authors: artic-network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-flu-a/800/v1.0.0
+Files: unmodified
+
+--- artic-inrb-mpox 2500 bp v1.0.0 (artic-inrb-mpox-2500-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/2500/v1.0.0
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0
+Files: unmodified
+
+--- artic-inrb-mpox 2500 bp v1.0.0-cladeia (artic-inrb-mpox-2500-v1.0.0-cladeia) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/2500/v1.0.0-cladeia
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0-cladeia
+Files: unmodified
+
+--- artic-inrb-mpox 2500 bp v1.0.0-cladeib (artic-inrb-mpox-2500-v1.0.0-cladeib) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/2500/v1.0.0-cladeib
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0-cladeib
+Files: unmodified
+
+--- artic-inrb-mpox 2500 bp v1.0.0-cladeiia (artic-inrb-mpox-2500-v1.0.0-cladeiia) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/2500/v1.0.0-cladeiia
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0-cladeiia
+Files: unmodified
+
+--- artic-inrb-mpox 2500 bp v1.0.0-cladeiib (artic-inrb-mpox-2500-v1.0.0-cladeiib) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/2500/v1.0.0-cladeiib
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.0-cladeiib
+Files: unmodified
+
+--- artic-inrb-mpox 2500 bp v1.0.1 (artic-inrb-mpox-2500-v1.0.1) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/2500/v1.0.1
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/2500/v1.0.1
+Files: unmodified
+
+--- artic-inrb-mpox 400 bp v1.0.0 (artic-inrb-mpox-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-inrb-mpox/400/v1.0.0
+Authors: ARTIC network, INRB, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-inrb-mpox/400/v1.0.0
+Files: unmodified
+
+--- artic-marv 1200 bp v1.0.0 (artic-marv-1200-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-marv/1200/v1.0.0
+Authors: ARTIC network, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-marv/1200/v1.0.0
+Files: unmodified
+
+--- artic-measles 400 bp v1.0.0 (artic-measles-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-measles/400/v1.0.0
+Authors: Chris Kent, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-measles/400/v1.0.0
+Files: unmodified
+
+--- artic-pan-dengue 400 bp v1.0.0 (artic-pan-dengue-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-pan-dengue/400/v1.0.0
+Authors: ARTIC-network, DeZi Network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-dengue/400/v1.0.0
+Files: unmodified
+
+--- artic-pan-ebola 1000 bp v1.0.0 (artic-pan-ebola-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-pan-ebola/1000/v1.0.0
+Authors: artic, quick-lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v1.0.0
+Files: unmodified
+
+--- artic-pan-ebola 1000 bp v2.0.0 (artic-pan-ebola-1000-v2.0.0) ---
+Scheme: quick-lab/primerschemes artic-pan-ebola/1000/v2.0.0
+Authors: ARTICnetwork, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0
+Files: unmodified
+
+--- artic-pan-ebola 1000 bp v2.0.0-bombali (artic-pan-ebola-1000-v2.0.0-bombali) ---
+Scheme: quick-lab/primerschemes artic-pan-ebola/1000/v2.0.0-bombali
+Authors: ARTICnetwork, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-bombali
+Files: unmodified
+
+--- artic-pan-ebola 1000 bp v2.0.0-bundibugyo (artic-pan-ebola-1000-v2.0.0-bundibugyo) ---
+Scheme: quick-lab/primerschemes artic-pan-ebola/1000/v2.0.0-bundibugyo
+Authors: ARTICnetwork, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-bundibugyo
+Files: unmodified
+
+--- artic-pan-ebola 1000 bp v2.0.0-sudan (artic-pan-ebola-1000-v2.0.0-sudan) ---
+Scheme: quick-lab/primerschemes artic-pan-ebola/1000/v2.0.0-sudan
+Authors: ARTICnetwork, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-sudan
+Files: unmodified
+
+--- artic-pan-ebola 1000 bp v2.0.0-zaire (artic-pan-ebola-1000-v2.0.0-zaire) ---
+Scheme: quick-lab/primerschemes artic-pan-ebola/1000/v2.0.0-zaire
+Authors: ARTICnetwork, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-zaire
+Files: unmodified
+
+--- artic-sars-cov-2 1200 bp v5.2.0 (artic-sars-cov-2-1200-v5.2.0) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/1200/v5.2.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/1200/v5.2.0
+Files: unmodified
+
+--- artic-sars-cov-2 400 bp v1.0.0 (artic-sars-cov-2-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v1.0.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v1.0.0
+Files: unmodified
+
+--- artic-sars-cov-2 400 bp v2.0.0 (artic-sars-cov-2-400-v2.0.0) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v2.0.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v2.0.0
+Files: unmodified
+
+--- artic-sars-cov-2 400 bp v5.0.0 (artic-sars-cov-2-400-v5.0.0) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v5.0.0
+Authors: artic network, quick lab
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.0.0
+Files: unmodified
+
+--- artic-sars-cov-2 400 bp v5.2.0 (artic-sars-cov-2-400-v5.2.0) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v5.2.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.2.0
+Files: unmodified
+
+--- artic-sars-cov-2 400 bp v5.4.2 (artic-sars-cov-2-400-v5.4.2) ---
+Scheme: quick-lab/primerschemes artic-sars-cov-2/400/v5.4.2
+Authors: Artic Network, Quick Lab, BCCDC
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-sars-cov-2/400/v5.4.2
+Files: unmodified
+
+--- artic-yfv-west-east-africa 400 bp v1.0.0 (artic-yfv-west-east-africa-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes artic-yfv-west-east-africa/400/v1.0.0
+Authors: quick-lab, artic-network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-yfv-west-east-africa/400/v1.0.0
+Files: unmodified
+
+--- bccdc-andv-2026 400 bp v1.0.0 (bccdc-andv-2026-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes bccdc-andv-2026/400/v1.0.0
+Authors: BCCDC-PHL
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-andv-2026/400/v1.0.0
+Files: unmodified
+
+--- bccdc-midnight-sars-cov-2 1200 bp v1.0.0 (bccdc-midnight-sars-cov-2-1200-v1.0.0) ---
+Scheme: pha4ge/primer-schemes bccdc-midnight-sars-cov-2/1200/v1.0.0
+Authors: Nikki Freed, Olin Silander, BCCDC-PHL
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/bccdc-midnight-sars-cov-2/1200/v1.0.0
+Files: unmodified
+
+--- bccdc-midnight-sars-cov-2 1200 bp v2.0.0 (bccdc-midnight-sars-cov-2-1200-v2.0.0) ---
+Scheme: pha4ge/primer-schemes bccdc-midnight-sars-cov-2/1200/v2.0.0
+Authors: Nikki Freed, Olin Silander, BCCDC-PHL
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/bccdc-midnight-sars-cov-2/1200/v2.0.0
+Files: unmodified
+
+--- bccdc-midnight-sars-cov-2 1200 bp v3.0.0 (bccdc-midnight-sars-cov-2-1200-v3.0.0) ---
+Scheme: pha4ge/primer-schemes bccdc-midnight-sars-cov-2/1200/v3.0.0
+Authors: Nikki Freed, Olin Silander, BCCDC-PHL
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/bccdc-midnight-sars-cov-2/1200/v3.0.0
+Files: unmodified
+
+--- bccdc-midnight-sars-cov-2 1200 bp v4.0.0 (bccdc-midnight-sars-cov-2-1200-v4.0.0) ---
+Scheme: pha4ge/primer-schemes bccdc-midnight-sars-cov-2/1200/v4.0.0
+Authors: Nikki Freed, Olin Silander, BCCDC-PHL
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/bccdc-midnight-sars-cov-2/1200/v4.0.0
+Files: unmodified
+
+--- bccdc-mpox 2500 bp v2.3.0 (bccdc-mpox-2500-v2.3.0) ---
+Scheme: quick-lab/primerschemes bccdc-mpox/2500/v2.3.0
+Authors: BCCDC Public Health Laboratory
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-mpox/2500/v2.3.0
+Files: unmodified
+
+--- bccdc-mpox 3000 bp v1.0.0 (bccdc-mpox-3000-v1.0.0) ---
+Scheme: quick-lab/primerschemes bccdc-mpox/3000/v1.0.0
+Authors: BCCDC Public Health Laboratory
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-mpox/3000/v1.0.0
+Files: unmodified
+
+--- bioassets-cgm-pcv2 700 bp v1.0.0 (bioassets-cgm-pcv2-700-v1.0.0) ---
+Scheme: quick-lab/primerschemes bioassets-cgm-pcv2/700/v1.0.0
+Authors: bioassets-corporation
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bioassets-cgm-pcv2/700/v1.0.0
+Files: unmodified
+
+--- ebola-equateur-2020 400 bp v1.0.0 (ebola-equateur-2020-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes ebola-equateur-2020/400/v1.0.0
+Authors: artic, INRB
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ebola-equateur-2020/400/v1.0.0
+Files: unmodified
+
+--- ebola-mangina-2018 400 bp v3.0.0 (ebola-mangina-2018-400-v3.0.0) ---
+Scheme: quick-lab/primerschemes ebola-mangina-2018/400/v3.0.0
+Authors: Catherine Pratt
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ebola-mangina-2018/400/v3.0.0
+Files: unmodified
+
+--- eden 2500 bp v1.0.0 (eden-2500-v1.0.0) ---
+Scheme: pha4ge/primer-schemes eden/2500/v1.0.0
+Authors: John-Sebastian Eden, Eby Sim
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/eden/2500/v1.0.0
+Files: unmodified
+
+--- ethz-eawag-h1n1-h3n2 400 bp v1.0.0 (ethz-eawag-h1n1-h3n2-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes ethz-eawag-h1n1-h3n2/400/v1.0.0
+Authors: Anika John, Seju Kang, Lara Fuhrmann, Ivan Topolsky, Chris Kent, Josh Quick, Timothy R. Julian, Niko Beerenwinkel
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ethz-eawag-h1n1-h3n2/400/v1.0.0
+Files: unmodified
+
+--- gates-vibrio-cholerae 400 bp v1.0.0 (gates-vibrio-cholerae-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes gates-vibrio-cholerae/400/v1.0.0
+Authors: Alvaro Garcia-Delgado, Christopher Kent
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/gates-vibrio-cholerae/400/v1.0.0
+Files: unmodified
+
+--- hav 400 bp v1.0.0 (hav-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes hav/400/v1.0.0
+Authors: Chris Kent, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hav/400/v1.0.0
+Files: unmodified
+
+--- hbv 500 bp v1.0.0 (hbv-500-v1.0.0) ---
+Scheme: quick-lab/primerschemes hbv/500/v1.0.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hbv/500/v1.0.0
+Files: unmodified
+
+--- hbv 500 bp v1.1.0 (hbv-500-v1.1.0) ---
+Scheme: quick-lab/primerschemes hbv/500/v1.1.0
+Authors: quick lab, artic network
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hbv/500/v1.1.0
+Files: unmodified
+
+--- hbv 600 bp v2.0.0 (hbv-600-v2.0.0) ---
+Scheme: quick-lab/primerschemes hbv/600/v2.0.0
+Authors: Dr Sheila Lumley, Chris Kent, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hbv/600/v2.0.0
+Files: unmodified
+
+--- hbv 600 bp v2.1.0 (hbv-600-v2.1.0) ---
+Scheme: quick-lab/primerschemes hbv/600/v2.1.0
+Authors: Dr Sheila Lumley, Chris Kent, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hbv/600/v2.1.0
+Files: unmodified
+
+--- hev 400 bp v1.0.0 (hev-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes hev/400/v1.0.0
+Authors: artic network, quick lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/hev/400/v1.0.0
+Files: unmodified
+
+--- marv-2023 1000 bp v1.0.0 (marv-2023-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes marv-2023/1000/v1.0.0
+Authors: Chris Kent, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/marv-2023/1000/v1.0.0
+Files: unmodified
+
+--- mers-cov 400 bp v1.0.0 (mers-cov-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes mers-cov/400/v1.0.0
+Authors: quick lab, artic network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/mers-cov/400/v1.0.0
+Files: unmodified
+
+--- midnight-sars-cov-2 1200 bp v2.0.0 (midnight-sars-cov-2-1200-v2.0.0) ---
+Scheme: pha4ge/primer-schemes midnight-sars-cov-2/1200/v2.0.0
+Authors: Nikki Freed, Olin Silander
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/midnight-sars-cov-2/1200/v2.0.0
+Files: unmodified
+
+--- modjadji-tb-panel 400 bp v1.0.0 (modjadji-tb-panel-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes modjadji-tb-panel/400/v1.0.0
+Authors: articnetwork, modjadji
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/modjadji-tb-panel/400/v1.0.0
+Files: unmodified
+
+--- modjadji-tb-panel 400 bp v1.1.0 (modjadji-tb-panel-400-v1.1.0) ---
+Scheme: quick-lab/primerschemes modjadji-tb-panel/400/v1.1.0
+Authors: articnetwork, modjadji
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/modjadji-tb-panel/400/v1.1.0
+Files: unmodified
+
+--- modjadji-tb-panel 400 bp v1.1.1 (modjadji-tb-panel-400-v1.1.1) ---
+Scheme: quick-lab/primerschemes modjadji-tb-panel/400/v1.1.1
+Authors: articnetwork, modjadji
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/modjadji-tb-panel/400/v1.1.1
+Files: unmodified
+
+--- nipah 400 bp v1.0.0 (nipah-400-v1.0.0) ---
+Scheme: pha4ge/primer-schemes nipah/400/v1.0.0
+Authors: ARTIC network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/nipah/400/v1.0.0
+Files: unmodified
+
+--- nomads-mvp-p-falciparum 1000 bp v1.0.0 (nomads-mvp-p-falciparum-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes nomads-mvp-p-falciparum/1000/v1.0.0
+Authors: NOMADS
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/nomads-mvp-p-falciparum/1000/v1.0.0
+Files: unmodified
+
+--- norovirus-gii 800 bp v1.0.0 (norovirus-gii-800-v1.0.0) ---
+Scheme: quick-lab/primerschemes norovirus-gii/800/v1.0.0
+Authors: Anna Kovalenko, quick lab, artic network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/norovirus-gii/800/v1.0.0
+Files: unmodified
+
+--- norovirus-gii 800 bp v1.1.0 (norovirus-gii-800-v1.1.0) ---
+Scheme: quick-lab/primerschemes norovirus-gii/800/v1.1.0
+Authors: Anna Kovalenko, quick lab, artic network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/norovirus-gii/800/v1.1.0
+Files: unmodified
+
+--- ont-midnight-sars-cov-2 1200 bp v3.0.0 (ont-midnight-sars-cov-2-1200-v3.0.0) ---
+Scheme: pha4ge/primer-schemes ont-midnight-sars-cov-2/1200/v3.0.0
+Authors: Nikki Freed, Olin Silander, Oxford Nanopore Technologies
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/ont-midnight-sars-cov-2/1200/v3.0.0
+Files: unmodified
+
+--- pan-measles 1000 bp v1.0.0 (pan-measles-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes pan-measles/1000/v1.0.0
+Authors: artic network, quick lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/pan-measles/1000/v1.0.0
+Files: unmodified
+
+--- rigshospitalet 2500 bp v1.0.0 (rigshospitalet-2500-v1.0.0) ---
+Scheme: pha4ge/primer-schemes rigshospitalet/2500/v1.0.0
+Authors: Martin Schou Pedersen, Matthijs Welkers, Marcel Jonges, Anton van den Ouden
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/rigshospitalet/2500/v1.0.0
+Files: unmodified
+
+--- rsva-rsvb 1000 bp v1.0.0 (rsva-rsvb-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes rsva-rsvb/1000/v1.0.0
+Authors: Quick-lab, BCCDC
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/rsva-rsvb/1000/v1.0.0
+Files: unmodified
+
+--- ukhsa-andes 1000 bp v1.0.0 (ukhsa-andes-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes ukhsa-andes/1000/v1.0.0
+Authors: Pathogen Characterisation UKHSA, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ukhsa-andes/1000/v1.0.0
+Files: unmodified
+
+--- ukhsa-andes 1000 bp v1.1.0 (ukhsa-andes-1000-v1.1.0) ---
+Scheme: quick-lab/primerschemes ukhsa-andes/1000/v1.1.0
+Authors: Pathogen Characterisation UKHSA, Quick Lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ukhsa-andes/1000/v1.1.0
+Files: unmodified
+
+--- varvamp-bodv-1 400 bp v1.0.0 (varvamp-bodv-1-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-bodv-1/400/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-bodv-1/400/v1.0.0
+Files: unmodified
+
+--- varvamp-hav 1000 bp v1.0.0 (varvamp-hav-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-hav/1000/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hav/1000/v1.0.0
+Files: unmodified
+
+--- varvamp-hev3-ch1-m-i-uc-l 1000 bp v1.0.0 (varvamp-hev3-ch1-m-i-uc-l-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-hev3-ch1-m-i-uc-l/1000/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hev3-ch1-m-i-uc-l/1000/v1.0.0
+Files: unmodified
+
+--- varvamp-hev3ef 1000 bp v1.0.0 (varvamp-hev3ef-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-hev3ef/1000/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-hev3ef/1000/v1.0.0
+Files: unmodified
+
+--- varvamp-polio 1000 bp v1.0.0 (varvamp-polio-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-polio/1000/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-polio/1000/v1.0.0
+Files: unmodified
+
+--- varvamp-rathev 1200 bp v1.0.0 (varvamp-rathev-1200-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-rathev/1200/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-rathev/1200/v1.0.0
+Files: unmodified
+
+--- varvamp-sars-cov-2 700 bp v1.0.0 (varvamp-sars-cov-2-700-v1.0.0) ---
+Scheme: quick-lab/primerschemes varvamp-sars-cov-2/700/v1.0.0
+Authors: Jonas Fuchs
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-sars-cov-2/700/v1.0.0
+Files: unmodified
+
+--- who-tb-amr-panel 1000 bp v1.0.0 (who-tb-amr-panel-1000-v1.0.0) ---
+Scheme: quick-lab/primerschemes who-tb-amr-panel/1000/v1.0.0
+Authors: quick lab, artic network
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/who-tb-amr-panel/1000/v1.0.0
+Files: unmodified
+
+--- who-tb-amr-panel 1000 bp v2.0.0 (who-tb-amr-panel-1000-v2.0.0) ---
+Scheme: quick-lab/primerschemes who-tb-amr-panel/1000/v2.0.0
+Authors: Chris Kent, Quick lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/who-tb-amr-panel/1000/v2.0.0
+Files: unmodified
+
+--- yale-dev1 400 bp v1.0.0 (yale-dev1-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-dev1/400/v1.0.0
+Authors: Chantal Vogels, Verity Hill, Mallery I Breban, Chrispin Chaguza, Afeez Sodeinde, Emma Taylor-Salmon, Abigail J. Porzucek, Nathan D Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-dev1/400/v1.0.0
+Files: unmodified
+
+--- yale-dev2 400 bp v1.0.0 (yale-dev2-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-dev2/400/v1.0.0
+Authors: Chantal Vogels, Verity Hill, Mallery I Breban, Chrispin Chaguza, Afeez Sodeinde, Emma Taylor-Salmon, Abigail J. Porzucek, Nathan D Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-dev2/400/v1.0.0
+Files: unmodified
+
+--- yale-dev3 400 bp v1.0.0 (yale-dev3-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-dev3/400/v1.0.0
+Authors: Chantal Vogels, Verity Hill, Mallery I Breban, Chrispin Chaguza, Afeez Sodeinde, Emma Taylor-Salmon, Abigail J. Porzucek, Nathan D Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-dev3/400/v1.0.0
+Files: unmodified
+
+--- yale-dev4 400 bp v1.0.0 (yale-dev4-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-dev4/400/v1.0.0
+Authors: Chantal Vogels, Verity Hill, Mallery I Breban, Chrispin Chaguza, Afeez Sodeinde, Emma Taylor-Salmon, Abigail J. Porzucek, Nathan D Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-dev4/400/v1.0.0
+Files: unmodified
+
+--- yale-hmpv-a 400 bp v1.0.0 (yale-hmpv-a-400-v1.0.0) ---
+Scheme: pha4ge/primer-schemes yale-hmpv-a/400/v1.0.0
+Authors: grubaugh-lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/yale-hmpv-a/400/v1.0.0
+Files: unmodified
+
+--- yale-jcv-a 800 bp v1.0.0 (yale-jcv-a-800-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-jcv-a/800/v1.0.0
+Authors: Ellie Bourgikos, Mallery I. Breban, Alexander T. Ciota, Chantal B.F. Vogels, Philip M. Armstrong, Nathan D. Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-jcv-a/800/v1.0.0
+Files: unmodified
+
+--- yale-jcv-b 800 bp v1.0.0 (yale-jcv-b-800-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-jcv-b/800/v1.0.0
+Authors: Ellie Bourgikos, Mallery I. Breban, Alexander T. Ciota, Chantal B.F. Vogels, Philip M. Armstrong, Nathan D. Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-jcv-b/800/v1.0.0
+Files: unmodified
+
+--- yale-mpox 2000 bp v1.0.0 (yale-mpox-2000-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-mpox/2000/v1.0.0
+Authors: Nicholas F.G. Chen, Luc Gagne, Glen R. Gallagher, Chantal B.F. Vogels
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0
+Files: unmodified
+
+--- yale-mpox 2000 bp v1.0.0-cladei (yale-mpox-2000-v1.0.0-cladei) ---
+Scheme: quick-lab/primerschemes yale-mpox/2000/v1.0.0-cladei
+Authors: Artic Network, Nicholas F.G. Chen, Luc Gagne, Glen R. Gallagher, Chantal B.F. Vogels
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0-cladei
+Files: unmodified
+
+--- yale-mpox 2000 bp v1.0.0-cladeii (yale-mpox-2000-v1.0.0-cladeii) ---
+Scheme: quick-lab/primerschemes yale-mpox/2000/v1.0.0-cladeii
+Authors: Nicholas F.G. Chen, Luc Gagne, Glen R. Gallagher, Chantal B.F. Vogels
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-mpox/2000/v1.0.0-cladeii
+Files: unmodified
+
+--- yale-rsva 400 bp v1.0.0 (yale-rsva-400-v1.0.0) ---
+Scheme: pha4ge/primer-schemes yale-rsva/400/v1.0.0
+Authors: grubaugh-lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/pha4ge/primer-schemes/tree/2d25c497c88392fef6235afec28d32889ef0aea4/schemes/yale-rsva/400/v1.0.0
+Files: unmodified
+
+--- yale-strep-pneumo 2000 bp v1.0.0 (yale-strep-pneumo-2000-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-strep-pneumo/2000/v1.0.0
+Authors: Freddy Gonzalez, Isabella Distefano, Chaney Kalinich, Seth Redmond, Nathan Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-strep-pneumo/2000/v1.0.0
+Files: unmodified
+
+--- yale-tb 2000 bp v1.0.0 (yale-tb-2000-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-tb/2000/v1.0.0
+Authors: Chaney Kalinich, Freddy Gonzalez, Isabella Distefano, Seth Redmond, Nathan Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-tb/2000/v1.0.0
+Files: unmodified
+
+--- yale-west-nile-virus 400 bp v1.0.0 (yale-west-nile-virus-400-v1.0.0) ---
+Scheme: quick-lab/primerschemes yale-west-nile-virus/400/v1.0.0
+Authors: Nicole Feriancek, Chantal Vogels, Nathan Grubaugh
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-west-nile-virus/400/v1.0.0
+Files: unmodified
+
+--- zibra-chikv-ecsa 300 bp v1.0.0 (zibra-chikv-ecsa-300-v1.0.0) ---
+Scheme: quick-lab/primerschemes zibra-chikv-ecsa/300/v1.0.0
+Authors: quick-lab, loman-lab
+License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+Source: https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/zibra-chikv-ecsa/300/v1.0.0
+Files: unmodified
+
+================================================================================
 Managed tools (installed on demand, NOT bundled with the app)
 ================================================================================
 

@@ -136,7 +136,7 @@ private final class ProbeBuilder {
             "ARTIC-SARS-CoV-2-V4.1", "ARTIC-SARS-CoV-2-V4", "ARTIC-SARS-CoV-2-V5.3.2", "ARTIC-nCoV-2019-V3",
             "Midnight-1200-V1", "NEB-VarSkip-Long-vsl1", "NEB-VarSkip-vss1", "QIASeqDIRECT-SARS2",
         ] {
-            try fixture("fixture-primers-\(scheme.lowercased())", "Sources/LungfishApp/Resources/PrimerSchemes/\(scheme).lungfishprimers")
+            try fixture("fixture-primers-\(scheme.lowercased())", "Sources/LungfishWorkflow/Resources/PrimerSchemes/\(scheme).lungfishprimers")
         }
         try fixture("fixture-primers-iotests-valid-simple", "Tests/LungfishIOTests/Resources/primerschemes/valid-simple.lungfishprimers")
         try fixture("fixture-primers-workflowtests-mt192765", "Tests/LungfishWorkflowTests/Resources/primerschemes/mt192765-integration.lungfishprimers")

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "varvamp-bodv-1-400-v1.0.0",
+  "display_name": "varvamp-bodv-1 400 bp v1.0.0",
+  "description": "Pan-specfic primer scheme for BoDV-1 designed with varVAMP on the basis of full length genomes. The design utilizes degenerated primers and was validated on clinical samples and isolates.",
+  "organism": "Borna disease virus 1",
+  "primer_count": 54,
+  "amplicon_count": 27,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-bodv-1/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "9c0019d0d492a3c1313750d813f2987fb26bcb74b69c89824ac1b408203af17d",
+    "contigs": [
+      {
+        "name": "ambiguous_consensus",
+        "length": 8842
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "varvamp-bodv-1/400/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Jonas Fuchs"
+    ],
+    "citations": [],
+    "primer_bed_md5": "ee859faf41cfd7c5c662a1b4b11ec478",
+    "reference_fasta_md5": "47f4b12bac1051c565b535623f5e4098",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-bodv-1/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

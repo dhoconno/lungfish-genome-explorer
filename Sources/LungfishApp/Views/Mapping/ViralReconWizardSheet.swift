@@ -298,6 +298,7 @@ struct ViralReconWizardSheet: View {
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier(ViralReconAccessibilityID.primerPicker)
+                    Text(ViralReconPrimerSchemePolicy.listedSchemesNote).font(.caption).foregroundStyle(.secondary)
 
                     if let selectedPrimerOption {
                         Text(selectedPrimerOption.detail)
@@ -425,13 +426,13 @@ struct ViralReconWizardSheet: View {
     private func loadPrimerOptions() async {
         let projectURL = projectURL
         let options = await Task.detached {
-            var values = BuiltInPrimerSchemeService.listBuiltInSchemes().map {
-                PrimerOption(bundle: $0, source: .builtIn)
-            }
+            // Viral Recon maps to MN908947.3, so a scheme for another genome is left out (F10).
+            let usable = ViralReconPrimerSchemePolicy.isUsable
+            var values = BuiltInPrimerSchemeService.listBuiltInSchemes().filter { usable($0.manifest) }
+                .map { PrimerOption(bundle: $0, source: .builtIn) }
             if let projectURL {
-                values += PrimerSchemesFolder.listBundles(in: projectURL).map {
-                    PrimerOption(bundle: $0, source: .project)
-                }
+                values += PrimerSchemesFolder.listBundles(in: projectURL).filter { usable($0.manifest) }
+                    .map { PrimerOption(bundle: $0, source: .project) }
             }
             return values.sorted {
                 $0.bundle.manifest.displayName.localizedStandardCompare($1.bundle.manifest.displayName) == .orderedAscending
@@ -991,12 +992,7 @@ private struct PrimerOption: Identifiable {
     }
 
     var title: String {
-        switch source {
-        case .builtIn:
-            return "\(bundle.manifest.displayName) (Built-in)"
-        case .project:
-            return "\(bundle.manifest.displayName) (Project)"
-        }
+        "\(bundle.manifest.displayName) (\(source == .builtIn ? "Built-in" : "Project"))"
     }
 
     var detail: String {

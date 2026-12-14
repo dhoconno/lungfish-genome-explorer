@@ -21,7 +21,7 @@ final class ViralReconPrimerStagingPinTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let scheme = repoRoot.appendingPathComponent(
-            "Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers",
+            "Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V5.3.2.lungfishprimers",
             isDirectory: true
         )
         XCTAssertTrue(FileManager.default.fileExists(atPath: scheme.path), "the bundled scheme is at \(scheme.path)")

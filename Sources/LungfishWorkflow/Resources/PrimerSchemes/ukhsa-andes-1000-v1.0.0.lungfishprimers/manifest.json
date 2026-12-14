@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "name": "ukhsa-andes-1000-v1.0.0",
+  "display_name": "ukhsa-andes 1000 bp v1.0.0",
+  "description": "A primerscheme developed for Orthohantavirus andesense.",
+  "organism": "Orthohantavirus andesense",
+  "primer_count": 26,
+  "amplicon_count": 13,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ukhsa-andes/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "3396988738bc60e842f98e591a9e07015be8214871283dda99fdec81a31464d7",
+    "contigs": [
+      {
+        "name": "NC_003466.1",
+        "length": 1871
+      },
+      {
+        "name": "NC_003467.2",
+        "length": 3671
+      },
+      {
+        "name": "NC_003468.2",
+        "length": 6562
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "ukhsa-andes/1000/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Pathogen Characterisation UKHSA",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "824e907d05d77c61daeff5d8ed3c5844",
+    "reference_fasta_md5": "fe781d358860b185af928c1b4ef88013",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/ukhsa-andes/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

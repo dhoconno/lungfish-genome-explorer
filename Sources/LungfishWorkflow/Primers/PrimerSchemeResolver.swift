@@ -99,7 +99,10 @@ public enum PrimerSchemeResolver {
     ) throws -> Resolved {
         let canonical = bundle.manifest.canonicalAccession
         let equivalents = bundle.manifest.equivalentAccessions
-        let known = [canonical] + equivalents
+        let known = bundle.manifest.knownReferenceNames
+        // A catalogue bundle may tile several contigs (influenza segments, a region panel). Each contig of its
+        // reference.fasta is a name of the BED itself, so a BAM on any of them takes the BED as it is (F10).
+        let ownContigs = Set(bundle.manifest.referenceFasta?.contigs.map(\.name) ?? [])
 
         // iVar matches a primer at either end of a read when its line has no strand, and cut template bases off reads
         // near primer sites (PRIMER-BED-NO-STRAND-WRONG-TRIM). Such a line is staged with the strand its name gives, and
@@ -110,7 +113,7 @@ public enum PrimerSchemeResolver {
         }
         let fillStrands = (strands?.count ?? 0) > 0
 
-        if targetReferenceName == canonical {
+        if targetReferenceName == canonical || ownContigs.contains(targetReferenceName) {
             // iVar reads a BED with lone "\r" line ends as one primer and trims only that one, with no words, so
             // such a BED is staged with "\n" ends (PRIMER-BED-CR-IVAR). Other BEDs, CRLF included, go as they are.
             guard fillStrands || hasLoneCarriageReturn(bundle.bedURL) else {

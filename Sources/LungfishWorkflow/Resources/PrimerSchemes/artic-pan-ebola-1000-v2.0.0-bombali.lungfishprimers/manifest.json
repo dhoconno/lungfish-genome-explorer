@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "artic-pan-ebola-1000-v2.0.0-bombali",
+  "display_name": "artic-pan-ebola 1000 bp v2.0.0-bombali",
+  "organism": "Orthoebolavirus",
+  "primer_count": 167,
+  "amplicon_count": 19,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-bombali",
+  "version": "v2.0.0-bombali",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "278e636eba4e956fffe1bcb1222453c704a9d7e74a0cfddfb2d68011e24061be",
+    "contigs": [
+      {
+        "name": "NC_039345.1",
+        "length": 19043
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-pan-ebola/1000/v2.0.0-bombali",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTICnetwork",
+      "Quick Lab"
+    ],
+    "citations": [],
+    "primer_bed_md5": "718d77f1f9a039a47b731e19cc8160d9",
+    "reference_fasta_md5": "a22d4d25e3b8ddc556d41aa76e0e2f13",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-pan-ebola/1000/v2.0.0-bombali",
+    "unmodified": true,
+    "aliases": []
+  }
+}

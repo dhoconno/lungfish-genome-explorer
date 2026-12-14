@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "varvamp-rathev-1200-v1.0.0",
+  "display_name": "varvamp-rathev 1200 bp v1.0.0",
+  "description": "Pan-specfic primer scheme for ratHEV designed with varVAMP on the basis of full length genomes. The design utilizes degenerated primers and was validated on clinical samples and isolates.",
+  "organism": "Rocahepevirus ratti",
+  "primer_count": 12,
+  "amplicon_count": 6,
+  "amplicon_size": 1200,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-rathev/1200/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "310d2948b6c7b4cea48e2e415406a24c0710998212a455ef6d70f606b7d547eb",
+    "contigs": [
+      {
+        "name": "ambiguous_consensus",
+        "length": 6922
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "varvamp-rathev/1200/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Jonas Fuchs"
+    ],
+    "citations": [],
+    "primer_bed_md5": "8d9fcdcc3e571792d9d2ffea190d3b8a",
+    "reference_fasta_md5": "6901e6ce9dd33aa804ee327a73660896",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-rathev/1200/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

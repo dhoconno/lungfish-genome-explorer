@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "bccdc-mpox-3000-v1.0.0",
+  "display_name": "bccdc-mpox 3000 bp v1.0.0",
+  "description": "Early development version of the BCCDC MPox primer scheme, uses three pools (pool 3 for the long ITRs), only suggested use is for bioinformatics pipeline validation.",
+  "organism": "Monkeypox virus",
+  "primer_count": 154,
+  "amplicon_count": 77,
+  "amplicon_size": 3000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-mpox/3000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "406b51f33eba53665c3cdb662d84583149ea66613aa9b7f3d73c35dcb808cf4d",
+    "contigs": [
+      {
+        "name": "MT903344.1",
+        "length": 197233
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "bccdc-mpox/3000/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "BCCDC Public Health Laboratory"
+    ],
+    "citations": [
+      "dx.doi.org/10.17504/protocols.io.n2bvj34nnlk5/v1"
+    ],
+    "primer_bed_md5": "6f845894ebc9e27bf9a6d0a2f593e222",
+    "reference_fasta_md5": "e963158af821cdee4c773bc56d823550",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-mpox/3000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

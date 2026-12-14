@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "artic-bdbv-2026-400-v1.0.0",
+  "display_name": "artic-bdbv-2026 400 bp v1.0.0",
+  "description": "This scheme was designed in response to the 2026 outbreak of Bundibugyo virus. It utilises restricted-access sequences from Pathoplexus (used with explicit author permission). The associated Pathoplexus SeqSet and DOI for these sequences can be found under the citations. For more information on data usage, please review the Pathoplexus Restricted Data Terms of Use: https://pathoplexus.org/about/terms-of-use/restricted-data",
+  "organism": "Orthoebolavirus bundibugyoense",
+  "primer_count": 96,
+  "amplicon_count": 48,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-bdbv-2026/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "70b500386c2c46555f5b983aaf683c6211ba360b47067e94b709ba34b4d1b4d1",
+    "contigs": [
+      {
+        "name": "PP_006XHKB.1",
+        "length": 18921
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "artic-bdbv-2026/400/v1.0.0",
+    "status": "draft",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "ARTICnetwork",
+      "INRB"
+    ],
+    "citations": [
+      "https://doi.org/10.62599/PP_SS_2014.1",
+      "https://pathoplexus.org/seq/PP_006XHL9.2"
+    ],
+    "primer_bed_md5": "9fd25f012711e99880febe8d737f8baa",
+    "reference_fasta_md5": "aa6680df457eddd677dc957bdaaec12a",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/artic-bdbv-2026/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

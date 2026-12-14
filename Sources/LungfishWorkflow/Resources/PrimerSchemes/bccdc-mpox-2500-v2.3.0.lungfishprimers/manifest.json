@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "bccdc-mpox-2500-v2.3.0",
+  "display_name": "bccdc-mpox 2500 bp v2.3.0",
+  "description": "PrimerScheme for the global 2022 West African clade outbreak",
+  "organism": "Monkeypox virus",
+  "primer_count": 158,
+  "amplicon_count": 79,
+  "amplicon_size": 2500,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-mpox/2500/v2.3.0",
+  "version": "v2.3.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "d42cce2bce1c3e7c6f66c12c10221f6e5e633cf291923f0ae44a27c753c1ad8d",
+    "contigs": [
+      {
+        "name": "NC_063383.1",
+        "length": 197209
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "bccdc-mpox/2500/v2.3.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "BCCDC Public Health Laboratory"
+    ],
+    "citations": [
+      "dx.doi.org/10.17504/protocols.io.n2bvj34nnlk5/v1"
+    ],
+    "primer_bed_md5": "eb66e63891d728357ad084eba020fe74",
+    "reference_fasta_md5": "fb686f305d99a4e39b1e2caf5a7c988a",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-mpox/2500/v2.3.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

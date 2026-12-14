@@ -219,7 +219,7 @@ public enum TestFixtures {
     /// Canonical QIAseq Direct SARS-CoV-2 primer scheme bundle.
     ///
     /// The fixture entry is a symlink pointing into
-    /// `Sources/LungfishApp/Resources/PrimerSchemes/`, so a single source
+    /// `Sources/LungfishWorkflow/Resources/PrimerSchemes/`, so a single source
     /// of truth backs both the shipped resource and the test bundle copy.
     public static let qiaseqDirectSARS2: PrimerSchemeFixture = .init(
         bundlePath: "primerschemes/QIASeqDIRECT-SARS2.lungfishprimers"

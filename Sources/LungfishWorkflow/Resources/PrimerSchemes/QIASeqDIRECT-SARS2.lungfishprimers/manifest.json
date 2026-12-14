@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "name": "QIASeqDIRECT-SARS2",
+  "display_name": "QIAseq Direct SARS-CoV-2 with Booster A",
+  "description": "QIAGEN QIAseq Direct SARS-CoV-2 amplicon panel with Booster A primers (additional spike/N-region primers for variant coverage).",
+  "organism": "Severe acute respiratory syndrome coronavirus 2",
+  "reference_accessions": [
+    {
+      "accession": "MN908947.3",
+      "canonical": true
+    },
+    {
+      "accession": "NC_045512.2",
+      "equivalent": true
+    }
+  ],
+  "primer_count": 563,
+  "amplicon_count": 223,
+  "source": "built-in",
+  "source_url": "https://www.qiagen.com/us/products/discovery-and-translational-research/next-generation-sequencing/rna-sequencing/qiaseq-direct-sars-cov-2-kits-handbooks-and-supplemental-files",
+  "version": "1.0.0",
+  "created": "2026-04-25T00:53:01Z",
+  "amplicon_size": 240,
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "eec2c5085009fd02c8c6b4db05983d36ef1f04a84d1f1cbdb8de91d16e87423a",
+    "contigs": [
+      {
+        "name": "MN908947.3",
+        "length": 29903
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "QIAGEN",
+    "license_note": "No licence published by QIAGEN.",
+    "authors": [
+      "QIAGEN N.V."
+    ],
+    "citations": [],
+    "aliases": []
+  }
+}

@@ -41,7 +41,7 @@ enum AmpliconONTBEDFixture {
     static var reference: String { AmpliconLeafHarness.fixture("reference_MN908947.3.fasta") }
     static var bed: String {
         AmpliconLeafHarness.fixtures.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers/primers.bed")
+            .appendingPathComponent("Sources/LungfishWorkflow/Resources/PrimerSchemes/ARTIC-SARS-CoV-2-V4.1.lungfishprimers/primers.bed")
             .path
     }
 

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "name": "varvamp-polio-1000-v1.0.0",
+  "display_name": "varvamp-polio 1000 bp v1.0.0",
+  "description": "Pan-specfic primer scheme for poliovirus designed with varVAMP on the basis of full length genomes. The design utilizes degenerated primers and was validated on clinical samples and isolates.",
+  "organism": "Poliovirus 1 and Poliovirus 2 and Poliovirus 3",
+  "primer_count": 14,
+  "amplicon_count": 7,
+  "amplicon_size": 1000,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-polio/1000/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "2a52f237f388cee4f0b149e84360c897c21091d21c88b3b849c37fb163e550ee",
+    "contigs": [
+      {
+        "name": "ambiguous_consensus",
+        "length": 7365
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "varvamp-polio/1000/v1.0.0",
+    "status": "validated",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Jonas Fuchs"
+    ],
+    "citations": [],
+    "primer_bed_md5": "a3543252563e22b770368904bdd8cbbf",
+    "reference_fasta_md5": "8db764b16699f75eb7cb438ed7224c0b",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/varvamp-polio/1000/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

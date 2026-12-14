@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "name": "bccdc-andv-2026-400-v1.0.0",
+  "display_name": "bccdc-andv-2026 400 bp v1.0.0",
+  "organism": "Orthohantavirus andesense",
+  "primer_count": 64,
+  "amplicon_count": 32,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-andv-2026/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "49ea28f584a48a91dc8d76d58df9483983fa4257c369baf07590d8b890d3e3c2",
+    "contigs": [
+      {
+        "name": "ANDV_Switzerland_Hu_3337_2026_S",
+        "length": 1853
+      },
+      {
+        "name": "ANDV_Switzerland_Hu_3337_2026_L",
+        "length": 6561
+      },
+      {
+        "name": "ANDV_Switzerland_Hu_3337_2026_M",
+        "length": 3649
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "bccdc-andv-2026/400/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "BCCDC-PHL"
+    ],
+    "citations": [],
+    "primer_bed_md5": "c7d4ac2b9a89658dd5cdd6519e0d9d58",
+    "reference_fasta_md5": "a59c3476c840740fc8845cf80f07f45c",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/bccdc-andv-2026/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}

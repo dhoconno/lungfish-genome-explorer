@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "name": "yale-west-nile-virus-400-v1.0.0",
+  "display_name": "yale-west-nile-virus 400 bp v1.0.0",
+  "description": "Primerscheme designed for the whole genome of West Nile Virus",
+  "organism": "West Nile virus",
+  "primer_count": 76,
+  "amplicon_count": 38,
+  "amplicon_size": 400,
+  "source": "built-in",
+  "source_url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-west-nile-virus/400/v1.0.0",
+  "version": "v1.0.0",
+  "reference_fasta": {
+    "path": "reference.fasta",
+    "sha256": "fe1a08f3973122b73a3f29c15913ac9c4a712b29bc0ad3e732372fb668504a28",
+    "contigs": [
+      {
+        "name": "NC_009942.1",
+        "length": 11029
+      }
+    ]
+  },
+  "catalogue": {
+    "registry": "quick-lab/primerschemes",
+    "commit": "3e35883415426e82b7794b7352c154ad908c5133",
+    "id": "yale-west-nile-virus/400/v1.0.0",
+    "status": "tested",
+    "license": "CC-BY-SA-4.0",
+    "authors": [
+      "Nicole Feriancek",
+      "Chantal Vogels",
+      "Nathan Grubaugh"
+    ],
+    "citations": [],
+    "primer_bed_md5": "8573a30b249950a1ae418d2c1a1c9c7e",
+    "reference_fasta_md5": "52385748c447473eea248d081b03eb1b",
+    "url": "https://github.com/quick-lab/primerschemes/tree/3e35883415426e82b7794b7352c154ad908c5133/primerschemes/yale-west-nile-virus/400/v1.0.0",
+    "unmodified": true,
+    "aliases": []
+  }
+}
