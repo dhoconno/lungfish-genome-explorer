@@ -31,7 +31,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishTaxTriageUI | library | Sources/LungfishTaxTriageUI | 5 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTaxonomyUI | library | Sources/LungfishTaxonomyUI | 15 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishTwelveSUI | library | Sources/LungfishTwelveSUI | 16 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow, LungfishWorkflowTwelveS |
-| LungfishWorkflow | library | Sources/LungfishWorkflow | 1682 | LungfishCore, LungfishIO |
+| LungfishWorkflow | library | Sources/LungfishWorkflow | 1686 | LungfishCore, LungfishIO |
 | LungfishWorkflowTwelveS | library | Sources/LungfishWorkflowTwelveS | 38 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishKitTestSupport | library | Tests/Support/LungfishKitTestSupport | 18 | LungfishCore, LungfishKit, LungfishTestSupport, LungfishWorkflow |
 | LungfishTestObserverBootstrap | library | Tests/Support/LungfishTestObserverBootstrap | 0 | none |
@@ -3315,6 +3315,9 @@ None.
 - `PrimerSchemeAdapterRunner` typealias, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeAdapterRunner.swift`
 - `PrimerSchemeArtifact` struct, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeNormalizedResults.swift`
 - `PrimerSchemeAssay` struct, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeNormalizedResults.swift`
+- `PrimerSchemeCapabilities` enum, `Sources/LungfishWorkflow/Primers/PrimerSchemeCapabilities.swift`
+- `PrimerSchemeCapability` struct, `Sources/LungfishWorkflow/Primers/PrimerSchemeCapabilities.swift`
+- `PrimerSchemeConsumer` enum, `Sources/LungfishWorkflow/Primers/PrimerSchemeCapabilities.swift`
 - `PrimerSchemeCoverageAdvisory` struct, `Sources/LungfishWorkflow/PrimerDesign/VarVAMPCoverageAdvisories.swift`
 - `PrimerSchemeDerivation` struct, `Sources/LungfishWorkflow/Primers/PrimerSchemeImportService.swift`
 - `PrimerSchemeDesignError` enum, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeDesignOptions.swift`
@@ -3340,6 +3343,7 @@ None.
 - `PrimerSchemeOrderSheet` enum, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeOrderSheet.swift`
 - `PrimerSchemePresentation` enum, `Sources/LungfishWorkflow/Primers/PrimerSchemePresentation.swift`
 - `PrimerSchemeReferenceDescriber` enum, `Sources/LungfishWorkflow/Primers/PrimerSchemeReferenceDescriber.swift`
+- `PrimerSchemeRefusal` enum, `Sources/LungfishWorkflow/Primers/PrimerSchemeCapabilities.swift`
 - `PrimerSchemeResolver` enum, `Sources/LungfishWorkflow/Primers/PrimerSchemeResolver.swift`
 - `PrimerSchemeResult` struct, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeNormalizedResults.swift`
 - `PrimerSchemeResultsDocument` struct, `Sources/LungfishWorkflow/PrimerDesign/PrimerSchemeNormalizedResults.swift`
