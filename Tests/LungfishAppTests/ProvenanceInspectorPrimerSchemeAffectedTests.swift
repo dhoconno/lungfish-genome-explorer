@@ -37,22 +37,26 @@ final class ProvenanceInspectorPrimerSchemeAffectedTests: XCTestCase {
     }
 
     /// A scheme the import writer made from `bed` under `workflow`, with the manifest's counts set to `recorded` when given,
-    /// as a build up to 15288 wrote them.
+    /// as a build up to 15288 wrote them, and to the writer's count of `bed` otherwise. From F10 the import refuses a BED
+    /// with a one-sided amplicon, such as `threePrimers`, which those builds kept. So the writer makes the bundle from a
+    /// whole scheme, and the bundle is then given `bed` as its `primers.bed`, as the old import copied it.
     private func scheme(_ name: String, bed: String, workflow: String, recorded: Int? = nil) throws -> URL {
         let bedURL = root.appendingPathComponent("\(name).bed")
         try Data(bed.utf8).write(to: bedURL)
+        let whole = root.appendingPathComponent("\(name)-whole.bed")
+        try Data("MN908947.3\t30\t54\tnCoV_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV_1_RIGHT\t1\t-\n".utf8).write(to: whole)
         let result = try PrimerSchemeImportService.importBundle(request: PrimerSchemeImportRequest(
-            bedURL: bedURL, fastaURL: nil, attachments: [], outputURL: root.appendingPathComponent("\(name).lungfishprimers"),
+            bedURL: whole, fastaURL: nil, attachments: [], outputURL: root.appendingPathComponent("\(name).lungfishprimers"),
             projectURL: nil, displayName: name, canonicalAccession: "MN908947.3", equivalentAccessions: [],
             argv: ["lungfish", "primers", "import", "--bed", bedURL.path], workflowName: workflow, toolVersion: "test"
         ))
-        if let recorded {
-            let manifestURL = result.bundleURL.appendingPathComponent("manifest.json")
-            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
-            json["primer_count"] = recorded
-            json["amplicon_count"] = recorded
-            try JSONSerialization.data(withJSONObject: json).write(to: manifestURL)
-        }
+        try Data(bed.utf8).write(to: result.bundleURL.appendingPathComponent("primers.bed"))
+        let counts = try PrimerSchemeImportService.parseCounts(bedURL: bedURL)
+        let manifestURL = result.bundleURL.appendingPathComponent("manifest.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        json["primer_count"] = recorded ?? counts.primerCount
+        json["amplicon_count"] = recorded ?? counts.ampliconCount
+        try JSONSerialization.data(withJSONObject: json).write(to: manifestURL)
         return result.bundleURL
     }
 

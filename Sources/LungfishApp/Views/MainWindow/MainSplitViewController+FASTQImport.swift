@@ -329,9 +329,7 @@ extension MainSplitViewController {
         let detectedPlatform = Self.detectedImportPlatform(for: pairs)
 
         FASTQImportConfigSheet.present(
-            on: window,
-            pairs: pairs,
-            detectedPlatform: detectedPlatform,
+            on: window, pairs: pairs, detectedPlatform: detectedPlatform,
             projectURL: projectDirectory,
             onImport: { [weak self] config in
                 self?.importFASTQBatchWithConfig(
