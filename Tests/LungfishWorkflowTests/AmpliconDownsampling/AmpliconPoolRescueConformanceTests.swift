@@ -169,6 +169,7 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
         fixture.add("A", Self.a, count: 50)
         fixture.add("Z", Self.z, count: 50)
         fixture.add("bPiece", Array(Self.b[50..<350]), count: 40)
+        fixture.add("dimer", Array(Self.genome[1_500..<1_560]), count: 100)
         var state = try makeState(fixture, discovery: [("B", 310, Self.b), ("Q", 30, Self.zStart)], in: scratch)
         for unit in fixture.unitsOf["B", default: 0..<0] { state.groupOfUnit[unit] = 0 }
         for unit in fixture.unitsOf["Q", default: 0..<0] { state.groupOfUnit[unit] = 1 }
@@ -220,5 +221,17 @@ final class AmpliconPoolRescueConformanceTests: XCTestCase {
 
         let (onePassFixture, onePass) = try await runPoolRescue(clusterPasses: 1, in: "passes-one")
         XCTAssertEqual(groups(of: "A", onePassFixture, onePass), [-1], "with one pass A stays off the start partial's ends")
+    }
+
+    /// R-BIO-8 item 6: a pooled product under 80 bases is no candidate and stays pooled, whatever its units. Under the span
+    /// partner bound a primer dimer (PC7 at 7 M pairs, seed 1: 47 bases, 1,052 units) whose start partner holds fewer units
+    /// than it would otherwise form a group. No tiled-scheme amplicon is under 80 bases.
+    func testAPooledProductUnderTheCandidateLengthStaysPooled() async throws {
+        _ = try await ToolAvailability.require("vsearch", environment: "vsearch")
+        let (fixture, state) = try await runPoolRescue(clusterPasses: AmpliconDownsamplingDefaults.poolRescueClusterPasses,
+                                                       in: "short-product")
+        XCTAssertEqual(groups(of: "dimer", fixture, state), [-1], "a 60-base product of 100 units stays pooled")
+        let groupOfA = try XCTUnwrap(groups(of: "A", fixture, state).first)
+        XCTAssertGreaterThanOrEqual(groupOfA, 0, "A still forms its group")
     }
 }

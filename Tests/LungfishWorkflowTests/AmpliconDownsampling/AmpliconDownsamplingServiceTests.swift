@@ -151,7 +151,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
         for key in ["assignMaxAccepts", "partialHitTargetShare", "tiedUnitPolicy", "pool-unassigned", "chimeraHalfShare",
                     "tiedUnitSkipsPooledSpans", "poolRescue", "poolRescueEndTolerance", "poolRescueMaxRounds",
                     "poolRescueClusterPasses", "poolRescueSpanPartnerPieceShare", "poolRescuePieceMaxGroupRatio",
-                    "poolRescueSpanPartnerMinUnitRatio"] {
+                    "poolRescueSpanPartnerMinUnitRatio", "poolRescueMinCandidateLength"] {
             XCTAssertTrue(record.contains(key), key)
         }
         // F4-6: the whole-centroid span guard is gone, so the record never names it.

@@ -28,7 +28,7 @@ final class AmpliconPoolRescueTests: XCTestCase {
         XCTAssertEqual(D.poolRescueSpanPartnerMinUnitRatio, 1.0, "option A of the F7 report (F8)")
         XCTAssertEqual(rescue.spanPartnerMinUnitRatio, D.poolRescueSpanPartnerMinUnitRatio)
         XCTAssertEqual(rescue.recordLine, "identity=0.9 iddef=0 endTolerance=40 minSize=2 maxRounds=3 clusterPasses=3 "
-                       + "partnerPieceShare=0.9 pieceMaxGroupRatio=10 spanPartnerMinUnitRatio=1.0")
+                       + "partnerPieceShare=0.9 pieceMaxGroupRatio=10 spanPartnerMinUnitRatio=1.0 minCandidateLength=80")
     }
 
     /// R-BIO-6 (b) e: most units first, then sequence bytes, whatever order the units came in and whatever the seed.
