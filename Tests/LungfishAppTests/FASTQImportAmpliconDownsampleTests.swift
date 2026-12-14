@@ -117,6 +117,25 @@ final class FASTQImportAmpliconDownsampleTests: XCTestCase {
         XCTAssertEqual(controls.schemePopup.titleOfSelectedItem, "BED: lab.bed")
     }
 
+    /// A custom scheme in the project (imported, or saved from primer design) is listed under In This Project. With no
+    /// reference.fasta in its bundle it asks for a reference, as a built-in scheme without one does, and the command
+    /// names its folder, since only a built-in goes by name.
+    func testAProjectSchemeWithNoReferenceIsListedAndAsksForOne() throws {
+        let custom = try PrimerSchemeBundle.load(from: Self.builtInScheme("QIASeqDIRECT-SARS2"))
+        let controls = FASTQImportAmpliconDownsampleControls(builtIn: [], project: [custom])
+        let titles = controls.schemePopup.itemTitles
+        let header = try XCTUnwrap(titles.firstIndex(of: "In This Project"))
+        XCTAssertEqual(titles[header + 1], custom.manifest.displayName)
+        controls.checkbox.performClick(nil)
+        controls.selectScheme(at: custom.url)
+        XCTAssertEqual(controls.statusLabel.stringValue, "Select a reference sequence for this primer scheme.")
+        XCTAssertFalse(controls.referenceButton.isHidden, "Choose Reference shows")
+        XCTAssertEqual(controls.referenceLabel.stringValue, "No reference sequence")
+        controls.chooseReference(URL(fileURLWithPath: "/r/ref.fasta"))
+        XCTAssertEqual(controls.primerInput?.scheme, custom.url.path)
+        XCTAssertTrue(controls.isValid)
+    }
+
     private static func builtInScheme(_ name: String) -> URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/LungfishApp/Resources/PrimerSchemes/\(name).lungfishprimers", isDirectory: true)

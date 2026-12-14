@@ -206,7 +206,7 @@ struct FastqAmpliconDownsampleSubcommand: AsyncParsableCommand {
         let quiet = globalOptions.quiet
         // The BED and reference are read and checked before any tool runs, so a bad scheme exits 65.
         let primer = try primerInputs()
-        let scheme = try AmpliconPrimerScheme.load(bed: primer.bed, reference: primer.reference)
+        let scheme = try AmpliconPrimerScheme.load(bed: primer.bed, reference: primer.reference, bedName: primer.bedLabel)
         let report = AmpliconPrimerBEDReport()
         let binning = AmpliconBinningRoute.primerBED(
             AmpliconPrimerBEDStage(scheme: scheme, reference: primer.reference, report: report)

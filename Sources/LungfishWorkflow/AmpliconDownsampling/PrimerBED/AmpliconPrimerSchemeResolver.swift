@@ -12,11 +12,15 @@ public struct AmpliconPrimerInputs: Sendable, Equatable {
     public let reference: URL
     /// The bundle's name, nil for a loose BED.
     public let schemeName: String?
+    /// How a refusal names the BED: its file name, or for a bundle the bundle's folder and `primers.bed`, since every
+    /// bundle's BED has that name.
+    public let bedLabel: String
 
-    public init(bed: URL, reference: URL, schemeName: String?) {
+    public init(bed: URL, reference: URL, schemeName: String?, bedLabel: String? = nil) {
         self.bed = bed
         self.reference = reference
         self.schemeName = schemeName
+        self.bedLabel = bedLabel ?? bed.lastPathComponent
     }
 }
 
@@ -110,6 +114,9 @@ public enum AmpliconPrimerSchemeResolver {
         guard let resolved = reference ?? bundledReference(of: scheme) else {
             throw Problem.noReference(scheme: scheme.manifest.name)
         }
-        return AmpliconPrimerInputs(bed: scheme.bedURL, reference: resolved, schemeName: scheme.manifest.name)
+        return AmpliconPrimerInputs(
+            bed: scheme.bedURL, reference: resolved, schemeName: scheme.manifest.name,
+            bedLabel: "\(scheme.url.lastPathComponent)/\(scheme.bedURL.lastPathComponent)"
+        )
     }
 }

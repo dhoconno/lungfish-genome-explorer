@@ -101,17 +101,19 @@ public struct AmpliconPrimerScheme: Sendable, Equatable {
         self.ampliconIndicesByContig = Dictionary(grouping: sorted.indices, by: { sorted[$0].contig })
     }
 
-    /// Reads the BED at `bed` and refuses it when a contig it names is missing from the FASTA at `reference`.
-    public static func load(bed: URL, reference: URL) throws -> AmpliconPrimerScheme {
+    /// Reads the BED at `bed` and refuses it when a contig it names is missing from the FASTA at `reference`. A refusal
+    /// names the BED as `bedName`, its file name when nil.
+    public static func load(bed: URL, reference: URL, bedName: String? = nil) throws -> AmpliconPrimerScheme {
+        let name = bedName ?? bed.lastPathComponent
         let text: String
         do { text = try String(contentsOf: bed, encoding: .utf8) } catch {
-            throw AmpliconInputRefusal("\(bed.lastPathComponent) could not be read as text.", recordNumber: 0)
+            throw AmpliconInputRefusal("\(name) could not be read as text.", recordNumber: 0)
         }
-        let scheme = try AmpliconPrimerScheme(bedText: text, fileName: bed.lastPathComponent)
+        let scheme = try AmpliconPrimerScheme(bedText: text, fileName: name)
         let contigs = try referenceContigs(reference)
         if let missing = scheme.amplicons.first(where: { !contigs.contains($0.contig) }) {
             throw AmpliconInputRefusal(
-                "\(bed.lastPathComponent) names contig \(missing.contig), which \(reference.lastPathComponent) does not hold.",
+                "\(name) names contig \(missing.contig), which \(reference.lastPathComponent) does not hold.",
                 recordNumber: 0
             )
         }

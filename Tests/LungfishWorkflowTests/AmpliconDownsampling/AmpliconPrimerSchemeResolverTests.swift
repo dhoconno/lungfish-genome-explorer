@@ -51,6 +51,7 @@ final class AmpliconPrimerSchemeResolverTests: XCTestCase {
         let inputs = try AmpliconPrimerSchemeResolver.inputs(scheme: bundle, reference: nil)
         XCTAssertEqual(inputs.bed.lastPathComponent, "primers.bed")
         XCTAssertEqual(inputs.reference, bundle.url.appendingPathComponent("reference.fasta"))
+        XCTAssertEqual(inputs.bedLabel, "\(bundle.url.lastPathComponent)/primers.bed", "a refusal names the bundle")
         XCTAssertEqual(inputs.schemeName, "Lab-V1")
         XCTAssertNotNil(AmpliconPrimerSchemeResolver.bundledReference(of: bundle))
     }
