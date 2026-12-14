@@ -22,6 +22,8 @@ public struct PrimerSchemeImportRequest: Sendable {
     public let attachmentDescriptions: [String: String]
     /// Present when the BED was derived from a saved primer analysis rather than supplied by the user.
     public let derivation: PrimerSchemeDerivation?
+    /// The reference FASTA the primers sit on, kept in the bundle unchanged as `reference.fasta` (F10).
+    public let referenceURL: URL?
 
     public init(
         bedURL: URL,
@@ -38,8 +40,10 @@ public struct PrimerSchemeImportRequest: Sendable {
         description: String? = nil,
         source: String? = nil,
         attachmentDescriptions: [String: String] = [:],
-        derivation: PrimerSchemeDerivation? = nil
+        derivation: PrimerSchemeDerivation? = nil,
+        referenceURL: URL? = nil
     ) {
+        self.referenceURL = referenceURL
         self.description = description
         self.source = source
         self.attachmentDescriptions = attachmentDescriptions
@@ -95,6 +99,10 @@ public enum PrimerSchemeImportError: Error, LocalizedError, Sendable {
     case emptyCanonicalAccession
     case bundleAlreadyExists(URL)
     case writeFailed(String)
+    /// The downsampler's reader refused the BED, or its contigs are missing from the reference. The words name the file
+    /// and the line.
+    case refusedBED(String)
+    case missingReference(URL)
 
     public var errorDescription: String? {
         switch self {
@@ -112,6 +120,10 @@ public enum PrimerSchemeImportError: Error, LocalizedError, Sendable {
             return "A primer scheme bundle already exists at \(url.path)."
         case .writeFailed(let reason):
             return "Failed to write the primer-scheme bundle: \(reason)"
+        case .refusedBED(let words):
+            return words
+        case .missingReference(let url):
+            return "Reference FASTA not found: \(url.path)"
         }
     }
 }
@@ -127,6 +139,9 @@ public enum PrimerSchemeImportService {
         if let fastaURL = request.fastaURL, !fm.fileExists(atPath: fastaURL.path) {
             throw PrimerSchemeImportError.missingFASTA(fastaURL)
         }
+        if let referenceURL = request.referenceURL, !fm.fileExists(atPath: referenceURL.path) {
+            throw PrimerSchemeImportError.missingReference(referenceURL)
+        }
 
         let parsedBED: ParsedBED
         do {
@@ -136,6 +151,9 @@ public enum PrimerSchemeImportService {
         } catch {
             throw PrimerSchemeImportError.unreadableBED(error.localizedDescription)
         }
+        // A file the person gives must be a scheme LGE can run. A design saved from a primer analysis is LGE's own output
+        // and is kept for primer trim even when its names give the downsampler no amplicon (varVAMP's LEFT_1).
+        if request.derivation == nil { try checkWithTheDownsamplerReader(request) }
 
         let bundleURL = try resolvedBundleURL(outputURL: request.outputURL, projectURL: request.projectURL)
         let safeName = bundleURL.deletingPathExtension().lastPathComponent
@@ -156,6 +174,12 @@ public enum PrimerSchemeImportService {
         do {
             try fm.createDirectory(at: bundleURL, withIntermediateDirectories: true)
             try fm.copyItem(at: request.bedURL, to: bundleURL.appendingPathComponent("primers.bed"))
+            var referenceFasta: PrimerSchemeManifest.ReferenceFASTA?
+            if let referenceURL = request.referenceURL {
+                let copied = bundleURL.appendingPathComponent(PrimerSchemeBundle.referenceFilename)
+                try fm.copyItem(at: referenceURL, to: copied)
+                referenceFasta = try PrimerSchemeReferenceDescriber.describe(copied)
+            }
             if let fastaURL = request.fastaURL {
                 let primersFASTA = bundleURL.appendingPathComponent("primers.fasta")
                 try fm.copyItem(at: fastaURL, to: primersFASTA)
@@ -174,7 +198,7 @@ public enum PrimerSchemeImportService {
                 equivalents: request.equivalentAccessions
             )
             let manifest = PrimerSchemeManifest(
-                schemaVersion: 1,
+                schemaVersion: referenceFasta == nil ? 1 : 2,
                 name: safeName,
                 displayName: request.displayName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? safeName,
                 description: request.description?.nilIfEmpty,
@@ -192,7 +216,8 @@ public enum PrimerSchemeImportService {
                     : request.attachments.map {
                         .init(path: "attachments/\($0.lastPathComponent)",
                               description: request.attachmentDescriptions[$0.lastPathComponent])
-                    }
+                    },
+                referenceFasta: referenceFasta
             )
             try writeJSON(manifest, to: bundleURL.appendingPathComponent("manifest.json"))
             try writeMarkdownProvenance(
@@ -217,6 +242,25 @@ public enum PrimerSchemeImportService {
         // The bundle keeps the BED file as given. Primer trim and Viral Recon stage strands from the names or refuse it.
         let notices = [PrimerSchemeResolver.strandNotice(forBEDAt: request.bedURL)].compactMap { $0 }
         return PrimerSchemeImportResult(bundleURL: bundleURL, notices: notices)
+    }
+
+    /// Refuses a BED the downsampler would refuse at run time, and one whose contigs the given reference lacks, with the
+    /// reader's words, which name the file and the line (F10). A scheme in the project therefore always runs.
+    private static func checkWithTheDownsamplerReader(_ request: PrimerSchemeImportRequest) throws {
+        let name = request.bedURL.lastPathComponent
+        do {
+            if let referenceURL = request.referenceURL {
+                _ = try AmpliconPrimerScheme.load(bed: request.bedURL, reference: referenceURL, bedName: name)
+            } else {
+                let text: String
+                do { text = try String(contentsOf: request.bedURL, encoding: .utf8) } catch {
+                    throw PrimerSchemeImportError.unreadableBED(error.localizedDescription)
+                }
+                _ = try AmpliconPrimerScheme(bedText: text, fileName: name)
+            }
+        } catch let refusal as AmpliconInputRefusal {
+            throw PrimerSchemeImportError.refusedBED(refusal.message)
+        }
     }
 
     public static func parseCounts(bedURL: URL) throws -> (primerCount: Int, ampliconCount: Int) {
@@ -355,6 +399,7 @@ public enum PrimerSchemeImportService {
                 "FASTA source: \(request.fastaURL?.path ?? "not provided")",
             ]
         }
+        lines.append("Reference FASTA: \(request.referenceURL.map { "\($0.path), kept as reference.fasta" } ?? "not provided")")
         lines += [
             "Output bundle: \(bundleURL.path)",
             "Reference accession: \(canonicalAccession)",
@@ -383,11 +428,12 @@ public enum PrimerSchemeImportService {
             bundleURL.appendingPathComponent("manifest.json"),
             bundleURL.appendingPathComponent("primers.bed"),
             request.fastaURL == nil ? nil : bundleURL.appendingPathComponent("primers.fasta"),
+            request.referenceURL == nil ? nil : bundleURL.appendingPathComponent(PrimerSchemeBundle.referenceFilename),
             bundleURL.appendingPathComponent("PROVENANCE.md"),
         ].compactMap { $0 } + copiedAttachmentURLs
         let inputURLs = request.derivation.map { derivation in
             [derivation.analysisURL.appendingPathComponent(PrimerAnalysisManifest.filename)] + derivation.sourceArtifactURLs
-        } ?? [request.bedURL, request.fastaURL].compactMap { $0 } + request.attachments
+        } ?? [request.bedURL, request.fastaURL, request.referenceURL].compactMap { $0 } + request.attachments
         let inputDescriptors = try inputURLs.map {
             try ProvenanceFileDescriptor.file(
                 url: $0,
@@ -406,6 +452,7 @@ public enum PrimerSchemeImportService {
         let parameters: [String: ParameterValue] = [
             "bed": .file(request.bedURL),
             "fasta": request.fastaURL.map(ParameterValue.file) ?? .null,
+            "reference": request.referenceURL.map(ParameterValue.file) ?? .null,
             "output": .file(bundleURL),
             "project": request.projectURL.map(ParameterValue.file) ?? .null,
             "referenceAccession": .string(canonicalAccession),
@@ -420,6 +467,7 @@ public enum PrimerSchemeImportService {
         ]
         let defaults: [String: ParameterValue] = [
             "fasta": .null,
+            "reference": .null,
             "project": .null,
             "equivalentAccessions": .array([]),
             "fastaIncluded": .boolean(false),

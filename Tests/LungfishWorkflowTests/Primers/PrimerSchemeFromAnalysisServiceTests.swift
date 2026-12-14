@@ -68,6 +68,9 @@ final class PrimerSchemeFromAnalysisServiceTests: XCTestCase {
         let reference = try String(contentsOf: attachment, encoding: .utf8)
         XCTAssertEqual(reference, ">Mamu-A1_001\nAACCGGTTAACCGGTT\n")
         XCTAssertEqual(bundle.manifest.attachments?.map(\.path), ["attachments/design-reference.fasta"])
+        // F10: a scheme saved from primer design carries its reference, so Downsample per Amplicon needs none.
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(bundle.referenceURL), encoding: .utf8), reference)
+        XCTAssertEqual(bundle.manifest.referenceFasta?.contigs, [.init(name: "Mamu-A1_001", length: 16)])
         let provenance = try String(contentsOf: bundle.provenanceURL, encoding: .utf8)
         XCTAssertTrue(provenance.contains("Source analysis: \(fixture.bundle.path)"), provenance)
         XCTAssertTrue(provenance.contains("Coordinate reference: Mamu-A1_001"), provenance)

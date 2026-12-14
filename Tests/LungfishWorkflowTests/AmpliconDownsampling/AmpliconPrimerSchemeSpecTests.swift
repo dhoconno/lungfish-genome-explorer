@@ -117,6 +117,20 @@ final class AmpliconPrimerSchemeSpecTests: XCTestCase {
         XCTAssertEqual(scheme.amplicons[0].pool, "nCoV-2019_1")
     }
 
+    /// A BED saved on Windows ends lines with CRLF, and Excel for Mac with a lone CR. Both read line by line, so the
+    /// line numbers in a refusal stay right.
+    func testCRLFAndLoneCRLinesRead() throws {
+        let lines = ["MN908947.3\t0\t24\tamp_1_LEFT_1\t1\t+", "MN908947.3\t400\t424\tamp_1_RIGHT_1\t1\t-"]
+        for end in ["\r\n", "\r"] {
+            let scheme = try AmpliconPrimerScheme(bedText: lines.joined(separator: end) + end)
+            XCTAssertEqual(scheme.amplicons.map(\.name), ["amp_1"], end.debugDescription)
+            XCTAssertEqual(scheme.amplicons[0].end, 424)
+        }
+        XCTAssertThrowsError(try AmpliconPrimerScheme(bedText: lines[0] + "\r\nMN908947.3\t400\r\n", fileName: "w.bed")) {
+            XCTAssertEqual(($0 as? AmpliconInputRefusal)?.message, "Line 2 of w.bed has 2 columns. A primer BED line has 4 to 8.")
+        }
+    }
+
     /// A line with more than 8 columns, or fewer than 4, is refused naming the line.
     func testALineOfNineColumnsIsRefusedNamingTheLine() {
         XCTAssertThrowsError(try AmpliconPrimerScheme(

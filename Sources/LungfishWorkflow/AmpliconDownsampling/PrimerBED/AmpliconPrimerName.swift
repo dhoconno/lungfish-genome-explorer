@@ -65,7 +65,9 @@ struct AmpliconPrimerBEDRows {
 
     init(bedText: String, fileName: String) throws {
         var lines: [(fields: [String], start: Int, end: Int, number: Int)] = []
-        for (offset, raw) in bedText.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        // "\r\n" is one Character in Swift, which "\n" does not match, and Excel for Mac ends lines with a lone "\r".
+        let isLineEnd: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
+        for (offset, raw) in bedText.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd).enumerated() {
             let line = raw.hasSuffix("\r") ? raw.dropLast() : raw
             if line.allSatisfy({ $0 == " " || $0 == "\t" }) || line.hasPrefix("#") { continue }
             let number = offset + 1

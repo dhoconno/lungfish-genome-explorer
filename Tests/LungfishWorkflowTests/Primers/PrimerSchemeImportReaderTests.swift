@@ -59,6 +59,43 @@ final class PrimerSchemeImportReaderTests: XCTestCase {
         }
     }
 
+    func testAReferenceIsKeptUnchangedWithItsManifestFields() throws {
+        let bed = folder.appendingPathComponent("catalogue.bed")
+        try Self.catalogueBED.write(to: bed, atomically: true, encoding: .utf8)
+        let reference = folder.appendingPathComponent("ref.fasta")
+        let fasta = ">MT903345 mpox\n\(String(repeating: "ACGT", count: 700))\n>OTHER.1\n\(String(repeating: "GA", count: 300))\n"
+        try fasta.write(to: reference, atomically: true, encoding: .utf8)
+        var withReference = request(bed: bed, output: "WithRef.lungfishprimers")
+        withReference = PrimerSchemeImportRequest(
+            bedURL: bed, fastaURL: nil, attachments: [], outputURL: withReference.outputURL, projectURL: nil,
+            displayName: nil, canonicalAccession: nil, equivalentAccessions: [], argv: ["test"], workflowName: "test import",
+            toolVersion: "1", referenceURL: reference)
+        let result = try PrimerSchemeImportService.importBundle(request: withReference)
+        let bundle = try PrimerSchemeBundle.load(from: result.bundleURL)
+        let kept = try XCTUnwrap(bundle.referenceURL)
+        XCTAssertEqual(try Data(contentsOf: kept), Data(fasta.utf8))
+        let described = try XCTUnwrap(bundle.manifest.referenceFasta)
+        XCTAssertEqual(described.path, "reference.fasta")
+        XCTAssertEqual(described.contigs, [.init(name: "MT903345", length: 2800), .init(name: "OTHER.1", length: 600)])
+        XCTAssertEqual(described.sha256.count, 64)
+        XCTAssertEqual(try AmpliconPrimerSchemeResolver.inputs(scheme: bundle, reference: nil).reference, kept,
+                       "Downsample per Amplicon uses the kept reference")
+    }
+
+    func testABEDContigTheReferenceLacksIsRefused() throws {
+        let bed = folder.appendingPathComponent("catalogue.bed")
+        try Self.catalogueBED.write(to: bed, atomically: true, encoding: .utf8)
+        let reference = folder.appendingPathComponent("ref.fasta")
+        try ">MT903345\nACGT\n".write(to: reference, atomically: true, encoding: .utf8)
+        let refused = PrimerSchemeImportRequest(
+            bedURL: bed, fastaURL: nil, attachments: [], outputURL: folder.appendingPathComponent("Half.lungfishprimers"),
+            projectURL: nil, displayName: nil, canonicalAccession: nil, equivalentAccessions: [], argv: ["test"],
+            workflowName: "test import", toolVersion: "1", referenceURL: reference)
+        XCTAssertThrowsError(try PrimerSchemeImportService.importBundle(request: refused)) {
+            XCTAssertEqual($0.localizedDescription, "catalogue.bed names contig OTHER.1, which ref.fasta does not hold.")
+        }
+    }
+
     func testAnEightColumnCatalogueBEDWithAProbeAndTwoContigsImports() throws {
         let bed = folder.appendingPathComponent("catalogue.bed")
         try Self.catalogueBED.write(to: bed, atomically: true, encoding: .utf8)

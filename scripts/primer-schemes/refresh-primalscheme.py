@@ -279,7 +279,7 @@ def read_bed(text: str, label: str) -> dict:
     """The primer and amplicon counts, the contigs and the median amplicon length of a BED, read with the rules of
     AmpliconPrimerBEDRows. Raises RefreshError with the downsampler's words when it would refuse the BED."""
     lines = []
-    for number, raw in enumerate(text.split("\n"), start=1):
+    for number, raw in enumerate(re.split(r"\r\n|\n|\r", text), start=1):
         line = raw[:-1] if raw.endswith("\r") else raw
         if line.strip(" \t") == "" or line.startswith("#"):
             continue

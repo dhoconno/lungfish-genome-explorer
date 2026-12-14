@@ -108,6 +108,9 @@ struct PrimerCommand: ParsableCommand {
         @Option(name: .customLong("fasta"), help: "Optional primer FASTA to copy into the bundle.")
         var fastaPath: String?
 
+        @Option(name: .customLong("reference"), help: "Optional reference FASTA the primers sit on, kept in the bundle as reference.fasta. Downsample per Amplicon then needs no --reference.")
+        var referencePath: String?
+
         @Option(name: .customLong("output"), help: "Output .lungfishprimers bundle name or path.")
         var outputPath: String
 
@@ -150,7 +153,8 @@ struct PrimerCommand: ParsableCommand {
                     equivalentAccessions: equivalentAccessions,
                     argv: argv,
                     workflowName: "lungfish primers import",
-                    toolVersion: LungfishAppVersion.cliToolVersion
+                    toolVersion: LungfishAppVersion.cliToolVersion,
+                    referenceURL: referencePath.map(URL.init(fileURLWithPath:))
                 )
             )
         }

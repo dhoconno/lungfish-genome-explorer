@@ -151,7 +151,8 @@ public enum PrimerSchemeFromAnalysisService {
             source: "designed",
             attachmentDescriptions: [referenceURL.lastPathComponent:
                 "Design reference the BED coordinates belong to. Map reads to this sequence before primer trimming."],
-            derivation: derivation))
+            // The bundle also holds it as reference.fasta, so Downsample per Amplicon needs no reference (F10).
+            derivation: derivation, referenceURL: referenceURL))
     }
 
     // MARK: - Planning

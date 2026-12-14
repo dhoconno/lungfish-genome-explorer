@@ -36,9 +36,13 @@ final class PrimerSchemeImportViewModel {
         case bundleAlreadyExists(name: String, url: URL)
         case copyFailed(path: String, underlying: Error & Sendable)
         case writeFailed(underlying: Error & Sendable)
+        /// The BED is no primer scheme LGE can run, in the reader's words.
+        case refused(String)
 
         public var errorDescription: String? {
             switch self {
+            case .refused(let words):
+                return words
             case .bedUnreadable(let underlying):
                 return "Could not read the primer BED: \(underlying.localizedDescription)"
             case .emptyName:
@@ -62,6 +66,8 @@ final class PrimerSchemeImportViewModel {
     /// - Parameters:
     ///   - bedURL: Required BED file describing primer coordinates.
     ///   - fastaURL: Optional primer-sequences FASTA; bundled as `primers.fasta` when present.
+    ///   - referenceURL: Optional reference FASTA the primers sit on, bundled unchanged as `reference.fasta` (F10). With
+    ///     it the canonical accession may be blank, and the BED's first column names it.
     ///   - attachments: Optional extra files copied under `attachments/`.
     ///   - name: File-safe bundle name (slashes are replaced with underscores).
     ///   - displayName: Human-readable name shown in pickers.
@@ -71,6 +77,7 @@ final class PrimerSchemeImportViewModel {
     public func performImport(
         bedURL: URL,
         fastaURL: URL?,
+        referenceURL: URL? = nil,
         attachments: [URL],
         name: String,
         displayName: String,
@@ -81,7 +88,7 @@ final class PrimerSchemeImportViewModel {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedCanonical = canonicalAccession.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { throw ImportError.emptyName }
-        guard !trimmedCanonical.isEmpty else { throw ImportError.emptyCanonical }
+        guard !trimmedCanonical.isEmpty || referenceURL != nil else { throw ImportError.emptyCanonical }
 
         let safeName = trimmedName.replacingOccurrences(of: "/", with: "_")
         let outputURL = URL(fileURLWithPath: "\(safeName).lungfishprimers")
@@ -94,18 +101,20 @@ final class PrimerSchemeImportViewModel {
                     outputURL: outputURL,
                     projectURL: projectURL,
                     displayName: displayName.isEmpty ? safeName : displayName,
-                    canonicalAccession: trimmedCanonical,
+                    canonicalAccession: trimmedCanonical.isEmpty ? nil : trimmedCanonical,
                     equivalentAccessions: equivalentAccessions,
                     argv: [
                         "Lungfish", "Import Center", "Primer Scheme Import",
                         "--bed", bedURL.path,
                         "--fasta", fastaURL?.path ?? "",
+                        "--reference", referenceURL?.path ?? "",
                         "--output", outputURL.path,
                         "--project", projectURL.path,
                         "--reference-accession", trimmedCanonical,
                     ].filter { !$0.isEmpty },
                     workflowName: "Lungfish Import Center primer scheme import",
-                    toolVersion: WorkflowRun.currentAppVersion
+                    toolVersion: WorkflowRun.currentAppVersion,
+                    referenceURL: referenceURL
                 )
             )
             importNotices = result.notices
@@ -114,6 +123,9 @@ final class PrimerSchemeImportViewModel {
             switch error {
             case .unreadableBED:
                 throw ImportError.bedUnreadable(underlying: error as NSError)
+            case .refusedBED(let words):
+                // The reader's words name the file and the line, so they are shown as they are.
+                throw ImportError.refused(words)
             case .bundleAlreadyExists(let url):
                 throw ImportError.bundleAlreadyExists(name: safeName, url: url)
             case .writeFailed:

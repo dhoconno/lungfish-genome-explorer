@@ -24,6 +24,7 @@ struct PrimerSchemeImportView: View {
 
     @State private var bedURL: URL?
     @State private var fastaURL: URL?
+    @State private var referenceURL: URL?
     @State private var name: String = ""
     @State private var displayName: String = ""
     @State private var canonicalAccession: String = ""
@@ -50,6 +51,13 @@ struct PrimerSchemeImportView: View {
                         placeholder: "Optional — primer sequences."
                     ) {
                         pickFile(types: ["fa", "fasta", "fna"]) { fastaURL = $0 }
+                    }
+                    filePickerRow(
+                        title: "Reference (optional)",
+                        url: referenceURL,
+                        placeholder: "Optional, the FASTA the primers sit on."
+                    ) {
+                        pickFile(types: ["fa", "fasta", "fna"]) { referenceURL = $0 }
                     }
                 }
 
@@ -88,7 +96,7 @@ struct PrimerSchemeImportView: View {
     private var canRun: Bool {
         bedURL != nil &&
             !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            !canonicalAccession.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            (!canonicalAccession.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || referenceURL != nil)
     }
 
     private func runImport() {
@@ -107,6 +115,7 @@ struct PrimerSchemeImportView: View {
             let result = try viewModel.performImport(
                 bedURL: bedURL,
                 fastaURL: fastaURL,
+                referenceURL: referenceURL,
                 attachments: [],
                 name: name,
                 displayName: displayName,
