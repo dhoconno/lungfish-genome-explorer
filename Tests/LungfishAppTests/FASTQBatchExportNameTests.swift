@@ -187,6 +187,30 @@ final class FASTQBatchExportNameTests: XCTestCase {
         )
     }
 
+    /// Several-file and single-file bundles are not derived, so each keeps the name a single export suggests, and a
+    /// bundle of the same name in a second folder takes `-2`. Each source keeps its own file.
+    func testSameNamedPhysicalBundlesInTwoFoldersGetDistinctNames() throws {
+        let copyA = root.appendingPathComponent("copy-a", isDirectory: true)
+        let copyB = root.appendingPathComponent("copy-b", isDirectory: true)
+        for copy in [copyA, copyB] {
+            try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        }
+        let bundles = [
+            try FASTQBundleExportFixtures.makeChunkedBundle(in: copyA),
+            try FASTQBundleExportFixtures.makeChunkedBundle(in: copyB),
+            try FASTQBundleExportFixtures.makePlainBundle(in: copyA),
+            try FASTQBundleExportFixtures.makePlainBundle(in: copyB),
+        ]
+        let sources = bundles.map {
+            AppDelegate.FASTQBatchExportSource(bundleURL: $0, isDerived: false, title: $0.lastPathComponent)
+        }
+        XCTAssertEqual(
+            AppDelegate.fastqBatchExportFilenames(for: sources),
+            ["chunked.fastq", "chunked-2.fastq", "reads.fastq", "reads-2.fastq"],
+            "bundles of one name in two folders each keep a file, the repeat numbered in selection order"
+        )
+    }
+
     func testTheQuestionNamesTheFirstFiveFiles() {
         let names = (1...7).map { "f\($0).fastq.gz" }
         let question = AppDelegate.FASTQBatchExportQuestion(existingNames: names, folderName: "exports")
