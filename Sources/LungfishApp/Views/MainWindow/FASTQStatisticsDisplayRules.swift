@@ -42,6 +42,10 @@ enum FASTQStatisticsDisplayRules {
     /// `statistics` as a view shows them for `manifest`. Reads that carry placeholder scores keep no quality figure, so a
     /// bundle stored before the mark existed (a Fluidigm bundle whose manifest holds Mean Q 40, Q20 100% and Q30 100%)
     /// reads "No quality scores" as a new one does (`FASTQQualityScoreOrigin`, QUALITY-2 BIO review B1).
+    ///
+    /// Given `bundleURL`, it reads the bundle's reads, and a `.fastq.gz` file starts a gzip child, so it is called off
+    /// the main actor. The dashboard asks the reads in its background work and applies this same rule
+    /// (`displayDerivedFASTQDataset`, lane L10).
     static func statisticsToShow(
         _ statistics: FASTQDatasetStatistics,
         of manifest: FASTQDerivedBundleManifest,
@@ -53,7 +57,8 @@ enum FASTQStatisticsDisplayRules {
     }
 
     /// `statistics` as a view shows them for a plain bundle, which has no derived manifest to hold a mark: the reads
-    /// themselves are asked (lane FLUIDIGM-UNLINKED, ruling BIO-FLUIDIGM-UNLINKED item 4).
+    /// themselves are asked (lane FLUIDIGM-UNLINKED, ruling BIO-FLUIDIGM-UNLINKED item 4). It reads the reads, so it is
+    /// called off the main actor, as `loadFASTQDatasetInBackground` asks them (lane X10-8R).
     static func statisticsToShow(_ statistics: FASTQDatasetStatistics, readsAt sourceURL: URL) -> FASTQDatasetStatistics {
         FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: sourceURL) ? statistics.withoutQualities : statistics
     }

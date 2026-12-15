@@ -271,7 +271,8 @@ extension MainSplitViewController {
 
     /// Whether the reads at a dataset's source carry placeholder scores (`FASTQQualityScoreOrigin`). It reads the first
     /// records of every file of a bundle, and each `.fastq.gz` file starts a gzip child, so a test replaces it to see
-    /// which actor asks it (FLUIDIGM-UNLINKED-MULTIFILE-PRIMARY, lane X10-8R).
+    /// which actor asks it (FLUIDIGM-UNLINKED-MULTIFILE-PRIMARY, lane X10-8R). Plain and derived bundles both ask it
+    /// off the main actor (`displayDerivedFASTQDataset`, lane L10).
     static var fastqPlaceholderScoreCheck: @Sendable (URL) -> Bool = {
         FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: $0)
     }
@@ -313,14 +314,13 @@ extension MainSplitViewController {
 
         // Derived bundles show their manifest's statistics, measuring the reads when those were not counted.
         if let derivedManifest {
-            displayDerivedFASTQDataset(
+            return displayDerivedFASTQDataset(
                 derivedManifest,
                 sourceURL: standardizedSourceURL,
                 fastqURL: fastqURL,
                 viewerController: viewerController,
                 isCurrentRequest: isCurrentRequest
             )
-            return nil
         }
 
         guard let fastqURL, let resolvedFASTQURLs, !resolvedFASTQURLs.isEmpty else {
