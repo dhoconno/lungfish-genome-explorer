@@ -223,7 +223,7 @@ final class FASTQIndependentCopyTests: XCTestCase {
     func testAReplacedRootRefusesMaterializeInPlaceAndLeavesTheVirtualChildAsItWas() async throws {
         let barcode = try makeBarcode()
         try replaceRootWithSameSizeOtherReads()
-        let manifestBefore = try Data(contentsOf: barcode.appendingPathComponent(FASTQBundle.derivedManifestFilename))
+        let manifestBefore = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: barcode))
         let entriesBefore = try entries(barcode)
         do {
             try await FASTQIndependentCopyService().materializeInPlace(barcode)
@@ -231,7 +231,7 @@ final class FASTQIndependentCopyTests: XCTestCase {
         } catch {
             XCTAssertEqual(error.localizedDescription, Self.refusal)
         }
-        XCTAssertEqual(try Data(contentsOf: barcode.appendingPathComponent(FASTQBundle.derivedManifestFilename)), manifestBefore)
+        XCTAssertEqual(FASTQBundle.loadDerivedManifest(in: barcode), manifestBefore, "the manifest is as it was")
         XCTAssertEqual(try entries(barcode), entriesBefore, "no reads, no scratch")
         XCTAssertEqual(try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: barcode)).resolvedState, .virtual)
     }

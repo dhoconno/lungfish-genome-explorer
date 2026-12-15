@@ -1,0 +1,172 @@
+// SidebarViewController+IndependentCopy.swift - Save Independent Copy and Materialize in Place from the sidebar
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import AppKit
+import LungfishIO
+import LungfishKit
+import LungfishOperations
+import os.log
+
+// MARK: - Which rows offer the two commands
+
+extension SidebarViewController {
+
+    /// The storage commands the context menu adds for `items`, in menu order.
+    ///
+    /// Both need a single derived FASTQ bundle. "Save Independent Copy…" is offered on any derived bundle that has
+    /// reads of its own to copy, and "Materialize in Place" on a virtual one only. A group of barcodes holds no
+    /// reads, and a bundle of reads of several types is not copied yet. The rule reads the bundle's manifest, as the
+    /// two commands that read a manifest already do, and the menu bar and the row actions do not offer it.
+    static func independentCopyActions(
+        for items: [SidebarItem],
+        readManifest: (URL) -> FASTQDerivedBundleManifest? = { FASTQBundle.loadDerivedManifest(in: $0) }
+    ) -> [SidebarItemAction] {
+        guard items.count == 1, let item = items.first, item.type == .fastqBundle, let url = item.url,
+              let manifest = readManifest(url) else { return [] }
+        var actions: [SidebarItemAction] = []
+        switch manifest.payload {
+        case .demuxGroup, .fullMixed:
+            break
+        default:
+            actions.append(.saveIndependentCopy)
+        }
+        if FASTQIndependentCopyService.isVirtual(manifest.payload), !manifest.isMaterialized {
+            actions.append(.materializeInPlace)
+        }
+        return actions
+    }
+}
+
+// MARK: - The two launches
+
+/// Holds the task of a launch, so the Operations row's Cancel can stop it. The lock makes it Sendable with no escape hatch.
+private final class StorageOperationTask: Sendable {
+    private let held = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+
+    func set(_ task: Task<Void, Never>) {
+        held.withLock { $0 = task }
+    }
+
+    func cancel() {
+        held.withLock { $0 }?.cancel()
+    }
+}
+
+extension SidebarViewController {
+
+    /// Asks where to save, then writes the copy. The panel offers the bundle's name, and the service never replaces
+    /// an entry that is there, so a name that exists is refused in words.
+    @objc func saveSelectedSidebarItemAsIndependentCopy(_ sender: Any?) {
+        guard let item = selectedItems().first, item.type == .fastqBundle, let source = item.url else { return }
+        let name = FASTQIndependentCopyService.displayName(of: source)
+        let panel = NSSavePanel()
+        panel.title = "Save Independent Copy"
+        panel.message = "Save a copy of “\(name)” that holds its own reads and needs no other bundle."
+        panel.prompt = "Save Copy"
+        panel.nameFieldStringValue = name
+        panel.canCreateDirectories = true
+        panel.directoryURL = projectURL ?? source.deletingLastPathComponent()
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .OK, let chosen = panel.url else { return }
+            let destination = chosen.pathExtension == "lungfishfastq" ? chosen : chosen.appendingPathExtension("lungfishfastq")
+            self?.beginIndependentCopy(of: source, to: destination)
+        }
+        if let window = view.window {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(panel.runModal())
+        }
+    }
+
+    /// Gives the selected virtual bundle its own reads, in place.
+    @objc func materializeSelectedSidebarItemInPlace(_ sender: Any?) {
+        guard let item = selectedItems().first, item.type == .fastqBundle, let bundle = item.url else { return }
+        beginMaterializeInPlace(of: bundle)
+    }
+
+    /// The Operations row of a copy, with a working Cancel.
+    ///
+    /// cli-parity-exempt: not-scientific-data. A copy is a copy, which `docs/contracts/CLI-EQUIVALENCE.md` gives no
+    /// command, and the reads are the ones `fastq materialize` already writes.
+    func beginIndependentCopy(of source: URL, to destination: URL) {
+        beginStorageOperation(
+            title: "Save Independent Copy", detail: "Writing \(destination.lastPathComponent)",
+            operationType: .export, lockedBundle: nil, doneDetail: "Saved \(destination.lastPathComponent)"
+        ) { report in
+            try await FASTQIndependentCopyService().saveIndependentCopy(of: source, to: destination, progress: report)
+        }
+    }
+
+    /// The Operations row of an in-place materialization, which locks the bundle while the reads are written.
+    ///
+    /// cli-parity-exempt: not-scientific-data. The reads are the same bytes `fastq materialize` writes with `-o`, and
+    /// only where they are stored changes, so no `lungfish-cli` option stands behind this row.
+    func beginMaterializeInPlace(of bundle: URL) {
+        let name = FASTQIndependentCopyService.displayName(of: bundle)
+        beginStorageOperation(
+            title: "Materialize in Place", detail: "Writing the reads of \(name)",
+            operationType: .fastqOperation, lockedBundle: bundle, doneDetail: "Materialized \(name)"
+        ) { report in
+            try await FASTQIndependentCopyService().materializeInPlace(bundle, progress: report)
+        }
+    }
+
+    /// The one place the two launches begin their Operations row.
+    ///
+    /// cli-parity-exempt: not-scientific-data. Neither launch has a `lungfish-cli` command. A copy is a copy
+    /// (`docs/contracts/CLI-EQUIVALENCE.md`), and an in-place materialization writes the reads `fastq materialize`
+    /// already writes, so only where they are stored changes.
+    private func beginStorageOperation(
+        title: String, detail: String, operationType: OperationType, lockedBundle: URL?, doneDetail: String,
+        work: @escaping @Sendable (@escaping @Sendable (String) -> Void) async throws -> URL
+    ) {
+        let handle = StorageOperationTask()
+        let start = OperationCenter.shared.begin(
+            title: title, detail: detail, operationType: operationType, targetBundleURL: lockedBundle,
+            cliCommand: nil, routeContext: OperationRouteContext.forWindow(view.window), onCancel: { handle.cancel() }
+        )
+        guard case .started(let id) = start else {
+            Self.presentStorageFailure(
+                title: title, words: "Another operation is using this bundle. Wait for it to finish, then try again."
+            )
+            return
+        }
+        handle.set(Task.detached(priority: .userInitiated) {
+            do {
+                let report: @Sendable (String) -> Void = { message in
+                    Task { @MainActor in
+                        _ = OperationCenter.shared.update(id: id, progress: 0, detail: message)
+                        OperationCenter.shared.log(id: id, level: .info, message: message)
+                    }
+                }
+                let bundle = try await work(report)
+                await MainActor.run {
+                    _ = OperationCenter.shared.complete(id: id, detail: doneDetail, bundleURLs: [bundle])
+                }
+            } catch is CancellationError {
+                await MainActor.run { _ = OperationCenter.shared.acknowledgeCancellation(id: id) }
+            } catch {
+                let words = error.localizedDescription
+                await MainActor.run {
+                    _ = OperationCenter.shared.fail(id: id, detail: words, errorMessage: words)
+                    Self.presentStorageFailure(title: title, words: words)
+                }
+            }
+        })
+    }
+
+    @MainActor
+    private static func presentStorageFailure(title: String, words: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "\(title) Did Not Finish"
+        alert.informativeText = words
+        alert.addButton(withTitle: "OK")
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+}

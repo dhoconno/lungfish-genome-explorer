@@ -46,6 +46,8 @@ enum SidebarItemAction: String, CaseIterable, RowCommand, Sendable {
     case exportFolderMetadata
     case importFolderMetadata
     case manageProjectStorage
+    case saveIndependentCopy
+    case materializeInPlace
 
     /// Menu title, as shown in the context menu and as the AX action name.
     var title: String {
@@ -76,6 +78,8 @@ enum SidebarItemAction: String, CaseIterable, RowCommand, Sendable {
         case .exportFolderMetadata: return "Export Folder Sample Metadata (CSV)\u{2026}"
         case .importFolderMetadata: return "Import Folder Sample Metadata (CSV)\u{2026}"
         case .manageProjectStorage: return "Manage Project Storage\u{2026}"
+        case .saveIndependentCopy: return "Save Independent Copy\u{2026}"
+        case .materializeInPlace: return "Materialize in Place"
         }
     }
 
@@ -129,6 +133,8 @@ enum SidebarItemAction: String, CaseIterable, RowCommand, Sendable {
         case .exportFolderMetadata: return "export-folder-metadata"
         case .importFolderMetadata: return "import-folder-metadata"
         case .manageProjectStorage: return "manage-project-storage"
+        case .saveIndependentCopy: return "save-independent-copy"
+        case .materializeInPlace: return "materialize-in-place"
         }
     }
 
@@ -183,6 +189,8 @@ enum SidebarItemAction: String, CaseIterable, RowCommand, Sendable {
         case .exportFolderMetadata: return #selector(SidebarItemMenuActions.exportSelectedSidebarFolderMetadata(_:))
         case .importFolderMetadata: return #selector(SidebarItemMenuActions.importSelectedSidebarFolderMetadata(_:))
         case .manageProjectStorage: return #selector(AppDelegate.manageProjectStorage(_:))
+        case .saveIndependentCopy: return #selector(SidebarItemMenuActions.saveSelectedSidebarItemAsIndependentCopy(_:))
+        case .materializeInPlace: return #selector(SidebarItemMenuActions.materializeSelectedSidebarItemInPlace(_:))
         }
     }
 
@@ -235,4 +243,6 @@ enum SidebarItemAction: String, CaseIterable, RowCommand, Sendable {
     func editSelectedSidebarFolderMetadata(_ sender: Any?)
     func exportSelectedSidebarFolderMetadata(_ sender: Any?)
     func importSelectedSidebarFolderMetadata(_ sender: Any?)
+    func saveSelectedSidebarItemAsIndependentCopy(_ sender: Any?)
+    func materializeSelectedSidebarItemInPlace(_ sender: Any?)
 }
