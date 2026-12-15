@@ -359,7 +359,6 @@ struct AppFASTQOutputBundleWriter: FASTQOutputBundleWriting {
             )
         }
 
-        let kind = FASTQDerivativeOperationKind(rawValue: derivativeRequest.operationKindString) ?? .deduplicate
         let outputTarget = derivativeRequest.usesDirectoryOutput
             ? outputURL.deletingLastPathComponent().deletingLastPathComponent() : outputURL
         let toolCommand = (sourceInputURL ?? inputURLs.first).flatMap {
@@ -377,11 +376,8 @@ struct AppFASTQOutputBundleWriter: FASTQOutputBundleWriting {
             )
 
         default:
-            return FASTQDerivativeOperation(
-                kind: kind,
-                toolUsed: CLICommandIdentity.executableName,
-                toolCommand: toolCommand
-            )
+            // A nested result's row, Trash line and provenance read these values (L10 UX B1).
+            return derivativeRequest.recordedOperation(toolUsed: CLICommandIdentity.executableName, toolCommand: toolCommand)
         }
     }
 
