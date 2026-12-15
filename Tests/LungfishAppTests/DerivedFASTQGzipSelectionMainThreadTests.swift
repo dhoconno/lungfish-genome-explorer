@@ -154,4 +154,42 @@ final class DerivedFASTQGzipSelectionMainThreadTests: XCTestCase {
         }
         XCTAssertEqual(caught.names, [], "no blocking ToolProcess call ran on the main thread:\n\(caught.report)")
     }
+
+    /// A late answer for a derived bundle that a newer selection overtook changes nothing. The scored child's ask is held
+    /// until the counted child shows, and its late answer, which would put a Mean Q on screen, is dropped
+    /// (`MainSplitViewController+DerivedFASTQStatistics.swift:53-57`).
+    func testALateAnswerForADeselectedDerivedBundleChangesNothing() async throws {
+        let none = Array(repeating: FASTQStatisticsDisplayRules.noQualityScores, count: 3)
+        let scored = try derivedGzipChild(
+            named: "late-scored", statistics: Self.stored(meanQuality: 20, q20: 100, q30: 0, score: 20), record: Self.scoredRecord
+        )
+        let counted = try derivedGzipChild(
+            named: "late-counted", statistics: Self.stored(meanQuality: 40, q20: 100, q30: 100, score: 40), record: Self.countedRecord
+        )
+        let harness = try ViewSwitchWindowHarness()
+        defer { harness.close() }
+        let real = MainSplitViewController.fastqPlaceholderScoreCheck
+        let gate = DispatchSemaphore(value: 0)
+        let heldPath = scored.path
+        let budgetSeconds = Double(WaitBudget.lookup.duration.components.seconds)
+        MainSplitViewController.fastqPlaceholderScoreCheck = { url in
+            if !Thread.isMainThread, url.standardizedFileURL.path == heldPath { _ = gate.wait(timeout: .now() + budgetSeconds) }
+            return real(url)
+        }
+        defer {
+            gate.signal()
+            MainSplitViewController.fastqPlaceholderScoreCheck = real
+        }
+
+        let late = harness.split.loadFASTQDatasetInBackground(sourceURL: scored)
+        XCTAssertNotNil(late, "the scored child started no quality check")
+        harness.split.loadFASTQDatasetInBackground(sourceURL: counted)
+        let before = await settledQualityLines(of: counted, in: harness)
+        XCTAssertEqual(before, none, "Mean Q, Q20 and Q30 of the counted child before the late answer")
+        gate.signal()
+        await late?.value
+
+        let after = await settledQualityLines(of: counted, in: harness)
+        XCTAssertEqual(after, none, "the late answer for the scored child painted over the counted child")
+    }
 }
