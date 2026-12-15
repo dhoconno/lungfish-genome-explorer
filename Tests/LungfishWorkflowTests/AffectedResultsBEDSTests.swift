@@ -148,8 +148,11 @@ final class AffectedResultsBEDSTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == commandRowID }, commandRowID)
         XCTAssertEqual(row.kinds, [.viralReconStrandlessPrimerBED])
         XCTAssertEqual(row.firstBuild, 15289, "the first build after the older row's last, Preview 2026.11.23 (15288)")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18542, "git rev-list --count 5f55be65a")
-        XCTAssertEqual(row.lastBuild, 18532, "Preview 2026.12.2, the newest published build, lacks 5f55be65a")
+        // The program branch took the L6 fix round by cherry-pick, so the fix is f7550048c here (5f55be65a on the lane's
+        // branch) and its build is the count of this branch (L6 fix review B1, item 6).
+        XCTAssertEqual(row.fixCommit, "f7550048c", "the fix as the program branch holds it")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18576, "git rev-list --count f7550048c")
+        XCTAssertEqual(row.lastBuild, 18532, "Preview 2026.12.2, the newest published build, lacks f7550048c")
         XCTAssertEqual(row.whatToDo, "Run Viral Recon again with this version.")
     }
 
@@ -207,6 +210,9 @@ final class AffectedResultsBEDSTests: XCTestCase {
         XCTAssertEqual(row.kinds, [.viralReconPrimerBEDWithCR])
         XCTAssertEqual(row.firstBuild, 15289, "the first build after the older row's last, Preview 2026.11.23 (15288)")
         XCTAssertEqual(row.lastBuild, 18532, "Preview 2026.12.2, the newest published build, lacks the fix")
+        // As above: the program branch's own commit of the lone-CR fix (3b37b3756 on the lane's branch) and its count.
+        XCTAssertEqual(row.fixCommit, "d1909560f", "the fix as the program branch holds it")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18581, "git rev-list --count d1909560f")
         XCTAssertGreaterThan(try XCTUnwrap(AffectedResults.fixCommitBuilds[row.fixCommit]), 18532, "the fix came after 18532")
         XCTAssertEqual(row.sentence, "This run's primer BED file has old Mac line ends, and the lungfish command that ran it "
             + "gave the file to iVar as it was, so iVar trimmed only the first primer and left the others on the reads, with "

@@ -73,7 +73,7 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
              "BAM-PRIMER-TRIM-SEVERAL-SEQUENCES", "PRIMER-BED-NO-STRAND-CLI", "VIRALRECON-PRIMER-BED-CR-CLI"],
             "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b, 451e75617, 48beba0f1, 50596be36, "
                 + "7bf49e7fa, 5457ddd4b, 939fa4741, 425da7ea8, 48d149990, 997e6b9f5, 70bb27822, 1ade284e8, d4311e339, "
-                + "a92400996, 7b0aee9cd, 5f55be65a and 3b37b3756) are open in 18076"
+                + "a92400996, 7b0aee9cd, f7550048c and d1909560f) are open in 18076"
         )
     }
 
