@@ -37,8 +37,10 @@ final class FASTQNestedResultRouteTests: XCTestCase {
         let s1 = try sample("S1")
         let request = launch(.subsampleCount(10), [s1])
         let first = try XCTUnwrap(FASTQOperationPlanner.nestedResultBundleURL(for: request))
-        XCTAssertEqual(first, FASTQBundle.derivativesDirectoryURL(in: s1).appendingPathComponent("subsampleCount.lungfishfastq"))
-        XCTAssertEqual(FASTQOperationPlanner.nestedResultFolder(for: request), FASTQBundle.derivativesDirectoryURL(in: s1))
+        XCTAssertEqual(first.standardizedFileURL.path,
+                       FASTQBundle.derivativesDirectoryURL(in: s1).appendingPathComponent("subsampleCount.lungfishfastq").standardizedFileURL.path)
+        XCTAssertEqual(FASTQOperationPlanner.nestedResultFolder(for: request)?.standardizedFileURL.path,
+                       FASTQBundle.derivativesDirectoryURL(in: s1).standardizedFileURL.path)
 
         try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
         let second = try XCTUnwrap(FASTQOperationPlanner.nestedResultBundleURL(for: request))
@@ -77,6 +79,10 @@ final class FASTQNestedResultRouteTests: XCTestCase {
         one.selectedToolID = .subsampleByCount
         XCTAssertEqual(one.nestedResultNote, "The result appears under S1 in the sidebar.")
         XCTAssertEqual(one.outputStrategyOptions, [.perInput], "no Grouped Result choice for one sample")
+        let missing = FASTQOperationDialogState(initialCategory: .searchSubsetting,
+                                                selectedInputURLs: [root.appendingPathComponent("absent.lungfishfastq")])
+        missing.selectedToolID = .subsampleByCount
+        XCTAssertNil(missing.nestedResultNote, "a bundle that is not on disk keeps the choice")
 
         let several = FASTQOperationDialogState(initialCategory: .searchSubsetting, selectedInputURLs: [s1, s2])
         several.selectedToolID = .subsampleByCount
