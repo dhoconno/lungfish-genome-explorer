@@ -129,6 +129,41 @@ final class ProjectDeletionNestedChildrenTests: XCTestCase {
         XCTAssertTrue(alone.nestedResults.isEmpty, "The selected bundle's own derived.manifest.json is not a nested result.")
     }
 
+    func testASelectedResultNamesItselfByItsSidebarTitleInTheNestedHeading() throws {
+        let sample = try makeBundle("Sample.lungfishfastq")
+        let trimmed = try makeDerivedBundle(
+            in: sample.appendingPathComponent("derivatives", isDirectory: true),
+            named: "trim.lungfishfastq",
+            operation: FASTQDerivativeOperation(kind: .subsampleCount, count: 100)
+        )
+        _ = try makeDerivedBundle(
+            in: trimmed.appendingPathComponent("derivatives", isDirectory: true),
+            named: "amplicon-cap-n1000.lungfishfastq",
+            operation: ampliconOperation()
+        )
+
+        let impact = ProjectDeletionPlanner(fileManager: .default).impact(ofDeleting: [trimmed], in: projectURL)
+
+        XCTAssertEqual(impact.nestedResults.map(\.title), [ampliconTitle])
+        XCTAssertEqual(
+            impact.nestedResults.map(\.containerName),
+            ["Subsample 100 reads"],
+            "The heading names the row the person selected, as the sidebar shows it, not its folder."
+        )
+    }
+
+    func testReadBundleAtTheTopOfASampleIsListedAsNested() throws {
+        let sample = try makeBundle("Sample.lungfishfastq")
+        let extracted = sample.appendingPathComponent("Escherichia coli reads.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: extracted, withIntermediateDirectories: true)
+
+        let impact = ProjectDeletionPlanner(fileManager: .default).impact(ofDeleting: [sample], in: projectURL)
+
+        XCTAssertEqual(impact.nestedResults.map(\.title), ["Escherichia coli reads"])
+        XCTAssertEqual(impact.nestedResults.map(\.url.standardizedFileURL), [extracted.standardizedFileURL])
+        XCTAssertTrue(impact.dependentURLs.isEmpty)
+    }
+
     func testFoldersWithoutAManifestAndBundlesWithoutResultsListNothing() throws {
         let sample = try makeBundle("Sample.lungfishfastq")
         try FileManager.default.createDirectory(
@@ -174,7 +209,7 @@ final class ProjectDeletionNestedChildrenTests: XCTestCase {
             """
             Are you sure you want to move "Sample" to the Trash?
 
-            These results are stored inside “Sample” and go to the Trash with it:
+            This result is stored inside “Sample” and goes to the Trash with it:
             \(ampliconTitle)
             """
         )
@@ -197,7 +232,7 @@ final class ProjectDeletionNestedChildrenTests: XCTestCase {
             Dependent items:
             mapping-1
 
-            These results are stored inside “Sample” and go to the Trash with it:
+            This result is stored inside “Sample” and goes to the Trash with it:
             \(ampliconTitle)
             """
         )
@@ -245,9 +280,36 @@ final class ProjectDeletionNestedChildrenTests: XCTestCase {
             These results are stored inside “A” and go to the Trash with it:
             barcode01
             barcode02
-            These results are stored inside “B” and go to the Trash with it:
+            This result is stored inside “B” and goes to the Trash with it:
             \(ampliconTitle)
             """
+        )
+    }
+
+    func testABundleWhoseOtherResultsFallPastTheCapKeepsThePluralHeading() {
+        let heldByA = (1...9).map { nestedResult("barcode\($0)", container: "A") }
+        let heldByB = [nestedResult("barcode10", container: "B"), nestedResult("barcode11", container: "B")]
+        let confirmation = ProjectDeletionConfirmationText(
+            selectedTitles: ["A", "B"],
+            impact: impact(nested: heldByA + heldByB),
+            projectURL: projectURL
+        )
+
+        var expected = [
+            "Are you sure you want to move 2 items to the Trash?",
+            "",
+            "These results are stored inside “A” and go to the Trash with it:",
+        ]
+        expected += (1...9).map { "barcode\($0)" }
+        expected += [
+            "These results are stored inside “B” and go to the Trash with it:",
+            "barcode10",
+            "and 1 more.",
+        ]
+        XCTAssertEqual(
+            confirmation.informativeText,
+            expected.joined(separator: "\n"),
+            "Bundle B holds two results and only one shows, so its heading stays plural."
         )
     }
 
