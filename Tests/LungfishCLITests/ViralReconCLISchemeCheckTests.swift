@@ -331,4 +331,20 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
             XCTAssertEqual(run.runner.primerBEDText.map { Data($0.utf8) }, wizard, shape.name)
         }
     }
+
+    /// F-BED6. A clean BED of six columns with a strand on every line goes to the engine as the caller's own file: no
+    /// copy in the run bundle, and the record lists that one BED.
+    func testACleanSixColumnBEDReachesTheEngineAsTheCallersOwnFile() async throws {
+        let clean = "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\n"
+        let run = try await runWithBED(clean)
+        XCTAssertEqual(run.runner.launches, 1)
+        XCTAssertEqual(run.runner.primerBEDPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path },
+                       run.primerBED.standardizedFileURL.path, "the engine reads the caller's file")
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: run.bundle.appendingPathComponent("inputs/primers/primers.bed").path), "no copy of a clean BED")
+        let record = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: run.bundle))
+        let beds = record.files.filter { $0.role == .input && $0.format == .bed }
+        XCTAssertEqual(beds.map(\.path), [run.primerBED.standardizedFileURL.path], "one BED, the caller's")
+        XCTAssertNil(record.options.resolvedDefaults["primer_directions"])
+    }
 }
