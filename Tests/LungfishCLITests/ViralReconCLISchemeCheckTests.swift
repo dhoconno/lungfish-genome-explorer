@@ -168,7 +168,9 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
 
     /// One paired Illumina amplicon run of `workflow run nf-core/viralrecon` whose `primer_bed` is a file of `text`, on a
     /// stand-in engine that keeps the primer BED it was handed. Returns the engine, the caller's BED and the run bundle.
-    private func runWithBED(_ text: String) async throws -> (runner: BEDKeepingRunner, primerBED: URL, bundle: URL) {
+    /// A run given a `folder` keeps its files there, so one test can make several runs.
+    private func runWithBED(_ text: String, in folder: String = "") async throws -> (runner: BEDKeepingRunner, primerBED: URL, bundle: URL) {
+        let root: URL = folder.isEmpty ? self.root : self.root.appendingPathComponent(folder, isDirectory: true)
         let reads = ["S1_R1.fastq.gz", "S1_R2.fastq.gz"].map { root.appendingPathComponent("reads/\($0)") }
         try FileManager.default.createDirectory(at: reads[0].deletingLastPathComponent(), withIntermediateDirectories: true)
         for (index, url) in reads.enumerated() {
@@ -248,5 +250,85 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: staged, encoding: .utf8), engineText, "the copy outlives the run")
         XCTAssertEqual(record.options.explicit["primer_bed"], .string(run.primerBED.path), "the option as the caller gave it")
         XCTAssertEqual(record.options.resolvedDefaults["primer_directions"], .string(PrimerSchemeResolver.strandsFromNamesNote))
+    }
+
+    // MARK: - The primer lines cut to six columns (F-BED6, KNOWN-ISSUES-BIO.md section G)
+
+    // nf-core/viralrecon's COLLAPSE_PRIMERS (`bin/collapse_primer_bed.py:58`) unpacks exactly six tab columns from every
+    // line, and its checks read column 4 of every line (`WorkflowCommons.checkPrimerSuffixes`), so a BED of 7 or 8
+    // columns, or with a `track`, `browser` or `#` line or a blank line, stopped a command run in the pipeline. The wizard
+    // stages such a BED as its primer lines cut to six columns (`ViralReconPrimerStager.stageBED`), and the command now
+    // hands the engine that same copy.
+
+    /// The primer BED the wizard stages (`ViralReconPrimerStager.stageBEDOnly`) from a scheme whose `primers.bed` holds
+    /// `text`, bytes as given.
+    private func wizardStagedBED(_ text: String, in folder: String) throws -> Data {
+        let scheme = root.appendingPathComponent("\(folder)/wizard/CLIParity.lungfishprimers", isDirectory: true)
+        try FileManager.default.createDirectory(at: scheme, withIntermediateDirectories: true)
+        let manifest = """
+            {"schema_version": 1, "name": "cli-parity", "display_name": "CLI Parity", "description": "F-BED6 parity",
+             "organism": "SARS-CoV-2", "reference_accessions": [{"accession": "MN908947.3", "canonical": true}],
+             "primer_count": 2, "amplicon_count": 1}
+            """
+        try manifest.write(to: scheme.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+        try Data(text.utf8).write(to: scheme.appendingPathComponent("primers.bed"))
+        try "Test fixture.\n".write(to: scheme.appendingPathComponent("PROVENANCE.md"), atomically: true, encoding: .utf8)
+        let selection = try ViralReconPrimerStager.stageBEDOnly(
+            primerBundleURL: scheme, referenceName: "MN908947.3",
+            destinationDirectory: scheme.deletingLastPathComponent().appendingPathComponent("staged", isDirectory: true))
+        return try Data(contentsOf: selection.bedURL)
+    }
+
+    private static let eightColumnBEDWithHeaderLines = "track name=\"primers\" description=\"ARTIC\"\n"
+        + "# artic-bed-version v3.0\n"
+        + "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\tACCAACCAACTTTCGATCTCTTGT\tpw=1.0\n"
+        + "\n"
+        + "MN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\tCATCTTTAAGATGTTGACGTGCCTC\tpw=1.0\n"
+
+    /// F-BED6. A BED of 8 columns with a `track` line, a `#` line and a blank line reaches the engine as its two primer
+    /// lines of six columns, byte for byte the BED the wizard stages from the same file. The record names that copy with
+    /// its digest beside the caller's file, and the caller's file is left as it was.
+    func testAnEightColumnBEDWithTrackCommentAndBlankLinesReachesTheEngineAsTheWizardStagesIt() async throws {
+        let run = try await runWithBED(Self.eightColumnBEDWithHeaderLines)
+        let wizard = try wizardStagedBED(Self.eightColumnBEDWithHeaderLines, in: "wizard-eight")
+
+        XCTAssertEqual(run.runner.launches, 1)
+        XCTAssertNotEqual(run.runner.primerBEDPath, run.primerBED.path, "the engine reads a staged copy")
+        XCTAssertEqual(run.runner.primerBEDText,
+                       "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\n")
+        XCTAssertEqual(run.runner.primerBEDText.map { Data($0.utf8) }, wizard, "the wizard's staging of the same file")
+        XCTAssertEqual(try String(contentsOf: run.primerBED, encoding: .utf8), Self.eightColumnBEDWithHeaderLines,
+                       "the caller's file is left as it was")
+
+        let record = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: run.bundle))
+        let beds = record.files.filter { $0.role == .input && $0.format == .bed }
+        let staged = run.bundle.appendingPathComponent("inputs/primers/primers.bed").standardizedFileURL.path
+        XCTAssertEqual(beds.map(\.path), [run.primerBED.standardizedFileURL.path, staged],
+                       "the caller's BED and then the staged copy")
+        XCTAssertEqual(beds.last?.checksumSHA256, sha256(wizard), "the digest of the bytes iVar read")
+        XCTAssertEqual(beds.first?.checksumSHA256, sha256(Data(Self.eightColumnBEDWithHeaderLines.utf8)))
+        XCTAssertEqual(FileManager.default.contents(atPath: staged), wizard, "the copy outlives the run")
+        XCTAssertNil(record.options.resolvedDefaults["primer_directions"], "no strand came from a name")
+    }
+
+    /// F-BED6, one path. For each shape of BED the engine gets the bytes the wizard stages from the same file: strands
+    /// from names, line ends and the cut to primer lines of six columns together, and a clean BED as the caller gave it.
+    func testEveryShapeOfBEDReachesTheEngineAsTheWizardStagesIt() async throws {
+        let shapes: [(name: String, bed: String)] = [
+            ("seven columns, Windows line ends, a browser line",
+             "browser position MN908947.3:1-500\r\nMN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\tACCAACCAACTTTCGATCTCTTGT\r\n"
+                + "MN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\tCATCTTTAAGATGTTGACGTGCCTC\r\n"),
+            ("no strand column and a # line", "# scheme.bed\n" + Self.strandlessBED),
+            ("lone carriage returns and a track line",
+             "track name=primers\rMN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\rMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\r"),
+            ("six columns and nothing else",
+             "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\n"),
+        ]
+        for (index, shape) in shapes.enumerated() {
+            let run = try await runWithBED(shape.bed, in: "shape-\(index)")
+            let wizard = try wizardStagedBED(shape.bed, in: "wizard-\(index)")
+            XCTAssertEqual(run.runner.launches, 1, shape.name)
+            XCTAssertEqual(run.runner.primerBEDText.map { Data($0.utf8) }, wizard, shape.name)
+        }
     }
 }
