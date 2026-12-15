@@ -26,6 +26,8 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
         try await super.setUp()
         _ = NSApplication.shared
         orderOutWindowsOpenedDuringTest()
+        let leftovers = OperationCenter.shared.items.filter { $0.isCancellable && $0.routeContext?.projectURL == nil }
+        XCTAssertEqual(leftovers.map(\.title), [], "another test left rows of no project running; every project's panel lists them, so this suite's counts and its Cancel would take them in")
     }
 
     override func tearDown() async throws {
@@ -139,6 +141,26 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
         XCTAssertFalse(button.isEnabled, "nothing the panel lists is left to cancel")
     }
 
+    /// A row that starts while the sheet is up was not counted, so Cancel Operations leaves it running.
+    func testARowBegunWhileTheSheetIsUpIsLeftRunning() async throws {
+        let calls = CancelCalls()
+        let first = begin("running row of A", in: project("A"), calls: calls)
+        let controller = makePanel(for: project("A"), shown: true)
+        let button = try cancelAllPendingButton(in: controller)
+        await drainMainQueue()
+        button.performClick(nil)
+        let window = try XCTUnwrap(controller.window)
+        let texts = await sheetTexts(on: window)
+        XCTAssertTrue(texts.contains("Cancel 1 operation that has not finished?"), "\(texts)")
+        let lateCalls = CancelCalls()
+        let late = begin("row of A begun while the sheet is up", in: project("A"), calls: lateCalls)
+        try clickSheetButton(titled: "Cancel Operations", on: window)
+        await waitUntil(budget: .standard) { calls.count == 1 }
+        XCTAssertEqual(state(of: first), .cancelling)
+        XCTAssertEqual(state(of: late), .running, "the sheet counted one row, so it cancels that one")
+        XCTAssertEqual(lateCalls.count, 0)
+    }
+
     /// Keep Running ends the sheet and cancels nothing.
     func testKeepRunningCancelsNothing() async throws {
         let calls = CancelCalls()
@@ -180,7 +202,10 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
     func testTheSheetAsksOneSentenceWithTheCountAndKeepRunningIsTheDefault() {
         let alert = OperationsPanelViewController.cancelAllPendingAlert(count: 3)
         XCTAssertEqual(alert.messageText, "Cancel 3 operations that have not finished?")
-        XCTAssertEqual(alert.informativeText, "", "one sentence, no second paragraph")
+        XCTAssertEqual(
+            alert.informativeText,
+            "A BLAST search waiting at NCBI is stopped there and its results will not arrive. A cancelled operation that left files behind offers Remove Partial Output on its row."
+        )
         XCTAssertEqual(alert.alertStyle, .warning)
         XCTAssertEqual(alert.buttons.map(\.title), ["Cancel Operations", "Keep Running"])
         XCTAssertTrue(alert.buttons[0].hasDestructiveAction, "Cancel Operations is drawn as destructive")
