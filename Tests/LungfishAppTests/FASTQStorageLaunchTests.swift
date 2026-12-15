@@ -248,7 +248,9 @@ final class FASTQStorageLaunchTests: XCTestCase {
         let done = try await settledRow(row.id)
         XCTAssertEqual(done.state, .completed, done.detail)
         XCTAssertEqual(done.detail, "Saved Launched Copy.lungfishfastq")
-        XCTAssertEqual(done.bundleURLs.map { $0.resolvingSymlinksInPath() }, [copy.resolvingSymlinksInPath()])
+        // The copy is outside the project, so it is an output the row reveals, not a bundle handed to the importer (UX B2).
+        XCTAssertEqual(Self.resolved(done.outputURLs), Self.resolved([copy]))
+        XCTAssertEqual(done.bundleURLs, [])
         let logged = await waitUntil(budget: .standard) {
             OperationCenter.shared.items.first { $0.id == row.id }?
                 .logEntries.contains { $0.message.hasPrefix("Rebuilding the reads of") } == true
