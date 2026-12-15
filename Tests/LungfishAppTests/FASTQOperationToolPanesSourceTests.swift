@@ -52,6 +52,33 @@ final class FASTQOperationToolPanesSourceTests: XCTestCase {
         )
     }
 
+    // MARK: - Where a one-sample result appears (L10 UX SF2)
+
+    @MainActor
+    func testOneSampleOfANestingToolDrawsTheNoteInPlaceOfTheOutputChoice() throws {
+        let root = try TestTempDirectory.make(prefix: "tool-panes-nested-note")
+        defer { TestTempDirectory.cleanup(root) }
+        let s1 = root.appendingPathComponent("S1.lungfishfastq", isDirectory: true)
+        let s2 = root.appendingPathComponent("S2.lungfishfastq", isDirectory: true)
+        for bundle in [s1, s2] { try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true) }
+        let note = "The result appears under S1 in the sidebar."
+        let isOutputPicker: (InspectableView<ViewType.Picker>) -> Bool = { picker in
+            (try? picker.labelView().text().string()) == "Output Strategy"
+        }
+
+        let one = makeState(initialCategory: .searchSubsetting, selectedInputURLs: [s1])
+        one.selectTool(.subsampleByCount)
+        let onePane = try FASTQOperationToolPanes(state: one).inspect()
+        XCTAssertNoThrow(try onePane.find(text: note), "one sample: the pane draws the note")
+        XCTAssertThrowsError(try onePane.find(ViewType.Picker.self, where: isOutputPicker), "one sample: no output choice")
+
+        let several = makeState(initialCategory: .searchSubsetting, selectedInputURLs: [s1, s2])
+        several.selectTool(.subsampleByCount)
+        let severalPane = try FASTQOperationToolPanes(state: several).inspect()
+        XCTAssertThrowsError(try severalPane.find(text: note), "several samples: no note")
+        XCTAssertNoThrow(try severalPane.find(ViewType.Picker.self, where: isOutputPicker), "several samples keep the choice")
+    }
+
     // MARK: - Orient Reads reference picker
 
     @MainActor

@@ -144,6 +144,22 @@ final class FASTQChildPlacementTests: XCTestCase {
                 storage: Self.storage(of: result)
             )
             XCTAssertEqual(row, Self.expected[kind], "\(kind.rawValue) landed at \(result.path)")
+            guard row.placement == Self.parentDerivatives else { continue }
+            // A nested child's provenance (L10 BIO SF1): its own root, a checksum of its reads, a parent pointer that
+            // reaches the sample, and the step that made it.
+            let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result))
+            guard case .full(let file) = manifest.payload else { XCTFail("\(kind.rawValue) is not full"); continue }
+            XCTAssertEqual(manifest.rootBundleRelativePath, ".", "\(kind.rawValue): a full child is its own root")
+            XCTAssertEqual(manifest.rootFASTQFilename, file)
+            XCTAssertEqual(manifest.payloadChecksums?.checksums[file],
+                           try PayloadChecksum.sha256Hex(fileAt: result.appendingPathComponent(file)), kind.rawValue)
+            XCTAssertEqual(
+                FASTQBundle.resolveBundle(relativePath: manifest.parentBundleRelativePath, from: result).standardizedFileURL.path,
+                source.standardizedFileURL.path, "\(kind.rawValue): the parent pointer reaches the sample"
+            )
+            XCTAssertEqual(manifest.operation.kind, kind)
+            XCTAssertEqual(manifest.lineage.last?.kind, kind)
+            XCTAssertEqual(manifest.cachedStatistics.readCount, 1, "\(kind.rawValue): the staged output holds one record")
         }
     }
 
