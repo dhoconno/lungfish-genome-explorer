@@ -1452,10 +1452,8 @@ public struct DocumentSection: View {
                 case .orientMap:
                     metadataRow(label: "Storage", value: "Orientation map (materialized on demand)")
                 }
-                // Reads per amplicon, Amplicons and Seed of a Downsample per Amplicon child.
-                AmpliconDownsampleInspectorRowsView(operation: manifest.operation)
-                // Reads: Stored here, or Reads from: <sample>.
-                FASTQStorageInspectorRowsView(manifest: manifest)
+                // Reads per amplicon, Amplicons and Seed of a Downsample per Amplicon child, then where the reads are.
+                FASTQDerivativeStorageRowsView(manifest: manifest)
 
                 // Command block (scrollable monospace with copy button)
                 if let cmd = manifest.operation.toolCommand {

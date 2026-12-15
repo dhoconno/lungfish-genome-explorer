@@ -40,6 +40,19 @@ enum FASTQStorageInspectorRows {
     }
 }
 
+/// The rows after a derived bundle's Storage row: those of a Downsample per Amplicon child, then where the reads are
+/// stored. One view, so the derivative section holds one line for both (its file-size row has no room for a second).
+struct FASTQDerivativeStorageRowsView: View {
+    let manifest: FASTQDerivedBundleManifest
+
+    var body: some View {
+        Group {
+            AmpliconDownsampleInspectorRowsView(operation: manifest.operation)
+            FASTQStorageInspectorRowsView(manifest: manifest)
+        }
+    }
+}
+
 /// The row as the Inspector's derivative section lays out its own rows: a trailing label, then the value, read by
 /// VoiceOver as one element.
 struct FASTQStorageInspectorRowsView: View {
