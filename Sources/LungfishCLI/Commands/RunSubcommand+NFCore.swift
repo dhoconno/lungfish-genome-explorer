@@ -339,15 +339,17 @@ extension RunSubcommand {
         // Nextflow also reads the staged annotation in place of the caller's.
         var launchRequest = request.replacing(params: ViralReconAnnotationStaging.launchParams(request.params, using: stagedAnnotation))
         // PRIMER-BED-NO-STRAND-WRONG-TRIM and PRIMER-BED-CR-IVAR on this command's path (L6 review BIO backlog 5, L6 fix
-        // review BIO SF2). iVar matches a primer of no strand at either end of a read, and reads a BED with lone "\r" ends
-        // as one primer, so such a BED reaches the engine as a copy with the strand each primer's name gives and "\n" ends,
-        // as the wizard stages a scheme. A line whose name gives none was refused before anything was written
-        // (`requireViralReconPrimerBED`). The copy sits where the wizard stages its own, in the run bundle, and the record
-        // names it beside the caller's file (L6 fix review BIO SF1).
+        // review BIO SF2), and F-BED6. iVar matches a primer of no strand at either end of a read, reads a BED with lone
+        // "\r" ends as one primer, and viralrecon stops on a BED of 7 or 8 columns or with track, browser, # or blank
+        // lines. So such a BED reaches the engine as the copy the wizard stages from the same file: the strand each
+        // primer's name gives, "\n" ends, and its primer lines cut to six columns. A line whose name gives no direction was
+        // refused before anything was written (`requireViralReconPrimerBED`). The copy sits where the wizard stages its own,
+        // in the run bundle, and the record names it beside the caller's file (L6 fix review BIO SF1).
         if let given = launchRequest.params["primer_bed"], !given.isEmpty, !given.contains("://"),
            let copy = try recordingFailure({
-               try ViralReconPrimerStager.primerBEDWithStrandsFromNames(
-                   at: URL(fileURLWithPath: given), in: runBundleURL.appendingPathComponent("inputs/primers", isDirectory: true))
+               try ViralReconPrimerStager.stagedCopy(
+                   ofPrimerBEDAt: URL(fileURLWithPath: given),
+                   in: runBundleURL.appendingPathComponent("inputs/primers", isDirectory: true))
            }) {
             var params = launchRequest.params
             params["primer_bed"] = copy.path

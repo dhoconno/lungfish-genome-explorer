@@ -7,7 +7,7 @@ import LungfishCore
 import LungfishWorkflow
 
 /// The copy of a caller's primer BED that a Viral Recon run wrote at `inputs/primers/primers.bed` of its bundle and handed
-/// the engine (``ViralReconPrimerStager/primerBEDWithStrandsFromNames(at:in:)``), and whether its strands came from names.
+/// the engine (``ViralReconPrimerStager/stagedCopy(ofPrimerBEDAt:in:)``), and whether its strands came from names.
 struct ViralReconStagedPrimerBED: Sendable {
     let url: URL
     let strandsFromNames: Bool
@@ -134,9 +134,10 @@ extension RunSubcommand {
     /// `stagedAnnotation.sha256` holds (Phase 2.10, V3-BIO 2.2). A GFF3 the caller names stays listed as the caller gave
     /// it, and its renamed copy is not a second input.
     ///
-    /// A primer BED the run copied with strands from names or `\n` line ends (``ViralReconStagedPrimerBED``) is the file
-    /// iVar read, so the copy in the run bundle is an input right after the caller's file, with its own digest. The
-    /// `primer_bed` option stays the caller's (L6 fix review BIO SF1).
+    /// A primer BED the run copied as the wizard stages it, with strands from names, `\n` line ends or its primer lines
+    /// cut to six columns (``ViralReconStagedPrimerBED``, F-BED6), is the file iVar read, so the copy in the run bundle is
+    /// an input right after the caller's file, with its own digest. The `primer_bed` option stays the caller's (L6 fix
+    /// review BIO SF1).
     static func viralReconInputRecords(
         request: NFCoreRunRequest,
         readPairing: [ViralReconReadPairingDecision],

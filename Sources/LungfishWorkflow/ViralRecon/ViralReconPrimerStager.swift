@@ -128,19 +128,28 @@ public enum ViralReconPrimerStager {
     }
 
     /// The copy of a caller's primer BED that `workflow run nf-core/viralrecon` hands the engine in its place, written as
-    /// `primers.bed` in `directory`, or nil when the caller's file goes as it is. iVar matches a primer line of no strand
-    /// at either end of a read, and reads a BED with lone `\r` line ends as one primer, so a BED with either is copied
-    /// with the strand each primer's name gives and `\n` line ends, as ``stage(primerBundleURL:referenceFASTAURL:referenceName:destinationDirectory:)``
-    /// stages a scheme (PRIMER-BED-NO-STRAND-WRONG-TRIM, PRIMER-BED-CR-IVAR, L6 reviews BIO backlog 5 and fix BIO SF2).
-    /// A file that is not text, such as a gzip BED, goes as it is. A line whose name gives no direction is refused before
-    /// the run (``ViralReconPrimerSchemePolicy/runRefusal(primerBEDAt:ownReference:)``), and is copied as it is.
-    public static func primerBEDWithStrandsFromNames(at source: URL, in directory: URL) throws -> URL? {
-        guard let text = try? String(contentsOf: source, encoding: .utf8),
-              PrimerSchemeResolver.strandlessPrimerLines(in: text).count > 0
-                || PrimerSchemeResolver.hasLoneCarriageReturn(source) else { return nil }
+    /// `primers.bed` in `directory`, or nil when the caller's file goes as it is. The copy is the BED the wizard stages
+    /// from a scheme of the same file (``stage(primerBundleURL:referenceFASTAURL:referenceName:destinationDirectory:)``),
+    /// made by the same two steps, so the two cannot disagree:
+    /// - The resolver's rewrite, on the resolver's own trigger. iVar matches a primer line of no strand at either end of a
+    ///   read, and reads a BED with lone `\r` line ends as one primer, so a BED with either takes the strand each primer's
+    ///   name gives and `\n` line ends (PRIMER-BED-NO-STRAND-WRONG-TRIM, PRIMER-BED-CR-IVAR, L6 reviews BIO backlog 5 and
+    ///   fix BIO SF2).
+    /// - ``stageBED(from:to:)``'s cut. viralrecon stops on a BED of 7 or 8 columns or with a `track`, `browser`, `#` or
+    ///   blank line, so such a BED is cut to its primer lines of six columns (``primerLinesOfSixColumns(_:)``, F-BED6).
+    ///
+    /// So the copy is made exactly when the wizard's staging would not copy the file as it is. A file that is not text,
+    /// such as a gzip BED, goes as it is. A line whose name gives no direction is refused before the run
+    /// (``ViralReconPrimerSchemePolicy/runRefusal(primerBEDAt:ownReference:)``).
+    public static func stagedCopy(ofPrimerBEDAt source: URL, in directory: URL) throws -> URL? {
+        guard let text = try? String(contentsOf: source, encoding: .utf8) else { return nil }
+        let rewritten = PrimerSchemeResolver.strandlessPrimerLines(in: text).count > 0
+            || PrimerSchemeResolver.hasLoneCarriageReturn(source)
+            ? PrimerSchemeResolver.bedTextWithStrandsFromNames(text) : nil
+        guard let stagedText = primerLinesOfSixColumns(rewritten ?? text) ?? rewritten else { return nil }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let staged = directory.appendingPathComponent("primers.bed")
-        try PrimerSchemeResolver.bedTextWithStrandsFromNames(text).write(to: staged, atomically: true, encoding: .utf8)
+        try stagedText.write(to: staged, atomically: true, encoding: .utf8)
         return staged
     }
 
@@ -160,21 +169,31 @@ public enum ViralReconPrimerStager {
     /// the run with a Python ValueError (REV-F10 B1), and so does a line that is no primer line, a blank line or a `#`,
     /// `track` or `browser` line, which gives "expected 6, got 1" even in a BED of six columns. Such a BED is staged as
     /// its primer lines cut to their first six columns. A BED of primer lines of six columns or fewer is copied as it is.
+    /// The command's copy of a caller's BED is cut by the same function (``stagedCopy(ofPrimerBEDAt:in:)``, F-BED6).
     private static func stageBED(from source: URL, to destination: URL) throws {
         let text = try String(contentsOf: source, encoding: .utf8)
+        guard let primerLines = primerLinesOfSixColumns(text) else {
+            return try replaceItem(at: destination, withCopyOf: source)
+        }
+        try primerLines.write(to: destination, atomically: true, encoding: .utf8)
+    }
+
+    /// The primer lines of the BED file text `text`, each cut to its first six columns and ended with `\n`, or nil when
+    /// `text` holds no primer line, or holds primer lines only and none of more than six columns, so the file goes as it
+    /// is. A primer line is one ``PrimerSchemeResolver/primerColumns(_:)`` reads: not blank and no `#`, `track` or
+    /// `browser` line.
+    static func primerLinesOfSixColumns(_ text: String) -> String? {
         var lines = text.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd)
             .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
         // The end of the last line leaves one empty piece, which is no blank line.
         if let last = text.last, isLineEnd(last) { lines.removeLast() }
         let primerLines = lines.filter { !PrimerSchemeResolver.primerColumns(Substring($0)).isEmpty }
         let widest = primerLines.map { $0.split(separator: "\t", omittingEmptySubsequences: false).count }.max() ?? 0
-        guard !primerLines.isEmpty, primerLines.count < lines.count || widest > 6 else {
-            return try replaceItem(at: destination, withCopyOf: source)
-        }
+        guard !primerLines.isEmpty, primerLines.count < lines.count || widest > 6 else { return nil }
         let sixColumns = primerLines.map {
             $0.split(separator: "\t", omittingEmptySubsequences: false).prefix(6).joined(separator: "\t")
         }
-        try (sixColumns.joined(separator: "\n") + "\n").write(to: destination, atomically: true, encoding: .utf8)
+        return sixColumns.joined(separator: "\n") + "\n"
     }
 
     private static func derivePrimerFASTA(
