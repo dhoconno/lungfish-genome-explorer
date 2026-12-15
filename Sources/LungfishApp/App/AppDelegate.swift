@@ -2548,9 +2548,9 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             return canZoom(viewerController: viewerController)
         }
 
-        // "Cancel All Operations" needs running operations
+        // "Cancel All Operations" needs a running operation with a Cancel, the rows it cancels
         if menuItem.action == #selector(cancelAllOperations(_:)) {
-            return OperationCenter.shared.items.contains { $0.isCancellable }
+            return Self.cancelAllOperationsIsAvailable()
         }
 
         // "Clear Completed" needs finished items

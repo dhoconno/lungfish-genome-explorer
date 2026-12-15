@@ -12,6 +12,12 @@ extension AppDelegate {
         items.filter { $0.state == .running && $0.isCancellable }.count
     }
 
+    /// Whether Operations > Cancel All Operations is on: only while ``cancelAllOperationsCount(in:)`` is above 0. The
+    /// menu's own update and `validateMenuItem` both ask this, so the item cannot be on when a click would do nothing.
+    static func cancelAllOperationsIsAvailable(in items: [OperationCenter.Item] = OperationCenter.shared.items) -> Bool {
+        cancelAllOperationsCount(in: items) > 0
+    }
+
     /// The sheet Cancel All Operations shows, built and not shown. "Cancel Operations" is destructive and lets go of
     /// Return, which "Keep Running" takes, as in the Operations panel's Cancel All Pending sheet.
     static func cancelAllOperationsAlert(count: Int) -> NSAlert {

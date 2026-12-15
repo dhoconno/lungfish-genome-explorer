@@ -1330,9 +1330,7 @@ final class OperationsMenuDelegate: NSObject, NSMenuDelegate {
     }
 
     private func updateStaticActions(in menu: NSMenu) {
-        let hasCancellableRunningOperation = OperationCenter.shared.items.contains {
-            $0.isCancellable
-        }
+        let hasCancellableRunningOperation = AppDelegate.cancelAllOperationsIsAvailable()
         menu.items
             .first { $0.action == #selector(OperationsMenuActions.cancelAllOperations(_:)) }?
             .isEnabled = hasCancellableRunningOperation
