@@ -101,6 +101,31 @@ final class PrimerSchemeCapabilityTableTests: XCTestCase {
         }
     }
 
+    /// L6 review BIO SF2. A primer line with no strand whose name ends in no direction is refused by BAM trim and Viral
+    /// Recon, in the picker's words and the command's. One whose name gives the direction is taken, since staging fills
+    /// the strand in. The downsampler's rules on 5-column lines are not pinned here.
+    func testAPrimerWithNoStrandAndNoDirectionInItsNameIsRefused() throws {
+        let bed = try temporaryFolder().appendingPathComponent("primers.bed")
+        try "MN908947.3\t47\t78\tSARS-CoV-2_400_1_LEFT_1\t1\nMN908947.3\t419\t447\tamplicon7\t1\n"
+            .write(to: bed, atomically: true, encoding: .utf8)
+        for consumer in [PrimerSchemeConsumer.bamTrim, .viralRecon] {
+            let refusal = PrimerSchemeCapabilities.capability(ofBEDAt: bed, for: consumer).refusal
+            XCTAssertEqual(refusal, .primerWithoutDirection(primer: "amplicon7", line: 2), "\(consumer)")
+            XCTAssertEqual(refusal?.words,
+                           "Its primer amplicon7 on line 2 has no strand, and its name ends in no direction such as _LEFT.")
+        }
+        XCTAssertEqual(ViralReconPrimerSchemePolicy.runRefusal(primerBEDAt: bed),
+                       "Viral Recon did not run. Primer amplicon7 on line 2 of the primer BED has no strand, and its name "
+                           + "ends in no direction such as _LEFT. Add + or - as column 6 and run again.")
+
+        try "MN908947.3\t47\t78\tSARS-CoV-2_400_1_LEFT_1\t1\nMN908947.3\t419\t447\tSARS-CoV-2_400_1_RIGHT_1\t1\n"
+            .write(to: bed, atomically: true, encoding: .utf8)
+        XCTAssertNil(ViralReconPrimerSchemePolicy.runRefusal(primerBEDAt: bed))
+        for consumer in [PrimerSchemeConsumer.bamTrim, .viralRecon] {
+            XCTAssertTrue(PrimerSchemeCapabilities.capability(ofBEDAt: bed, for: consumer).isUsable, "\(consumer)")
+        }
+    }
+
     private static let rows = schemes.map(row)
 
     func testTheTableMatchesWhatTheCodeDecidesForEveryBuiltInScheme() throws {

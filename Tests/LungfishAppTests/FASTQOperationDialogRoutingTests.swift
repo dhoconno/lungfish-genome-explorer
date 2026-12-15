@@ -1787,7 +1787,7 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
         XCTAssertFalse(evaluation.canRun)
         XCTAssertEqual(
             evaluation.message,
-            "Viral Recon cannot use Other Genome Scheme. Its primers sit on MT192765.1, not MN908947.3."
+            "Viral Recon cannot use Other Genome Scheme. Its primers sit on MT192765.1, not MN908947.3. Choose another scheme."
         )
     }
 

@@ -111,4 +111,43 @@ final class AffectedResultsBEDSTests: XCTestCase {
         let five = AffectedResults.rows(for: try viralReconRun(staged: Self.bed5), kind: .viralRecon).map(\.backlogID)
         XCTAssertEqual(five, six + [rowID])
     }
+
+    // MARK: - Viral Recon from the command
+
+    private let commandRowID = "PRIMER-BED-NO-STRAND-CLI"
+
+    /// The record of `lungfish workflow run nf-core/viralrecon` made by `app`, whose `primer_bed` is a file of `bed` where
+    /// the caller keeps it, as `viralReconInputRecords` lists it (the BED as the caller gave it, not a staged copy).
+    private func commandRun(bed: String, app: String) throws -> ProvenanceEnvelope {
+        let file = root.appendingPathComponent("caller-\(UUID().uuidString)/scheme.bed")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(bed.utf8).write(to: file)
+        var envelope = ProvenanceEnvelope.fixture()
+        envelope.workflowName = "nf-core/viralrecon"
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
+        envelope.files = [ProvenanceFileDescriptor(
+            path: file.path, checksumSHA256: String(repeating: "a", count: 64), fileSize: 12, format: .bed, role: .input
+        )]
+        return envelope
+    }
+
+    /// L6 fix round (review BIO backlog 5). The command gave iVar the caller's primer BED as it was, so a BED with no
+    /// strand column cut real bases from reads, up to the build before the fix, though the wizard's staging took strands
+    /// from names after 15288. A record that names such a BED wherever it sits shows the row of its build.
+    func testACommandRunThatNamedAStrandlessBEDShowsTheRowOfItsBuild() throws {
+        func shown(_ bed: String, _ app: String) throws -> [String] {
+            AffectedResults.rows(for: try commandRun(bed: bed, app: app), kind: .viralRecon).map(\.backlogID)
+                .filter { [rowID, commandRowID].contains($0) }
+        }
+        XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.11.23 (15288)"), [rowID], "the older row holds 15288")
+        XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.11.27 (18228)"), [commandRowID])
+        XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.12.1 (18407)"), [commandRowID])
+        XCTAssertEqual(try shown(Self.bed6, "Lungfish 2026.12.1 (18407)"), [], "a BED with a strand column")
+
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == commandRowID }, commandRowID)
+        XCTAssertEqual(row.kinds, [.viralReconStrandlessPrimerBED])
+        XCTAssertEqual(row.firstBuild, 15289, "the first build after the wizard's fix")
+        XCTAssertEqual(row.lastBuild, 18407, "Preview 2026.12.1, the newest published build in the table")
+        XCTAssertEqual(row.whatToDo, "Run Viral Recon again with this version.")
+    }
 }

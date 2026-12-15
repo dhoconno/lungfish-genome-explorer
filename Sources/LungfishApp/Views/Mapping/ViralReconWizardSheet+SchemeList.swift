@@ -64,6 +64,9 @@ enum ViralReconWizardSchemeList {
     static let noneHidden = "Every primer scheme in this project is listed."
     static let whyNotListedIdentifier = "viral-recon-why-scheme-not-listed"
 
+    /// Red stub for the fix round's UX SF3 test, replaced by the words in the next commit.
+    static func leftOutWords(_ count: Int) -> String? { nil }
+
     /// A project scheme the picker leaves out, with why.
     struct HiddenScheme: Equatable, Identifiable {
         let id: String

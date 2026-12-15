@@ -51,6 +51,10 @@ final class ViralReconWizardSheetTests: XCTestCase {
         XCTAssertEqual(hidden.map(\.name), hidden.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         XCTAssertEqual(ViralReconWizardSchemeList.whyNotListedTitle, "Why isn't my scheme listed?")
         XCTAssertEqual(ViralReconWizardSchemeList.hiddenSchemes([]), [])
+        // L6 review UX SF3. The count of left-out schemes is one line in view, beside the link that names them.
+        XCTAssertNil(ViralReconWizardSchemeList.leftOutWords(0))
+        XCTAssertEqual(ViralReconWizardSchemeList.leftOutWords(1), "1 project scheme is left out.")
+        XCTAssertEqual(ViralReconWizardSchemeList.leftOutWords(3), "3 project schemes are left out.")
     }
 
     func testFourVisibleControlsWhenPlatformDetected() {

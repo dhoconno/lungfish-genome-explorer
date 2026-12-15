@@ -86,7 +86,7 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
     func testABEDOnAnotherGenomeIsRefusedBeforeAnyRunBundleExists() async throws {
         try await assertRefused(
             bedLines: ["MT903344.1\t30\t54\tmpox_1_LEFT\t1\t+", "MT903344.1\t400\t424\tmpox_1_RIGHT\t1\t-"],
-            "Viral Recon did not run. The primer BED names MT903344.1, and Viral Recon in Lungfish maps reads to "
+            "Viral Recon did not run. The primer BED names MT903344.1. Viral Recon in Lungfish maps reads to "
                 + "SARS-CoV-2 (MN908947.3) only. Choose a SARS-CoV-2 primer scheme on MN908947.3."
         )
     }
@@ -95,18 +95,110 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
     func testABEDOfSeveralSequencesIsRefusedNamingEachOne() async throws {
         try await assertRefused(
             bedLines: ["MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+", "MT903344.1\t400\t424\tmpox_1_RIGHT\t1\t-"],
-            "Viral Recon did not run. The primer BED names MN908947.3, MT903344.1, and Viral Recon in Lungfish maps "
+            "Viral Recon did not run. The primer BED names MN908947.3, MT903344.1. Viral Recon in Lungfish maps "
                 + "reads to SARS-CoV-2 (MN908947.3) only. Choose a SARS-CoV-2 primer scheme on MN908947.3."
         )
     }
 
     /// The run renames no sequence, so a BED on NC_045512.2, the RefSeq name of the same genome, is refused here rather
-    /// than by the pipeline's own contig check after launch. The wizard stages such a scheme with column 1 renamed.
+    /// than by the pipeline's own contig check after launch, and the words say how to rename it (L6 review UX SF2). The
+    /// wizard stages such a scheme with column 1 renamed.
     func testABEDOnNC045512IsRefusedBecauseTheRunRenamesNoSequence() async throws {
         try await assertRefused(
             bedLines: ["NC_045512.2\t30\t54\tnCoV-2019_1_LEFT\t1\t+", "NC_045512.2\t400\t424\tnCoV-2019_1_RIGHT\t1\t-"],
-            "Viral Recon did not run. The primer BED names NC_045512.2, and Viral Recon in Lungfish maps reads to "
-                + "SARS-CoV-2 (MN908947.3) only. Choose a SARS-CoV-2 primer scheme on MN908947.3."
+            "Viral Recon did not run. The primer BED names NC_045512.2, and this command does not rename sequences. "
+                + "Write MN908947.3, the same genome, in column 1 of the BED and run again."
         )
+    }
+
+    /// L6 review BIO SF2. A primer line with no strand whose name ends in no direction is refused before anything is
+    /// written, since no strand can be staged for it.
+    func testABEDWithAPrimerOfNoStrandAndNoDirectionIsRefusedBeforeAnyRunBundleExists() async throws {
+        try await assertRefused(
+            bedLines: ["MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+", "MN908947.3\t400\t424\tamplicon7\t1"],
+            "Viral Recon did not run. Primer amplicon7 on line 2 of the primer BED has no strand, and its name ends in "
+                + "no direction such as _LEFT. Add + or - as column 6 and run again."
+        )
+    }
+
+    /// L6 review BIO SF1. A run that names its own reference, `fasta` or a `genome` other than MN908947.3, is checked
+    /// against that reference by the pipeline, so a BED on NC_045512.2 is not refused here. The documented
+    /// `genome=MN908947.3` and a run that names neither keep the refusal.
+    func testABEDOnNC045512IsNotRefusedWhenTheRunNamesItsOwnReference() throws {
+        let bed = root.appendingPathComponent("own-reference.bed")
+        try "NC_045512.2\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nNC_045512.2\t400\t424\tnCoV-2019_1_RIGHT\t1\t-\n"
+            .write(to: bed, atomically: true, encoding: .utf8)
+        XCTAssertNoThrow(try RunSubcommand.requireViralReconPrimerBED(
+            params: ["primer_bed": bed.path, "fasta": "/tmp/own-reference.fa"]))
+        XCTAssertNoThrow(try RunSubcommand.requireViralReconPrimerBED(params: ["primer_bed": bed.path, "genome": "NC_045512.2"]))
+        XCTAssertThrowsError(try RunSubcommand.requireViralReconPrimerBED(params: ["primer_bed": bed.path, "genome": "MN908947.3"]))
+        XCTAssertThrowsError(try RunSubcommand.requireViralReconPrimerBED(params: ["primer_bed": bed.path]))
+    }
+
+    /// L6 review BIO SF1, the positive control. A BED on MN908947.3 with a track line and Windows line ends is taken.
+    func testABEDOnMN908947WithATrackLineAndWindowsLineEndsIsAccepted() throws {
+        let bed = root.appendingPathComponent("windows.bed")
+        try "track name=primers\r\nMN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\r\nMN908947.3\t400\t424\tnCoV-2019_1_RIGHT\t1\t-\r\n"
+            .write(to: bed, atomically: true, encoding: .utf8)
+        XCTAssertNoThrow(try RunSubcommand.requireViralReconPrimerBED(params: ["primer_bed": bed.path]))
+    }
+
+    /// A stand-in engine that keeps the primer BED it was handed, read at launch, before the scratch it sits in goes.
+    private final class BEDKeepingRunner: NFCoreWorkflowProcessRunning, @unchecked Sendable {
+        private(set) var launches = 0
+        private(set) var primerBEDPath: String?
+        private(set) var primerBEDText: String?
+
+        func waitForDocker(profile: String, progress: (@Sendable (Double, String) -> Void)?) async throws {}
+
+        func runNextflow(_ launch: NFCoreWorkflowLaunch) async throws -> NFCoreWorkflowProcessResult {
+            launches += 1
+            if let index = launch.arguments.firstIndex(of: "--primer_bed"), index + 1 < launch.arguments.count {
+                primerBEDPath = launch.arguments[index + 1]
+                primerBEDText = try? String(contentsOfFile: launch.arguments[index + 1], encoding: .utf8)
+            }
+            if let index = launch.arguments.firstIndex(of: "--outdir"), index + 1 < launch.arguments.count {
+                try FileManager.default.createDirectory(
+                    at: URL(fileURLWithPath: launch.arguments[index + 1]), withIntermediateDirectories: true)
+            }
+            return NFCoreWorkflowProcessResult(exitCode: 0, standardOutput: "done\n", standardError: "")
+        }
+    }
+
+    /// L6 review BIO backlog 5 (PRIMER-BED-NO-STRAND-WRONG-TRIM on this command's path). iVar matches a primer of no
+    /// strand at either end of a read. A BED with no strand column whose primer names end in a direction reaches the
+    /// engine as a copy with the strand each name gives, as the wizard stages it, and the caller's file is left as it was.
+    func testABEDWithNoStrandColumnReachesTheEngineWithTheStrandsItsNamesGive() async throws {
+        let reads = ["S1_R1.fastq.gz", "S1_R2.fastq.gz"].map { root.appendingPathComponent("reads/\($0)") }
+        try FileManager.default.createDirectory(at: reads[0].deletingLastPathComponent(), withIntermediateDirectories: true)
+        for (index, url) in reads.enumerated() {
+            let plain = url.deletingPathExtension()
+            try "@r1/\(index + 1)\nACGT\n+\nIIII\n".write(to: plain, atomically: true, encoding: .utf8)
+            try await SystemToolProbe.gzip(plain, to: url)
+            try FileManager.default.removeItem(at: plain)
+        }
+        let primerBED = root.appendingPathComponent("primers/scheme.bed")
+        try FileManager.default.createDirectory(at: primerBED.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let given = "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\tnCoV-2019_1\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\tnCoV-2019_1\n"
+        try given.write(to: primerBED, atomically: true, encoding: .utf8)
+        let samplesheet = root.appendingPathComponent("samplesheet.csv")
+        try "sample,fastq_1,fastq_2\nS1,\(reads[0].path),\(reads[1].path)\n".write(to: samplesheet, atomically: true, encoding: .utf8)
+        let results = root.appendingPathComponent("results", isDirectory: true)
+        let runner = BEDKeepingRunner()
+
+        try await RunSubcommand.parse([
+            "nf-core/viralrecon", "--executor", "docker", "--input", samplesheet.path,
+            "--results-dir", results.path, "--expected-output", results.path,
+            "--bundle-path", root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true).path,
+            "--version", "3.0.0", "--param", "platform=illumina", "--param", "protocol=amplicon",
+            "--param", "genome=MN908947.3", "--param", "primer_bed=\(primerBED.path)",
+            "--param", "max_cpus=2", "--param", "max_memory=4.GB", "--quiet",
+        ]).run(nfCoreRunner: runner)
+
+        XCTAssertEqual(runner.launches, 1)
+        XCTAssertNotEqual(runner.primerBEDPath, primerBED.path, "the engine reads a staged copy")
+        XCTAssertEqual(runner.primerBEDText,
+                       "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\n")
+        XCTAssertEqual(try String(contentsOf: primerBED, encoding: .utf8), given, "the caller's file is left as it was")
     }
 }
