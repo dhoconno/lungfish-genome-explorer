@@ -117,7 +117,9 @@ extension SidebarViewController {
     /// cli-parity-exempt: not-scientific-data. Neither launch has a `lungfish-cli` command. A copy is a copy
     /// (`docs/contracts/CLI-EQUIVALENCE.md`), and an in-place materialization writes the reads `fastq materialize`
     /// already writes, so only where they are stored changes.
-    private func beginStorageOperation(
+    ///
+    /// Not private, so `FASTQStorageLaunchTests` can launch a probe through the same begin site and cancel it from its row.
+    func beginStorageOperation(
         title: String, detail: String, operationType: OperationType, lockedBundle: URL?, doneDetail: String,
         work: @escaping @Sendable (@escaping @Sendable (String) -> Void) async throws -> URL
     ) {
