@@ -263,7 +263,14 @@ extension InspectorViewController {
             guard response == .OK, let url = panel.url else { return }
             do {
                 let scheme = try PrimerSchemeBundle.load(from: url)
-                state?.addProjectSchemeAndSelect(scheme)
+                // The picker lists only schemes BAM trim can use, so a scheme chosen here is checked the same way (L7).
+                Task { @MainActor [weak self, weak state] in
+                    if let refusal = await PrimerSchemePickerListing.chosenSchemeRefusal(scheme, for: .bamTrim) {
+                        self?.presentSimpleAlert(title: "Primer Scheme Not Usable", message: refusal)
+                    } else {
+                        state?.addProjectSchemeAndSelect(scheme)
+                    }
+                }
             } catch {
                 self?.presentFailure(InspectorFailureReports.loadPrimerScheme(error))
             }

@@ -8,15 +8,24 @@ import LungfishWorkflow
 
 /// A standard menu picker for the single primer scheme choice, with an explicit folder chooser button. With the
 /// PrimalScheme catalogue built in (F10) the built-in schemes are about a hundred, so they are grouped by organism and
-/// ordered by upstream status, each item shows its amplicon size and status (``PrimerSchemePresentation``), the
-/// project's schemes follow under their own heading, and a filter field narrows the list by name or organism.
+/// ordered by upstream status with deprecated schemes last, each item shows its amplicon size and status
+/// (``PrimerSchemePresentation``), the project's schemes follow under their own heading, and a filter field narrows the list
+/// by name or organism.
+///
+/// The picker lists only the schemes its reader can use (L7, ``PrimerSchemePickerListing``). The reader is an argument, so no
+/// picker lists without asking ``PrimerSchemeCapabilities``. Under the list a caption and a "Why isn't my scheme listed?"
+/// line name each scheme left out and why.
 struct PrimerSchemePickerView: View {
     let builtIn: [PrimerSchemeBundle]
     let projectLocal: [PrimerSchemeBundle]
+    /// The reader the schemes are for, which decides what the picker lists.
+    let consumer: PrimerSchemeConsumer
     @Binding var selectedSchemeID: String?
     let onBrowse: () -> Void
 
     @State private var filter = ""
+    /// The answer for the schemes given. Nil until it arrives, and the menu holds no scheme until then.
+    @State private var listing: PrimerSchemePickerListing?
 
     /// The heading of the project's own schemes.
     static let projectHeading = "In This Project"
@@ -43,9 +52,17 @@ struct PrimerSchemePickerView: View {
         return sections
     }
 
+    /// What decides when the answer is worked out again: the reader and the schemes given.
+    private struct LoadKey: Equatable {
+        let consumer: PrimerSchemeConsumer
+        let builtIn: [URL]
+        let project: [URL]
+    }
+
     var body: some View {
+        let usable = (builtIn: listing?.builtIn ?? [], project: listing?.project ?? [])
         VStack(alignment: .leading, spacing: 8) {
-            if builtIn.count + projectLocal.count > Self.filterThreshold {
+            if usable.builtIn.count + usable.project.count > Self.filterThreshold {
                 TextField("Filter schemes by name or organism", text: $filter)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 320)
@@ -53,7 +70,7 @@ struct PrimerSchemePickerView: View {
             }
             Picker("Primer Scheme", selection: $selectedSchemeID) {
                 Text("Choose a primer scheme").tag(String?.none)
-                ForEach(Self.sections(builtIn: builtIn, projectLocal: projectLocal, filter: filter,
+                ForEach(Self.sections(builtIn: usable.builtIn, projectLocal: usable.project, filter: filter,
                                       selected: selectedSchemeID), id: \.title) { section in
                     Section(section.title) {
                         ForEach(section.schemes, id: \.manifest.name) { scheme in
@@ -78,6 +95,16 @@ struct PrimerSchemePickerView: View {
                         .lineLimit(1)
                 }
             }
+
+            PrimerSchemeLeftOutNote(
+                caption: PrimerSchemePickerListing.caption(for: consumer),
+                leftOut: listing?.leftOut ?? [],
+                projectCount: listing?.leftOutProjectCount ?? 0,
+                identifier: "primer-scheme-why-not-listed-\(consumer.rawValue)"
+            )
+        }
+        .task(id: LoadKey(consumer: consumer, builtIn: builtIn.map(\.url), project: projectLocal.map(\.url))) {
+            listing = await PrimerSchemePickerListing.load(consumer: consumer, builtIn: builtIn, project: projectLocal)
         }
     }
 

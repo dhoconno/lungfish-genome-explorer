@@ -261,6 +261,7 @@ struct AmpliconDownsamplePrimarySettings: View {
         PrimerSchemePickerView(
             builtIn: schemes.builtIn,
             projectLocal: schemes.project,
+            consumer: .downsample,
             selectedSchemeID: Binding(
                 get: { state.ampliconDownsampleSettings.primerSchemeName },
                 set: { state.selectAmpliconDownsampleScheme($0) }

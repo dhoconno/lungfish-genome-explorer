@@ -35,6 +35,7 @@ struct BAMPrimerTrimToolPanes: View {
             PrimerSchemePickerView(
                 builtIn: state.builtInSchemes,
                 projectLocal: state.projectSchemes,
+                consumer: .bamTrim,
                 selectedSchemeID: Binding(
                     get: { state.selectedSchemeID },
                     set: { newValue in

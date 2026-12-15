@@ -6,21 +6,68 @@ import Foundation
 import LungfishIO
 import LungfishWorkflow
 
-/// STUB for the red commit of L7. It lists every scheme and leaves none out.
+/// The schemes one picker lists for one reader of primer schemes, and the ones it leaves out with the reason (L7
+/// SCHEME-PICKERS). The answers come from ``PrimerSchemeCapabilities``, as the Viral Recon wizard's list does, so a picker
+/// never lists a scheme its run then refuses. Three pickers hold one: the BAM primer trim picker and the Search & Subsetting
+/// picker (both ``PrimerSchemePickerView``) and the Import FASTQ sheet's popup (``FASTQImportAmpliconDownsampleControls``).
 struct PrimerSchemePickerListing {
+    /// A scheme the picker leaves out, with the reason ``PrimerSchemeCapabilities`` gives.
     typealias LeftOut = ViralReconWizardSchemeList.HiddenScheme
+
+    /// The built-in schemes the reader can use, in the order given.
     let builtIn: [PrimerSchemeBundle]
+    /// The project's schemes the reader can use, in the order given.
     let project: [PrimerSchemeBundle]
+    /// Every scheme left out with its reason, the built-in ones first and then the project's, each group in name order.
     let leftOut: [LeftOut]
+    /// How many of ``leftOut`` are project schemes, for "N project schemes are left out."
     let leftOutProjectCount: Int
 
-    static func caption(for consumer: PrimerSchemeConsumer) -> String? { nil }
+    init(builtIn: [PrimerSchemeCapabilities.Entry], project: [PrimerSchemeCapabilities.Entry]) {
+        self.builtIn = builtIn.filter(\.capability.isUsable).map(\.scheme)
+        self.project = project.filter(\.capability.isUsable).map(\.scheme)
+        let projectLeftOut = ViralReconWizardSchemeList.hiddenSchemes(project)
+        leftOut = ViralReconWizardSchemeList.hiddenSchemes(builtIn) + projectLeftOut
+        leftOutProjectCount = projectLeftOut.count
+    }
 
+    /// The caption under the BAM primer trim picker. The other pickers need none, since every built-in scheme reads with the
+    /// downsampler's reader.
+    static func caption(for consumer: PrimerSchemeConsumer) -> String? {
+        switch consumer {
+        case .bamTrim: return "Only schemes on one sequence, with a direction for every primer, are listed."
+        case .downsample, .viralRecon: return nil
+        }
+    }
+
+    /// The listing of `builtIn` and `project` for `consumer`, worked out off the main actor. The answers for the real
+    /// built-in list are kept for the run of the app (``PrimerSchemeCapabilities/builtInCapabilities(for:)``).
     static func load(
         consumer: PrimerSchemeConsumer, builtIn: [PrimerSchemeBundle], project: [PrimerSchemeBundle]
     ) async -> PrimerSchemePickerListing {
-        PrimerSchemePickerListing(builtIn: builtIn, project: project, leftOut: [], leftOutProjectCount: 0)
+        let builtInEntries: [PrimerSchemeCapabilities.Entry]
+        if !builtIn.isEmpty, builtIn.map(\.url) == AmpliconPrimerSchemeResolver.builtInSchemes().map(\.url) {
+            builtInEntries = await PrimerSchemeCapabilities.builtInCapabilities(for: consumer)
+        } else {
+            builtInEntries = await PrimerSchemeCapabilities.capabilities(of: builtIn, for: consumer)
+        }
+        let projectEntries = await PrimerSchemeCapabilities.capabilities(of: project, for: consumer)
+        return PrimerSchemePickerListing(builtIn: builtInEntries, project: projectEntries)
     }
 
-    static func chosenSchemeRefusal(_ scheme: PrimerSchemeBundle, for consumer: PrimerSchemeConsumer) async -> String? { nil }
+    /// The words that refuse a scheme the person chose with Choose Scheme, nil when `consumer` can use it. The scheme was
+    /// never in the picker's list, so the refusal says why and what to do next.
+    static func chosenSchemeRefusal(_ scheme: PrimerSchemeBundle, for consumer: PrimerSchemeConsumer) async -> String? {
+        let entries = await PrimerSchemeCapabilities.capabilities(of: [scheme], for: consumer)
+        guard let reason = entries.first?.capability.reason else { return nil }
+        return "\(readerName(consumer)) cannot use \(scheme.manifest.displayName). \(reason) Choose another scheme."
+    }
+
+    private static func readerName(_ consumer: PrimerSchemeConsumer) -> String {
+        switch consumer {
+        case .bamTrim: return "Primer trim"
+        case .downsample: return "Downsampling per amplicon"
+        case .viralRecon: return "Viral Recon"
+        }
+    }
 }

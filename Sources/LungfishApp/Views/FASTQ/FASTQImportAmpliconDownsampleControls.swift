@@ -40,6 +40,8 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
 
     private let builtIn: [PrimerSchemeBundle]
     private let project: [PrimerSchemeBundle]
+    /// The schemes the popup lists: every one given until the downsampler's answers arrive, then the ones it can use.
+    private var listed: (builtIn: [PrimerSchemeBundle], project: [PrimerSchemeBundle])
     private var bedFile: URL?
     private var reference: URL?
 
@@ -47,6 +49,7 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
     init(builtIn: [PrimerSchemeBundle] = AmpliconPrimerSchemeResolver.builtInSchemes(), project: [PrimerSchemeBundle] = []) {
         self.builtIn = builtIn
         self.project = project
+        listed = (builtIn, project)
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
@@ -93,9 +96,11 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         addArrangedSubview(checkbox)
         addArrangedSubview(FASTQImportSheetLayout.labelledRow(readsLabel, [readsField]))
         addArrangedSubview(FASTQImportSheetLayout.labelledRow(schemeLabel, [schemePopup]))
+        addArrangedSubview(FASTQImportSheetLayout.labelledRow(nil, [schemeNote]))
         addArrangedSubview(FASTQImportSheetLayout.labelledRow(nil, [referenceButton, referenceLabel]))
         addArrangedSubview(statusLabel)
         refresh()
+        schemeLoad = Task { [weak self] in await self?.narrowSchemes() }
     }
 
     @available(*, unavailable)
@@ -106,10 +111,13 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
     /// size and status (``PrimerSchemePresentation``). Each scheme item holds its bundle's folder as its represented
     /// object.
     private func fillSchemePopup() {
+        let chosen = schemePopup.selectedItem?.representedObject as? URL
         schemePopup.removeAllItems()
         schemePopup.addItem(withTitle: Self.noSchemeTitle)
-        var groups = PrimerSchemePresentation.organismGroups(builtIn).map { ($0.organism, $0.schemes) }
-        if !project.isEmpty { groups.append((PrimerSchemePickerView.projectHeading, PrimerSchemePresentation.ordered(project))) }
+        var groups = PrimerSchemePresentation.organismGroups(listed.builtIn).map { ($0.organism, $0.schemes) }
+        if !listed.project.isEmpty {
+            groups.append((PrimerSchemePickerView.projectHeading, PrimerSchemePresentation.ordered(listed.project)))
+        }
         for (heading, schemes) in groups {
             schemePopup.menu?.addItem(.separator())
             schemePopup.menu?.addItem(NSMenuItem.sectionHeader(title: heading))
@@ -122,6 +130,20 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         schemePopup.menu?.addItem(.separator())
         schemePopup.addItem(withTitle: Self.chooseBEDTitle)
         schemePopup.lastItem?.tag = Self.bedItemTag
+        if let chosen, let index = schemePopup.itemArray.firstIndex(where: { ($0.representedObject as? URL) == chosen }) {
+            schemePopup.selectItem(at: index)
+        }
+    }
+
+    /// Narrows the popup to the schemes the downsampler can use and fills the "Why isn't my scheme listed?" line (L7), which
+    /// names each scheme left out and why. Until the answers arrive the popup holds every scheme given, and a person cannot
+    /// open it in that time. A scheme the person chose stays chosen when it is still listed.
+    private func narrowSchemes() async {
+        let listing = await PrimerSchemePickerListing.load(consumer: .downsample, builtIn: builtIn, project: project)
+        listed = (listing.builtIn, listing.project)
+        fillSchemePopup()
+        schemeNote.update(listing)
+        refresh()
     }
 
     /// The tag of the Choose BED File item, whose title names the chosen file once there is one.
