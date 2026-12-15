@@ -114,7 +114,7 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
         let bCalls = CancelCalls()
         let bRunning = begin("running row of B", in: project("B"), calls: bCalls)
 
-        let controller = makePanel(for: project("A"))
+        let controller = makePanel(for: project("A"), shown: true)
         let button = try cancelAllPendingButton(in: controller)
         await drainMainQueue()
         XCTAssertTrue(button.isEnabled)
@@ -143,7 +143,7 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
     func testKeepRunningCancelsNothing() async throws {
         let calls = CancelCalls()
         let id = begin("running row of A", in: project("A"), calls: calls)
-        let controller = makePanel(for: project("A"))
+        let controller = makePanel(for: project("A"), shown: true)
         let button = try cancelAllPendingButton(in: controller)
         await drainMainQueue()
         button.performClick(nil)
@@ -162,7 +162,7 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
     /// A row that ends before the panel hears of it leaves nothing to cancel, so the click shows no sheet.
     func testNoSheetWhenNothingIsLeftToCancel() async throws {
         let id = begin("running row of A", in: project("A"))
-        let controller = makePanel(for: project("A"))
+        let controller = makePanel(for: project("A"), shown: true)
         let button = try cancelAllPendingButton(in: controller)
         await drainMainQueue()
         XCTAssertTrue(button.isEnabled)
@@ -224,8 +224,11 @@ final class OperationsPanelCancelAllPendingTests: XCTestCase {
         OperationCenter.shared.items.first { $0.id == id }?.state
     }
 
-    private func makePanel(for project: URL) -> OperationsPanelController {
+    /// A panel of `project`. A `shown` panel is on screen, as it is when a person clicks its button, since AppKit attaches
+    /// no sheet to a deferred window that was never shown.
+    private func makePanel(for project: URL, shown: Bool = false) -> OperationsPanelController {
         let controller = OperationsPanelController(scope: OperationsPanelScope(projectURL: project))
+        if shown { controller.window?.orderFront(nil) }
         addTeardownBlock { @MainActor in
             if let window = controller.window, let sheet = window.attachedSheet { window.endSheet(sheet) }
             controller.close()

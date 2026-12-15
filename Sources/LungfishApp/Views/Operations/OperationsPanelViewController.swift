@@ -62,7 +62,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
         // Table setup
         setupTableView()
 
-        // Footer with "Clear Completed" button
+        // Footer with "Cancel All Pending" and "Clear Completed" buttons
         setupFooter()
 
         // Layout
@@ -462,7 +462,7 @@ final class OperationsPanelViewController: NSViewController, NSTableViewDataSour
             clearButton.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -12),
             clearButton.centerYAnchor.constraint(equalTo: footerView.centerYAnchor),
         ])
-        installSaveStateLine(beside: clearButton)
+        installSaveStateLine(beside: installCancelAllPendingButton(beside: clearButton))
     }
 
     @objc private func clearCompleted() {
