@@ -261,6 +261,75 @@ final class AmpliconChildDurabilityTests: XCTestCase {
         XCTAssertEqual(now.platform, before.platform)
     }
 
+    /// Places every unit on one amplicon, so the next test needs no aligner (copied from AmpliconChildRelocationTests).
+    private struct OneAmpliconStage: AmpliconBinningStage {
+        var name: String { "one amplicon" }
+        var isEnabled: Bool { true }
+
+        func run(_ state: inout AmpliconBinningState, context: AmpliconStageContext) async throws {
+            let group = state.addGroup(named: "A41_001")
+            for unit in 0..<state.table.count { state.groupOfUnit[unit] = group }
+        }
+    }
+
+    /// Pins finding F2 of the lane report. The test above compares `false` with `false`, because its parent's reads are
+    /// real ONT scores and the quality origin trusts a child's own measured scores over an ancestor's mark
+    /// (FLUIDIGM-PARENT-PATH-REUSE). A parent whose placeholder mark is true holds counted reads (`u000001;size=N`, every
+    /// base `I`), the child copies the records as they are, and its own reads mark it, so it still reads as placeholder
+    /// scores whether its manifest roots at itself (`"."`) or names its parent (the form older builds wrote).
+    func testAChildOfACountedReadsParentStillReadsAsPlaceholderScoresInBothRootForms() async throws {
+        let parent = folder.appendingPathComponent("study.lungfish/counted.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent.appendingPathComponent("derivatives", isDirectory: true),
+                                                withIntermediateDirectories: true)
+        let reads = parent.appendingPathComponent("reads.fastq")
+        let records = (1...60).map { number in
+            "@\(String(format: "u%06d;size=3", number))\n\(String(repeating: "ACGT", count: 10))\n+\n\(String(repeating: "I", count: 40))\n"
+        }.joined()
+        try Data(records.utf8).write(to: reads)
+        XCTAssertTrue(FASTQQualityScoreOrigin.fileHoldsCountedReads(reads), "the parent holds counted reads")
+        let marked = FASTQDerivativeOperation(kind: .demultiplex)
+        try FASTQBundle.saveDerivedManifest(
+            FASTQDerivedBundleManifest(
+                name: "counted", parentBundleRelativePath: ".", rootBundleRelativePath: ".", rootFASTQFilename: "reads.fastq",
+                payload: .full(fastqFilename: "reads.fastq"), lineage: [marked], operation: marked,
+                cachedStatistics: .countsOnlyFixture(readCount: 60, baseCount: 0), pairingMode: .singleEnd,
+                qualityScoresArePlaceholders: true
+            ),
+            in: parent
+        )
+
+        var options = AmpliconDownsampleOptions()
+        options.cap = 50
+        options.threads = 1
+        options.platform = .illumina
+        let request = AmpliconDownsampleRequest(
+            input: AmpliconDownsampleInput(reads: .single(reads), parentBundle: parent),
+            output: parent.appendingPathComponent("derivatives/counted-cap.lungfishfastq", isDirectory: true),
+            options: options,
+            argv: ["lungfish-cli", "fastq", "amplicon-downsample", "--cap", "50"]
+        )
+        let result = try await AmpliconDownsamplingService().run(
+            request, binning: .stages(name: "test", [OneAmpliconStage()])
+        )
+
+        let childReads = result.output.appendingPathComponent("reads.fastq")
+        let current = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: result.output))
+        XCTAssertEqual(current.rootBundleRelativePath, ".", "the written manifest roots at the child")
+        XCTAssertTrue(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: childReads),
+                      "a child of a counted-reads parent reads as placeholder scores with root \".\"")
+
+        let older = FASTQDerivedBundleManifest(
+            id: current.id, name: current.name, createdAt: current.createdAt,
+            parentBundleRelativePath: current.parentBundleRelativePath, rootBundleRelativePath: "@/counted.lungfishfastq",
+            rootFASTQFilename: "reads.fastq", payload: current.payload, lineage: current.lineage,
+            operation: current.operation, cachedStatistics: current.cachedStatistics, pairingMode: current.pairingMode
+        )
+        try FASTQBundle.saveDerivedManifest(older, in: result.output)
+        XCTAssertEqual(FASTQBundle.loadDerivedManifest(in: result.output)?.rootBundleRelativePath, "@/counted.lungfishfastq")
+        XCTAssertTrue(FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: childReads),
+                      "the same answer with the root the older builds wrote")
+    }
+
     private func gzip(_ source: URL, to destination: URL) throws {
         XCTAssertTrue(FileManager.default.createFile(atPath: destination.path, contents: nil))
         let handle = try FileHandle(forWritingTo: destination)
