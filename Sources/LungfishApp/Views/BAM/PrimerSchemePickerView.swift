@@ -23,6 +23,12 @@ struct PrimerSchemePickerView: View {
     /// The filter field shows once the lists hold more schemes than this.
     static let filterThreshold = 12
 
+    /// An item's title: the display name, the amplicon size and the upstream status (``PrimerSchemePresentation/title(of:)``),
+    /// as every scheme picker shows them. A deprecated scheme stays listed and its section puts it last.
+    static func itemTitle(of scheme: PrimerSchemeBundle) -> String {
+        PrimerSchemePresentation.title(of: scheme)
+    }
+
     /// The picker's sections: one per organism of the built-in schemes, then the project's. A scheme the filter leaves
     /// out stays when it is the selected one, so the picker never loses its choice.
     static func sections(
@@ -51,7 +57,7 @@ struct PrimerSchemePickerView: View {
                                       selected: selectedSchemeID), id: \.title) { section in
                     Section(section.title) {
                         ForEach(section.schemes, id: \.manifest.name) { scheme in
-                            Text(PrimerSchemePresentation.title(of: scheme)).tag(Optional(scheme.manifest.name))
+                            Text(Self.itemTitle(of: scheme)).tag(Optional(scheme.manifest.name))
                         }
                     }
                 }

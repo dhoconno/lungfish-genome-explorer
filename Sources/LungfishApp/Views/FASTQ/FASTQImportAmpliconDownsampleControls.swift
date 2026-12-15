@@ -30,6 +30,10 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
     let referenceButton = NSButton(title: "Choose Reference…", target: nil, action: nil)
     let referenceLabel = NSTextField(labelWithString: "")
     let statusLabel = NSTextField(labelWithString: "")
+    /// The "Why isn't my scheme listed?" line under the scheme popup (L7).
+    let schemeNote = FASTQImportSchemeNote()
+    /// The load that narrows the popup to the schemes the downsampler can use (L7). A test awaits it.
+    private(set) var schemeLoad: Task<Void, Never>?
 
     /// Called with whether the rows hold a value the import can take, so the sheet can turn Import on or off.
     var onValidityChange: ((Bool) -> Void)?
