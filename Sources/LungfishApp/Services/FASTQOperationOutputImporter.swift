@@ -303,7 +303,6 @@ struct AppFASTQOutputBundleWriter: FASTQOutputBundleWriting {
         let parentBundleURL = sourceInputURL.flatMap(enclosingFASTQBundleURL(for:))
         let sourceManifest = parentBundleURL.flatMap { FASTQBundle.loadDerivedManifest(in: $0) }
         let baseLineage = sourceManifest?.lineage ?? []
-        let checksum = try PayloadChecksum.sha256Hex(fileAt: outputFASTQ)
 
         let parentRelativePath = parentBundleURL.map {
             FASTQBundle.projectRelativePath(for: $0, from: manifestBundleURL)
@@ -311,24 +310,17 @@ struct AppFASTQOutputBundleWriter: FASTQOutputBundleWriting {
                 ?? "."
         } ?? "."
 
-        let manifest = FASTQDerivedBundleManifest(
-            name: manifestBundleURL.deletingPathExtension().lastPathComponent,
-            parentBundleRelativePath: parentRelativePath,
-            rootBundleRelativePath: ".",
-            rootFASTQFilename: outputFASTQ.lastPathComponent,
-            payload: .full(fastqFilename: outputFASTQ.lastPathComponent),
+        try FASTQChildBundleWriter.writeFullChildManifest(
+            for: outputFASTQ,
+            in: storageBundleURL,
+            manifestBundleURL: manifestBundleURL,
+            parentRelativePath: parentRelativePath,
             lineage: baseLineage + [operation],
             operation: operation,
-            cachedStatistics: stats,
+            stats: stats,
             pairingMode: pairingMode,
-            sequenceFormat: .fastq,
-            payloadChecksums: PayloadChecksum(checksums: [
-                outputFASTQ.lastPathComponent: checksum,
-            ]),
-            materializationState: .materialized(checksum: checksum),
-            qualityScoresArePlaceholders: qualityScoresArePlaceholders ? true : nil
+            qualityScoresArePlaceholders: qualityScoresArePlaceholders
         )
-        try FASTQBundle.saveDerivedManifest(manifest, in: storageBundleURL)
         return operation
     }
 
@@ -1321,5 +1313,42 @@ private struct FASTQQCSummaryReport: Decodable {
     struct Entry: Decodable {
         let input: String
         let statistics: FASTQDatasetStatistics
+    }
+}
+
+/// Writes the manifest of a child bundle that holds its own reads.
+public enum FASTQChildBundleWriter {
+    /// Saves the `.full` manifest of `outputFASTQ` in `storageBundleURL`, named for `manifestBundleURL`. The child is its
+    /// own root, and its checksum names the one reads file.
+    public static func writeFullChildManifest(
+        for outputFASTQ: URL,
+        in storageBundleURL: URL,
+        manifestBundleURL: URL,
+        parentRelativePath: String,
+        lineage: [FASTQDerivativeOperation],
+        operation: FASTQDerivativeOperation,
+        stats: FASTQDatasetStatistics,
+        pairingMode: IngestionMetadata.PairingMode?,
+        qualityScoresArePlaceholders: Bool
+    ) throws {
+        let checksum = try PayloadChecksum.sha256Hex(fileAt: outputFASTQ)
+        let manifest = FASTQDerivedBundleManifest(
+            name: manifestBundleURL.deletingPathExtension().lastPathComponent,
+            parentBundleRelativePath: parentRelativePath,
+            rootBundleRelativePath: ".",
+            rootFASTQFilename: outputFASTQ.lastPathComponent,
+            payload: .full(fastqFilename: outputFASTQ.lastPathComponent),
+            lineage: lineage,
+            operation: operation,
+            cachedStatistics: stats,
+            pairingMode: pairingMode,
+            sequenceFormat: .fastq,
+            payloadChecksums: PayloadChecksum(checksums: [
+                outputFASTQ.lastPathComponent: checksum,
+            ]),
+            materializationState: .materialized(checksum: checksum),
+            qualityScoresArePlaceholders: qualityScoresArePlaceholders ? true : nil
+        )
+        try FASTQBundle.saveDerivedManifest(manifest, in: storageBundleURL)
     }
 }
