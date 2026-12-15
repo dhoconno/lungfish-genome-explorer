@@ -252,7 +252,7 @@ package final class ProjectDeletionPlanner {
                 if let runLabel { title += " (\(runLabel))" }
                 results.append(ProjectDeletionNestedResult(
                     containerURL: selected,
-                    containerName: sidebarName(of: selected),
+                    containerName: sidebarTitle(of: selected),
                     url: url,
                     title: title
                 ))
@@ -268,6 +268,16 @@ package final class ProjectDeletionPlanner {
         Self.projectObjectDirectoryExtensions.contains(url.pathExtension.lowercased())
             ? url.deletingPathExtension().lastPathComponent
             : url.lastPathComponent
+    }
+
+    /// The title the sidebar shows for a selected bundle. A result in `derivatives/` shows its operation summary, as
+    /// SidebarProjectScanner does, and any other bundle shows its folder name without the bundle extension.
+    private func sidebarTitle(of url: URL) -> String {
+        if url.deletingLastPathComponent().lastPathComponent == FASTQBundle.derivativesDirectoryName,
+           let summary = FASTQBundle.loadDerivedManifest(in: url)?.operation.displaySummary {
+            return summary
+        }
+        return sidebarName(of: url)
     }
 
     package func existingCompanionSidecarURLs(for url: URL) -> [URL] {
