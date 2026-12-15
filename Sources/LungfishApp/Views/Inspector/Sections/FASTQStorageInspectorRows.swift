@@ -6,14 +6,19 @@ import SwiftUI
 import LungfishIO
 import LungfishKit
 
-/// "Reads stored here" for a bundle that holds its reads, and "Uses reads from <sample>" for a virtual one, where
-/// <sample> is the name of the root bundle the reads come from (bundle panel L9, Safeguard 3). A group of barcodes
-/// holds no reads of its own and shows no row.
+/// "Reads  Stored here" for a bundle that holds its reads, and "Reads from  <sample>" for a virtual one, where <sample>
+/// is the name of the root bundle the reads come from (bundle panel L9, Safeguard 3). A group of barcodes holds no reads
+/// of its own and shows no row. The row is a label and a value, as the derivative section's other rows are.
 enum FASTQStorageInspectorRows {
-    static let storedHere = "Reads stored here"
+    struct Row: Equatable {
+        let label: String
+        let value: String
+    }
 
-    /// The row's words, or nil for a bundle with no reads of its own.
-    static func line(for manifest: FASTQDerivedBundleManifest) -> String? {
+    static let storedHere = Row(label: "Reads", value: "Stored here")
+
+    /// The row, or nil for a bundle with no reads of its own.
+    static func row(for manifest: FASTQDerivedBundleManifest) -> Row? {
         switch manifest.payload {
         case .demuxGroup:
             return nil
@@ -21,7 +26,7 @@ enum FASTQStorageInspectorRows {
             return storedHere
         case .subset, .trim, .demuxedVirtual, .orientMap:
             // A stale `.materializing` state reads as virtual, as the manifest's own rule says.
-            return manifest.isMaterialized ? storedHere : "Uses reads from \(rootName(of: manifest))"
+            return manifest.isMaterialized ? storedHere : Row(label: "Reads from", value: rootName(of: manifest))
         }
     }
 
@@ -35,18 +40,26 @@ enum FASTQStorageInspectorRows {
     }
 }
 
-/// The row as the Inspector's derivative section lays out its own rows.
+/// The row as the Inspector's derivative section lays out its own rows: a trailing label, then the value, read by
+/// VoiceOver as one element.
 struct FASTQStorageInspectorRowsView: View {
     let manifest: FASTQDerivedBundleManifest
 
     var body: some View {
-        if let line = FASTQStorageInspectorRows.line(for: manifest) {
-            Text(line)
-                .font(LungfishInspectorStyle.controlFont)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("fastq-storage-reads-row")
+        if let row = FASTQStorageInspectorRows.row(for: manifest) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(row.label)
+                    .font(LungfishInspectorStyle.controlFont)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 100, alignment: .trailing)
+                Text(row.value)
+                    .font(LungfishInspectorStyle.controlFont)
+                    .foregroundStyle(.primary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("fastq-storage-reads-row")
         }
     }
 }

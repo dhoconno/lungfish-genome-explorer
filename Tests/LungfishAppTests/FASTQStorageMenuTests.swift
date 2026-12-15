@@ -71,21 +71,26 @@ final class FASTQStorageMenuTests: XCTestCase {
 
     // MARK: - The Inspector rows
 
+    private func row(_ label: String, _ value: String) -> FASTQStorageInspectorRows.Row {
+        FASTQStorageInspectorRows.Row(label: label, value: value)
+    }
+
     func testAVirtualBundleSaysWhichSampleItUsesReadsFrom() {
-        XCTAssertEqual(FASTQStorageInspectorRows.line(for: manifest(Self.virtual)), "Uses reads from run")
-        XCTAssertEqual(FASTQStorageInspectorRows.line(for: manifest(Self.virtual, root: "../../sample1.lungfishfastq")),
-                       "Uses reads from sample1", "an older path names the root the same way")
-        XCTAssertEqual(FASTQStorageInspectorRows.line(for: manifest(Self.virtual, state: .materializing(taskID: UUID()))),
-                       "Uses reads from run", "a crashed run reads as virtual")
+        XCTAssertEqual(FASTQStorageInspectorRows.row(for: manifest(Self.virtual)), row("Reads from", "run"))
+        XCTAssertEqual(FASTQStorageInspectorRows.row(for: manifest(Self.virtual, root: "../../sample1.lungfishfastq")),
+                       row("Reads from", "sample1"), "an older path names the root the same way")
+        XCTAssertEqual(FASTQStorageInspectorRows.row(for: manifest(Self.virtual, state: .materializing(taskID: UUID()))),
+                       row("Reads from", "run"), "a crashed run reads as virtual")
     }
 
     func testABundleThatHoldsItsReadsSaysSo() {
-        XCTAssertEqual(FASTQStorageInspectorRows.line(for: manifest(.full(fastqFilename: "reads.fastq"), root: ".")), "Reads stored here")
-        XCTAssertEqual(FASTQStorageInspectorRows.line(for: manifest(.fullPaired(r1Filename: "R1.fastq", r2Filename: "R2.fastq"), root: ".")),
-                       "Reads stored here")
+        XCTAssertEqual(FASTQStorageInspectorRows.row(for: manifest(.full(fastqFilename: "reads.fastq"), root: ".")),
+                       row("Reads", "Stored here"))
+        XCTAssertEqual(FASTQStorageInspectorRows.row(for: manifest(.fullPaired(r1Filename: "R1.fastq", r2Filename: "R2.fastq"), root: ".")),
+                       row("Reads", "Stored here"))
     }
 
     func testAGroupOfBarcodesShowsNoRow() {
-        XCTAssertNil(FASTQStorageInspectorRows.line(for: manifest(.demuxGroup(barcodeCount: 12))))
+        XCTAssertNil(FASTQStorageInspectorRows.row(for: manifest(.demuxGroup(barcodeCount: 12))))
     }
 }

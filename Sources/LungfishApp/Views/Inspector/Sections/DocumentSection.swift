@@ -1454,7 +1454,7 @@ public struct DocumentSection: View {
                 }
                 // Reads per amplicon, Amplicons and Seed of a Downsample per Amplicon child.
                 AmpliconDownsampleInspectorRowsView(operation: manifest.operation)
-                // Reads stored here, or Uses reads from <sample>.
+                // Reads: Stored here, or Reads from: <sample>.
                 FASTQStorageInspectorRowsView(manifest: manifest)
 
                 // Command block (scrollable monospace with copy button)
