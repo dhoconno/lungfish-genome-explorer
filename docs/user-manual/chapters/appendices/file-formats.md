@@ -532,7 +532,7 @@ A bundle saved in your own project adds an optional `primers.fasta` holding the 
 
 A designed scheme also carries `attachments/design-reference.fasta`, the [design reference](../../GLOSSARY.md#design-reference) its primer coordinates are written against. Reads must be mapped to that sequence before the scheme can trim them. **Save as Primer Scheme…** in the primer analysis viewer writes it, as [Reviewing and Ordering Primers](../10-primer-design/05-reviewing-and-ordering-primers.md) shows.
 
-LGE ships eight SARS-CoV-2 schemes, listed in [Shipped schemes](primer-schemes.md#shipped-schemes).
+LGE ships 96 built-in schemes. [Shipped schemes](primer-schemes.md#shipped-schemes) lists the eight SARS-CoV-2 kit schemes among them and counts how many each tool can use.
 
 Import a vendor or lab scheme of your own through **File > Import Center…**, which needs a project window open and frontmost, and the resulting bundle lands in `Primer Schemes/`. It is then offered by the Primer Trim dialog, which opens from the Inspector's Primer Trim tab with an alignment selected, as [Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md) shows. See [Primer Scheme Bundles](primer-schemes.md) for the manifest field by field.
 

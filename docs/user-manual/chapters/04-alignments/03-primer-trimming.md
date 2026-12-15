@@ -41,7 +41,7 @@ Given the scheme, LGE runs the trimmer from [iVar](../../GLOSSARY.md#ivar), an a
 
 LGE writes the clipped reads to a new [alignment track](../../GLOSSARY.md#alignment-track) beside the original, so the untrimmed alignment stays available for comparison. If you mapped amplicon reads and variant calling is next, trim now.
 
-This chapter uses a SARS-CoV-2 dataset, because every primer scheme that ships with LGE is a SARS-CoV-2 scheme. A human or macaque amplicon panel trims the same way once its scheme is in the project, whether you import a kit's BED file, as [Primer Scheme Bundles](../appendices/primer-schemes.md#building-a-scheme-from-a-bed-file) shows, or save a scheme you designed in LGE, as [Trimming with a designed scheme](#trimming-with-a-designed-scheme) explains.
+This chapter uses a SARS-CoV-2 dataset and one of the eight SARS-CoV-2 kit schemes that [Shipped schemes](../appendices/primer-schemes.md#shipped-schemes) lists. The 96 built-in schemes also cover other organisms, and the menu groups them under a heading for each. A human or macaque amplicon panel trims the same way once its scheme is in the project, whether you import a kit's BED file, as [Primer Scheme Bundles](../appendices/primer-schemes.md#building-a-scheme-from-a-bed-file) shows, or save a scheme you designed in LGE, as [Trimming with a designed scheme](#trimming-with-a-designed-scheme) explains.
 
 LGE uses the same kind of ruler in an already-open human alignment and a separate, already-open SARS-CoV-2 alignment. The positions are coordinates on the reference named in each view.
 
@@ -145,7 +145,7 @@ Check the trim rate first, because it tells you whether the scheme was right. A 
 
 A wrong scheme is silent. The same alignment trimmed with the ARTIC SARS-CoV-2 V3 scheme, a real scheme for a different protocol, ran to completion with no error or warning. Its trim rate was only 22.1 percent, and most reads started outside every primer region. Nothing in the window flags this, so the trim rate in the log is your only check. Read it every time.
 
-Confirm the reference the scheme was built against. Each scheme's manifest names an accession and may list equivalent ones. All eight bundled schemes name both `MN908947.3` and `NC_045512.2`, which are the same SARS-CoV-2 genome deposited twice, once by the submitting group and once in NCBI's curated reference collection. An alignment mapped to either one works with any bundled scheme. A scheme you imported yourself names only the accessions you gave it, so a BAM whose sequence carries a different name will not match.
+Confirm the reference the scheme was built against. Each scheme's manifest names an accession and may list equivalent ones. All eight SARS-CoV-2 kit schemes in [Shipped schemes](../appendices/primer-schemes.md#shipped-schemes) name both `MN908947.3` and `NC_045512.2`, which are the same SARS-CoV-2 genome deposited twice, once by the submitting group and once in NCBI's curated reference collection. An alignment mapped to either one works with any of those eight. Any other scheme, whether it is one of the other built-in schemes or one you imported yourself, names only the accessions its manifest gives, so a BAM whose sequence carries a different name will not match.
 
 Finally, confirm the new track sits beside the untrimmed one rather than replacing it, and that you carry the trimmed track into iVar variant calling. If the Call Variants dialog's primer-trim checkbox is empty there, the wrong track is selected.
 
