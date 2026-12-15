@@ -187,6 +187,33 @@ final class FASTQBatchExportNameTests: XCTestCase {
         )
     }
 
+    /// The nested Subsample children of two samples (lane L10) export to two files named `<sample>-<child>.fastq.gz`, each
+    /// with its own reads. Each child sits where the planner puts the result of a Subsample of one sample.
+    func testTheNestedSubsampleChildrenOfTwoSamplesExportToTwoFiles() async throws {
+        var sources: [AppDelegate.FASTQBatchExportSource] = []
+        for (index, sample) in ["S1", "S2"].enumerated() {
+            let sampleURL = root.appendingPathComponent("project/\(sample).lungfishfastq", isDirectory: true)
+            try FileManager.default.createDirectory(at: sampleURL, withIntermediateDirectories: true)
+            let launch = FASTQOperationLaunchRequest.derivative(
+                request: .subsampleCount(index + 1), inputURLs: [sampleURL], outputMode: .perInput
+            )
+            let planned = try XCTUnwrap(FASTQOperationPlanner.nestedResultBundleURL(for: launch))
+            let child = try makeChild(sample: sample, container: "derivatives",
+                                      child: planned.deletingPathExtension().lastPathComponent, readCount: index + 1)
+            XCTAssertEqual(child.standardizedFileURL.path, planned.standardizedFileURL.path)
+            sources.append(AppDelegate.FASTQBatchExportSource(bundleURL: child, isDerived: true, title: "Subsample by count"))
+        }
+        let names = ["S1-subsampleCount.fastq.gz", "S2-subsampleCount.fastq.gz"]
+        XCTAssertEqual(AppDelegate.fastqBatchExportFilenames(for: sources), names)
+
+        let run = await runBatch(sources, answer: .keepBoth)
+        XCTAssertTrue(run.questions.isEmpty, "the folder holds neither name, so nothing is asked")
+        XCTAssertEqual(try folderFiles(), names)
+        XCTAssertEqual(try readCount(names[0]), 1)
+        XCTAssertEqual(try readCount(names[1]), 2)
+        XCTAssertEqual(try alertCount(XCTUnwrap(run.results)), 2)
+    }
+
     /// Several-file and single-file bundles are not derived, so each keeps the name a single export suggests, and a
     /// bundle of the same name in a second folder takes `-2`. Each source keeps its own file.
     func testSameNamedPhysicalBundlesInTwoFoldersGetDistinctNames() throws {
