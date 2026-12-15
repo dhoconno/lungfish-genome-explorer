@@ -36,10 +36,13 @@ extension FASTQOperationToolID {
 extension FASTQOperationPlanner {
     /// The sample a result nests under: the one reads bundle of a per-input run of a request that
     /// ``FASTQDerivativeRequest/nestsUnderItsInput``. Nil for every other run, whose result goes to the launch's folder.
+    /// The input keeps its own path form. `standardizedFileURL` drops `/private` from a path that exists, so a sample
+    /// under `/private/var` would give a result path that no longer shares its project's prefix, and the recorded
+    /// command would replay into a folder of another form (FASTQDialogRowCommandReplayTests).
     static func nestedResultParent(for request: FASTQOperationLaunchRequest) -> URL? {
         guard case .derivative(let derivative, let inputURLs, .perInput) = request, derivative.nestsUnderItsInput,
               inputURLs.count == 1, let input = inputURLs.first, FASTQBundle.isBundleURL(input) else { return nil }
-        return input.standardizedFileURL
+        return input
     }
 
     /// The folder a nesting run works and publishes in, the sample's `derivatives/`, which replaces the project's
