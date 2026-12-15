@@ -336,6 +336,19 @@ extension RunSubcommand {
         // with it. The samplesheet viralrecon reads is kept in the bundle.
         // Nextflow also reads the staged annotation in place of the caller's.
         var launchRequest = request.replacing(params: ViralReconAnnotationStaging.launchParams(request.params, using: stagedAnnotation))
+        // PRIMER-BED-NO-STRAND-WRONG-TRIM on this command's path (L6 review BIO backlog 5). iVar matches a primer of no
+        // strand at either end of a read, so a primer BED with such a line reaches the engine as a copy with the strand
+        // each primer's name gives, as the wizard stages a scheme. A line whose name gives none was refused before anything
+        // was written (`requireViralReconPrimerBED`). The records keep the caller's file.
+        if let given = launchRequest.params["primer_bed"], !given.isEmpty, !given.contains("://"),
+           let withStrands = try recordingFailure({
+               try ViralReconPrimerStager.primerBEDWithStrandsFromNames(at: URL(fileURLWithPath: given), in: stagingRoot.root)
+           }) {
+            var params = launchRequest.params
+            params["primer_bed"] = withStrands.path
+            launchRequest = launchRequest.replacing(params: params)
+            output.info(PrimerSchemeResolver.strandsFromNamesNote)
+        }
         if let samples = resolvedInputs.illuminaSamples, pairingDecisions.contains(where: \.needsSplit) {
             let splitRoot = stagingRoot.root.appendingPathComponent(
                 ViralReconReadPairing.splitDirectoryName,
@@ -608,7 +621,15 @@ extension RunSubcommand {
               !value.lowercased().hasSuffix(".gz") else { return }
         let url = URL(fileURLWithPath: value).standardizedFileURL
         guard FileManager.default.fileExists(atPath: url.path) else { throw CLIError.inputFileNotFound(path: url.path) }
-        if let words = ViralReconPrimerSchemePolicy.runRefusal(primerBEDAt: url) {
+        // A run that names its own reference, `fasta` or a `genome` other than MN908947.3, is checked against that
+        // reference by the pipeline's own contig check, and the refusal of another genome speaks of MN908947.3 only. A
+        // primer with no strand and no direction in its name is refused whatever the reference (L6 review BIO SF1).
+        func given(_ key: String) -> String? {
+            params[key].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        let ownReference = given("fasta") != nil
+            || given("genome").map { $0 != ViralReconReferenceCatalog.canonicalAccession } == true
+        if let words = ViralReconPrimerSchemePolicy.runRefusal(primerBEDAt: url, ownReference: ownReference) {
             throw CLIError.validationFailed(errors: [words])
         }
     }

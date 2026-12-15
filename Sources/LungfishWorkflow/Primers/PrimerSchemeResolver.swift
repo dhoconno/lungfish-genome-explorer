@@ -252,12 +252,30 @@ public enum PrimerSchemeResolver {
     /// with the strand its name gives (``lineWithStrandFromName(_:)``, PRIMER-BED-NO-STRAND-WRONG-TRIM).
     private static func rewriteBED(source: URL, from: String, to newName: String, fillStrands: Bool) throws -> URL {
         let input = try String(contentsOf: source, encoding: .utf8)
+        let rewritten = rewrittenBEDText(input, renaming: (from, newName), fillStrands: fillStrands)
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("primers-\(UUID().uuidString).bed")
+        try rewritten.write(to: tmp, atomically: true, encoding: .utf8)
+        return tmp
+    }
+
+    /// The BED file text `text` with the strand each primer line of no strand gets from its name, as ``resolve(bundle:targetReferenceName:sameSequenceAs:)``
+    /// stages a scheme (PRIMER-BED-NO-STRAND-WRONG-TRIM), and no name renamed. Line ends are kept as
+    /// ``rewriteBED(source:from:to:fillStrands:)`` keeps them, so a lone `\r` becomes `\n`. A line whose name gives no
+    /// direction is kept as it is, so a caller refuses such a line first (``strandlessPrimerLines(in:)``).
+    public static func bedTextWithStrandsFromNames(_ text: String) -> String {
+        rewrittenBEDText(text, renaming: nil, fillStrands: true)
+    }
+
+    /// The text ``rewriteBED(source:from:to:fillStrands:)`` writes: column 1 renamed where it reads `renaming.from`, and
+    /// with `fillStrands` the strand of each primer line that has none taken from its name.
+    private static func rewrittenBEDText(_ input: String, renaming: (from: String, to: String)?, fillStrands: Bool) -> String {
         let isLineEnd: (Character) -> Bool = { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
         var rewritten = ""
         for line in input.split(omittingEmptySubsequences: false, whereSeparator: isLineEnd) {
             var text = String(line)
-            if let tab = line.firstIndex(of: "\t"), line[..<tab] == from {
-                text = newName + line[tab...]
+            if let renaming, let tab = line.firstIndex(of: "\t"), line[..<tab] == renaming.from {
+                text = renaming.to + line[tab...]
             }
             rewritten += fillStrands ? lineWithStrandFromName(text) : text
             if line.endIndex < input.endIndex {
@@ -265,11 +283,7 @@ public enum PrimerSchemeResolver {
                 rewritten.append(lineEnd == "\r" ? "\n" : lineEnd)
             }
         }
-
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("primers-\(UUID().uuidString).bed")
-        try rewritten.write(to: tmp, atomically: true, encoding: .utf8)
-        return tmp
+        return rewritten
     }
 
     /// `true` when the file holds a `\r` byte that no `\n` byte follows. A file

@@ -127,6 +127,24 @@ public enum ViralReconPrimerStager {
         )
     }
 
+    /// The copy of a caller's primer BED that `workflow run nf-core/viralrecon` hands the engine in its place, or nil when
+    /// the caller's file goes as it is. iVar matches a primer line of no strand at either end of a read, so a BED with
+    /// such a line is copied into `directory` with the strand each primer's name gives, as ``stage(primerBundleURL:referenceFASTAURL:referenceName:destinationDirectory:)``
+    /// stages a scheme (PRIMER-BED-NO-STRAND-WRONG-TRIM, L6 review BIO backlog 5). A file that is not text, such as a
+    /// gzip BED, goes as it is. A line whose name gives no direction is refused before the run
+    /// (``ViralReconPrimerSchemePolicy/runRefusal(primerBEDAt:ownReference:)``), and is copied as it is.
+    public static func primerBEDWithStrandsFromNames(at source: URL, in directory: URL) throws -> URL? {
+        guard let text = try? String(contentsOf: source, encoding: .utf8),
+              PrimerSchemeResolver.strandlessPrimerLines(in: text).count > 0 else { return nil }
+        // The folder keeps the copy apart from the launch's other staged inputs, and the name has no space, as the
+        // pipeline's schema asks of a `.bed` path.
+        let folder = directory.appendingPathComponent("primer-strands", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let staged = folder.appendingPathComponent("primers.bed")
+        try PrimerSchemeResolver.bedTextWithStrandsFromNames(text).write(to: staged, atomically: true, encoding: .utf8)
+        return staged
+    }
+
     private static func isLineEnd(_ character: Character) -> Bool {
         character == "\n" || character == "\r\n" || character == "\r"
     }
