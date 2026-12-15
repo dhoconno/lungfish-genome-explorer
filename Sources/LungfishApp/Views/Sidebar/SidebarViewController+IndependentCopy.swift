@@ -68,9 +68,14 @@ extension SidebarViewController {
         panel.canCreateDirectories = true
         panel.directoryURL = projectURL ?? source.deletingLastPathComponent()
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            guard response == .OK, let chosen = panel.url else { return }
+            guard let self, response == .OK, let chosen = panel.url else { return }
             let destination = chosen.pathExtension == "lungfishfastq" ? chosen : chosen.appendingPathExtension("lungfishfastq")
-            self?.beginIndependentCopy(of: source, to: destination)
+            // A copy saved in the project writes into it, so it asks the project write gate. One saved elsewhere does not.
+            if DownloadImportRouting.shouldPreserveInPlace(downloadedURL: destination, projectURL: projectURL, workingDirectoryURL: nil),
+               !canWriteSidebarProjectOutputs(workflowName: "Save Independent Copy", targetURL: destination) {
+                return
+            }
+            beginIndependentCopy(of: source, to: destination)
         }
         if let window = view.window {
             panel.beginSheetModal(for: window, completionHandler: finish)
@@ -82,6 +87,8 @@ extension SidebarViewController {
     /// Gives the selected virtual bundle its own reads, in place.
     @objc func materializeSelectedSidebarItemInPlace(_ sender: Any?) {
         guard let item = selectedItems().first, item.type == .fastqBundle, let bundle = item.url else { return }
+        // It writes the reads and the manifest into the bundle, so it asks the project write gate first.
+        guard canWriteSidebarProjectOutputs(workflowName: "Materialize in Place", targetURL: bundle) else { return }
         beginMaterializeInPlace(of: bundle)
     }
 
@@ -134,6 +141,7 @@ extension SidebarViewController {
             )
             return
         }
+        let projectRoot = projectURL
         handle.set(Task.detached(priority: .userInitiated) {
             do {
                 let report: @Sendable (String) -> Void = { message in
@@ -143,16 +151,28 @@ extension SidebarViewController {
                     }
                 }
                 let bundle = try await work(report)
+                // A bundle handed on as ready goes to the importer of finished downloads, which keeps one in the
+                // project in place and selects it, and moves any other into the project. A copy saved elsewhere stays
+                // where the person chose, so it is only an output the row can reveal.
+                let keepInProject = DownloadImportRouting.shouldPreserveInPlace(
+                    downloadedURL: bundle, projectURL: projectRoot, workingDirectoryURL: nil
+                )
                 await MainActor.run {
-                    _ = OperationCenter.shared.complete(id: id, detail: doneDetail, bundleURLs: [bundle])
+                    if keepInProject {
+                        _ = OperationCenter.shared.complete(id: id, detail: doneDetail, bundleURLs: [bundle])
+                    } else {
+                        _ = OperationCenter.shared.completeCommitted(id: id, detail: doneDetail, outputURLs: [bundle])
+                    }
                 }
             } catch is CancellationError {
                 await MainActor.run { _ = OperationCenter.shared.acknowledgeCancellation(id: id) }
             } catch {
                 let words = error.localizedDescription
                 await MainActor.run {
-                    _ = OperationCenter.shared.fail(id: id, detail: words, errorMessage: words)
-                    Self.storageFailurePresenter(title, words)
+                    // After the person's Cancel the row settles as Cancelled and `fail` says so, so no alert follows.
+                    if OperationCenter.shared.fail(id: id, detail: words, errorMessage: words) {
+                        Self.storageFailurePresenter(title, words)
+                    }
                 }
             }
         })

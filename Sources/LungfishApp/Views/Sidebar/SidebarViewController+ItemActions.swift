@@ -157,6 +157,11 @@ extension SidebarViewController {
     /// manifest decode. Every other command is decided from the rows alone, so
     /// asking about it from a menu on the main thread never touches the disk.
     func canPerformSidebarItemAction(_ action: SidebarItemAction) -> Bool {
+        // The two storage commands join the context menu only, by the one rule that offers them. Their selectors are in
+        // no other menu, so the manifest is read only while a context menu is validated.
+        if action == .saveIndependentCopy || action == .materializeInPlace {
+            return Self.independentCopyActions(for: selectedItems()).contains(action)
+        }
         let readsManifest = action == .deleteVariantTracks || action == .reassemble
         return availableSidebarItemActions(for: selectedItems(), includingManifestChecks: readsManifest)
             .contains { $0.contains(action) }

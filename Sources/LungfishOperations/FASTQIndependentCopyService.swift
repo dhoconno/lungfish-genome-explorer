@@ -133,20 +133,14 @@ package struct FASTQIndependentCopyService: Sendable {
             try Self.syncFile(url)
         }
         let root = FASTQDerivedPayloadRoot.fullChildRoot(of: written.payload) ?? (".", written.members[0])
-        if var metadata {
-            // The statistics and counts describe the source's reads. The copy's reads are measured when it is opened.
-            metadata.computedStatistics = nil
-            metadata.seqkitStats = nil
-            metadata.recordedReadCount = nil
-            metadata.readClassification = manifest.readClassification
-            FASTQMetadataStore.save(metadata, for: staged.appendingPathComponent(written.members[0]))
-        }
+        let readClassification = Self.manifestRoles(of: manifest, namedFor: written.members[0])
+        Self.saveSidecar(metadata, roles: readClassification ?? written.roles, beside: staged.appendingPathComponent(written.members[0]))
         let copyName = Self.displayName(of: destination)
         let copy = FASTQDerivedBundleManifest(
             name: copyName, parentBundleRelativePath: ".", rootBundleRelativePath: root.0, rootFASTQFilename: root.1,
             payload: written.payload, lineage: manifest.lineage, operation: manifest.operation,
             cachedStatistics: manifest.cachedStatistics, pairingMode: manifest.pairingMode,
-            readClassification: manifest.readClassification, sequenceFormat: manifest.sequenceFormat,
+            readClassification: readClassification, sequenceFormat: manifest.sequenceFormat,
             provenance: manifest.provenance, payloadChecksums: PayloadChecksum(checksums: checksums),
             materializationState: .materialized(checksum: checksums[written.members[0]] ?? ""),
             qualityScoresArePlaceholders: placeholderScores
@@ -197,7 +191,10 @@ package struct FASTQIndependentCopyService: Sendable {
         if case .demuxGroup = manifest.payload { throw FASTQIndependentCopyError.noReadsOfItsOwn(name: name) }
         guard Self.isVirtual(manifest.payload) else { throw FASTQIndependentCopyError.alreadyHoldsItsReads(name: name) }
 
+        // As for a copy, the mark and the platform are asked before anything is written: the child keeps its parent
+        // pointer, but its run may be moved or deleted later and must not take the platform with it.
         let placeholderScores = FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: bundle)
+        let metadata = Self.effectiveMetadata(of: bundle, manifest: manifest)
         let scratch = bundle.appendingPathComponent(".materialize-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: scratch, withIntermediateDirectories: false)
         defer { try? fileManager.removeItem(at: scratch) }
@@ -212,12 +209,16 @@ package struct FASTQIndependentCopyService: Sendable {
             let isFASTA = manifest.sequenceFormat == .fasta || ["fasta", "fa", "fna"].contains(rebuilt.pathExtension.lowercased())
             let filename = isFASTA ? "reads.fasta" : "reads.fastq"
             let destination = bundle.appendingPathComponent(filename)
+            // The roles the materializer recorded beside the rebuilt file name that file, so they are read before the move.
+            let rebuiltRoles = Self.roles(FASTQMetadataStore.load(for: rebuilt)?.readClassification, namedFor: filename)
             do {
                 _ = try PortableRename.exclusive(rebuilt, to: destination)
             } catch let error as POSIXError where error.code == .EEXIST {
                 throw FASTQIndependentCopyError.readsFileExists(name: name, file: filename)
             }
             target = destination
+            let readClassification = Self.manifestRoles(of: manifest, namedFor: filename)
+            Self.saveSidecar(metadata, roles: readClassification ?? rebuiltRoles, beside: destination)
             let checksum = try PayloadChecksum.sha256Hex(fileAt: destination)
             try Self.syncFile(destination)
             Self.syncFolder(bundle)
@@ -228,7 +229,7 @@ package struct FASTQIndependentCopyService: Sendable {
                 rootBundleRelativePath: FASTQDerivedPayloadRoot.selfRootPath, rootFASTQFilename: filename,
                 payload: payload, lineage: manifest.lineage, operation: manifest.operation,
                 cachedStatistics: manifest.cachedStatistics, pairingMode: manifest.pairingMode,
-                readClassification: manifest.readClassification, batchOperationID: manifest.batchOperationID,
+                readClassification: readClassification, batchOperationID: manifest.batchOperationID,
                 sequenceFormat: manifest.sequenceFormat, provenance: manifest.provenance,
                 payloadChecksums: PayloadChecksum(checksums: [filename: checksum]),
                 materializationState: .materialized(checksum: checksum),
@@ -237,8 +238,11 @@ package struct FASTQIndependentCopyService: Sendable {
             try FASTQBundle.publishDerivedManifest(materialized, in: bundle)
             Self.syncFolder(bundle)
         } catch {
-            // The virtual child as it was: its manifest back, and none of the reads this run wrote.
-            if let target { try? fileManager.removeItem(at: target) }
+            // The virtual child as it was: its manifest back, and none of the reads or the sidecar this run wrote.
+            if let target {
+                try? fileManager.removeItem(at: target)
+                FASTQMetadataStore.delete(for: target)
+            }
             try? FASTQBundle.publishDerivedManifest(manifest, in: bundle)
             throw error
         }
@@ -247,25 +251,30 @@ package struct FASTQIndependentCopyService: Sendable {
 
     // MARK: - Reads
 
-    /// The reads of `source` as files of `staged`, and the payload that names them. A virtual source is rebuilt by the
-    /// materializer, which checks its root. A full source is copied as it is, member by member.
+    /// The reads of `source` as files of `staged`, the payload that names them, and the read roles recorded beside the
+    /// first of them. A virtual source is rebuilt by the materializer, which checks its root and records the roles of
+    /// a child of a mixed bundle beside the rebuilt file. A full source is copied as it is, member by member.
     private func writeReads(
         of source: URL, manifest: FASTQDerivedBundleManifest, into staged: URL, scratch: URL,
         progress: (@Sendable (String) -> Void)?
-    ) async throws -> (payload: FASTQDerivativePayload, members: [String]) {
+    ) async throws -> (payload: FASTQDerivativePayload, members: [String], roles: ReadClassification?) {
         let fileManager = FileManager.default
         let name = Self.displayName(of: source)
+        /// The roles beside a member of a full source, which keeps its name in the copy.
+        func memberRoles(_ filename: String) -> ReadClassification? {
+            FASTQMetadataStore.load(for: source.appendingPathComponent(filename))?.readClassification
+        }
         switch manifest.payload {
         case .full(let filename):
             try Self.copyMember(filename, of: source, to: staged, progress: progress)
-            return (manifest.payload, [filename])
+            return (manifest.payload, [filename], memberRoles(filename))
         case .fullFASTA(let filename):
             try Self.copyMember(filename, of: source, to: staged, progress: progress)
-            return (manifest.payload, [filename])
+            return (manifest.payload, [filename], memberRoles(filename))
         case .fullPaired(let r1, let r2):
             try Self.copyMember(r1, of: source, to: staged, progress: progress)
             try Self.copyMember(r2, of: source, to: staged, progress: progress)
-            return (manifest.payload, [r1, r2])
+            return (manifest.payload, [r1, r2], memberRoles(r1))
         case .subset, .trim, .demuxedVirtual, .orientMap:
             try fileManager.createDirectory(at: scratch, withIntermediateDirectories: true)
             progress?("Rebuilding the reads of “\(name)”\u{2026}")
@@ -273,8 +282,10 @@ package struct FASTQIndependentCopyService: Sendable {
             try Task.checkCancellation()
             let isFASTA = manifest.sequenceFormat == .fasta || ["fasta", "fa", "fna"].contains(rebuilt.pathExtension.lowercased())
             let filename = isFASTA ? "reads.fasta" : "reads.fastq"
+            // The roles name the scratch file, so they are read before the move and named for the copy's file.
+            let roles = Self.roles(FASTQMetadataStore.load(for: rebuilt)?.readClassification, namedFor: filename)
             try fileManager.moveItem(at: rebuilt, to: staged.appendingPathComponent(filename))
-            return (isFASTA ? .fullFASTA(fastaFilename: filename) : .full(fastqFilename: filename), [filename])
+            return (isFASTA ? .fullFASTA(fastaFilename: filename) : .full(fastqFilename: filename), [filename], roles)
         case .fullMixed:
             throw FASTQIndependentCopyError.unsupportedPayload(name: name)
         case .demuxGroup:
@@ -319,19 +330,62 @@ package struct FASTQIndependentCopyService: Sendable {
 
     // MARK: - Metadata and durability
 
-    /// The sidecar of the first of the bundle and its root that records a platform, else the first that has one.
+    /// The sidecar facts the new reads file takes: the first of the bundle, its parents and its root that records a
+    /// platform, else the first that has a sidecar.
+    ///
+    /// A sidecar beside the bundle's own reads travels whole, since a person's own choices there outrank the scan. The
+    /// sidecar of a parent or the root describes another file (its download, its size, how it was stored), so only its
+    /// platform facts travel (BIO review SF1). Parents are walked as ``FASTQLongReadRule/recordedPlatform(of:)`` walks
+    /// them, so the platform a reader finds today is the one the new file keeps.
     private static func effectiveMetadata(of source: URL, manifest: FASTQDerivedBundleManifest) -> PersistedFASTQMetadata? {
-        var bundles = [source]
+        var bundles = [source] + FASTQLongReadRule.ancestors(of: source)
         let root = FASTQBundle.resolveBundle(relativePath: manifest.rootBundleRelativePath, from: source).standardizedFileURL
-        if root != source { bundles.append(root) }
+        if !bundles.contains(where: { $0.standardizedFileURL.path == root.path }) { bundles.append(root) }
         var first: PersistedFASTQMetadata?
-        for bundle in bundles {
+        for (index, bundle) in bundles.enumerated() {
             guard let fastq = FASTQBundle.resolvePrimarySequenceURL(for: bundle),
-                  let metadata = FASTQMetadataStore.load(for: fastq) else { continue }
+                  let found = FASTQMetadataStore.load(for: fastq),
+                  let metadata = index == 0 ? found : platformFacts(of: found) else { continue }
             if metadata.sequencingPlatform != nil { return metadata }
             first = first ?? metadata
         }
         return first
+    }
+
+    /// The facts of another file's sidecar that say how the reads were sequenced, or nil when it records none.
+    private static func platformFacts(of found: PersistedFASTQMetadata) -> PersistedFASTQMetadata? {
+        var facts = PersistedFASTQMetadata()
+        facts.sequencingPlatform = found.sequencingPlatform
+        facts.platformAssignment = found.platformAssignment
+        facts.assemblyReadType = found.assemblyReadType
+        facts.sequencerInstrument = found.sequencerInstrument
+        let recordsNone = facts.sequencingPlatform == nil && facts.platformAssignment == nil
+            && facts.assemblyReadType == nil && facts.sequencerInstrument == nil
+        return recordsNone ? nil : facts
+    }
+
+    /// `roles` with every entry naming `filename`, the one file a rebuilt virtual child is stored in.
+    private static func roles(_ roles: ReadClassification?, namedFor filename: String) -> ReadClassification? {
+        guard let roles else { return nil }
+        return ReadClassification(files: roles.files.map { .init(filename: filename, role: $0.role, readCount: $0.readCount) })
+    }
+
+    /// The manifest's roles for the bundle's new manifest. A full source keeps its members' names, so its roles stay as
+    /// they are. A virtual source's reads become the one file `filename`, so its roles are named for it.
+    private static func manifestRoles(of manifest: FASTQDerivedBundleManifest, namedFor filename: String) -> ReadClassification? {
+        isVirtual(manifest.payload) ? roles(manifest.readClassification, namedFor: filename) : manifest.readClassification
+    }
+
+    /// Writes the sidecar of a new reads file: the facts that travel, with the statistics and counts cleared (they
+    /// describe the source's reads, and the new file is measured when it is opened), and the read roles. Nothing is
+    /// written when there is neither.
+    private static func saveSidecar(_ metadata: PersistedFASTQMetadata?, roles: ReadClassification?, beside fastq: URL) {
+        guard var sidecar = metadata ?? (roles == nil ? nil : PersistedFASTQMetadata()) else { return }
+        sidecar.computedStatistics = nil
+        sidecar.seqkitStats = nil
+        sidecar.recordedReadCount = nil
+        sidecar.readClassification = roles
+        FASTQMetadataStore.save(sidecar, for: fastq)
     }
 
     private static func syncFile(_ url: URL) throws {
@@ -368,9 +422,13 @@ package struct FASTQIndependentCopyService: Sendable {
             toolName: "lungfish", toolVersion: WorkflowRun.currentAppVersion
         )
         .argv(argv)
-        .reproducibleCommand(equivalent.map(shellQuoted).joined(separator: " "))
         .options(explicit: settings, defaults: [:], resolved: settings)
         .runtime(ProvenanceRuntimeIdentity(executablePath: argv[0], condaEnvironment: nil))
+        // `fastq materialize` writes one file, so it is the copy's command only when the copy holds one. A paired copy
+        // keeps R1 and R2 as they were, which no command of its own writes (BIO review SF2).
+        if members.count == 1 {
+            builder = builder.reproducibleCommand(equivalent.map(shellQuoted).joined(separator: " "))
+        }
         builder = try builder.input(source.appendingPathComponent(FASTQBundle.derivedManifestFilename), format: nil, role: .input)
         for member in members {
             let format: FileFormat = member.contains(".fa") ? .fasta : .fastq
