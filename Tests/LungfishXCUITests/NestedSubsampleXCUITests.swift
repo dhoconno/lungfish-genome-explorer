@@ -95,7 +95,9 @@ final class NestedSubsampleXCUITests: XCTestCase {
     }
 
     /// The optional Update Tools sheet that a launch with the account's tool store can show, as
-    /// `DemuxDualAnchorXCUITests` meets it: Later, or a failure when the update is required.
+    /// `DemuxDualAnchorXCUITests` meets it: Later, or a failure when the update is required. On the main actor, as the
+    /// robot is, like the test that calls it.
+    @MainActor
     private func dismissUpdateToolsSheet(_ robot: ReleaseAppSmokeRobot, waiting seconds: TimeInterval) -> Bool {
         let app = robot.app
         let heading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@",
@@ -111,6 +113,7 @@ final class NestedSubsampleXCUITests: XCTestCase {
     }
 
     /// Tools > Search & Subsetting > Subsample by Count… on the bundle selected in the sidebar.
+    @MainActor
     private func openSubsampleByCount(_ robot: ReleaseAppSmokeRobot) -> Bool {
         let app = robot.app
         let tools = app.menuBars.menuBarItems["Tools"]
@@ -132,6 +135,7 @@ final class NestedSubsampleXCUITests: XCTestCase {
     }
 
     /// The Count field, found to the right of its label, set and read back.
+    @MainActor
     private func setCount(_ robot: ReleaseAppSmokeRobot, to text: String) -> Bool {
         let app = robot.app
         let title = app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", "Count", "Count")).firstMatch
@@ -152,6 +156,7 @@ final class NestedSubsampleXCUITests: XCTestCase {
         return true
     }
 
+    @MainActor
     private func run(_ robot: ReleaseAppSmokeRobot) -> Bool {
         let app = robot.app
         guard let run = robot.firstOf([app.sheets.buttons["Run"].firstMatch, app.dialogs.buttons["Run"].firstMatch,
