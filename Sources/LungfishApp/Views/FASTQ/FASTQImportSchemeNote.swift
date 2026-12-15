@@ -45,7 +45,7 @@ final class FASTQImportSchemeNote: NSStackView {
         reasonsLabel.font = .systemFont(ofSize: 11)
         reasonsLabel.textColor = .secondaryLabelColor
         reasonsLabel.maximumNumberOfLines = 0
-        reasonsLabel.preferredMaxLayoutWidth = 500
+        reasonsLabel.preferredMaxLayoutWidth = 380 // The sheet is 560 wide with 20 margins, under a label column of 130 + 8.
         reasonsLabel.isHidden = true
 
         let line = NSStackView(views: [countLabel, linkButton])
@@ -78,5 +78,7 @@ final class FASTQImportSchemeNote: NSStackView {
         isExpanded.toggle()
         reasonsLabel.isHidden = !isExpanded
         linkButton.setAccessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+        NSAccessibility.post(element: linkButton, notification: .valueChanged)
+        onToggle?()
     }
 }

@@ -99,6 +99,7 @@ final class FASTQImportAmpliconDownsampleControls: NSStackView, NSTextFieldDeleg
         addArrangedSubview(FASTQImportSheetLayout.labelledRow(nil, [schemeNote]))
         addArrangedSubview(FASTQImportSheetLayout.labelledRow(nil, [referenceButton, referenceLabel]))
         addArrangedSubview(statusLabel)
+        schemeNote.onToggle = { [weak self] in self?.refresh() }
         refresh()
         schemeLoad = Task { [weak self] in await self?.narrowSchemes() }
     }
