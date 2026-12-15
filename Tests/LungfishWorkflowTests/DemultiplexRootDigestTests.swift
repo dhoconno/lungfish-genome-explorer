@@ -181,6 +181,61 @@ final class DemultiplexRootDigestTests: XCTestCase {
         XCTAssertEqual(output, Self.rebuilt(from: Self.sameSizeOtherReads), "no digest, no check, as before")
     }
 
+    /// Review L8 SWIFT SF1. A root whose reads file is a link to the original is sized by the original, as the digest
+    /// was taken through the link. The link's own size refused an unchanged root as changed.
+    func testASymlinkedRootFileIsCheckedByItsTargetNotByTheLink() async throws {
+        let original = root.appendingPathComponent("original.fastq")
+        try Self.fastq(Self.runReads).write(to: original, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: rootReads.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: rootReads, withDestinationURL: original)
+        let barcode = try makeBarcode(withDigest: true)
+
+        let output = try String(contentsOf: try await materialize(barcode), encoding: .utf8)
+        XCTAssertEqual(output, Self.rebuilt(from: Self.runReads), "an unchanged root behind a link rebuilds")
+
+        try FileManager.default.removeItem(at: work)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try Self.fastq(Self.sameSizeOtherReads).write(to: original, atomically: true, encoding: .utf8)
+        let words = await refusalWords(barcode)
+        XCTAssertEqual(words, Self.refusal, "a changed original behind the link is still refused")
+        XCTAssertEqual(try writtenReads(), [])
+    }
+
+    /// Review L8 BIO SF3. A root file that is gone, deleted or on a drive that is not connected, has not changed, and
+    /// demultiplexing again is the wrong advice for it. The words say which file cannot be found.
+    func testAMissingRootFileIsReportedAsMissingNotAsChanged() async throws {
+        try writeRoot(Self.runReads)
+        let barcode = try makeBarcode(withDigest: true)
+        try FileManager.default.removeItem(at: rootReads)
+
+        let words = await refusalWords(barcode)
+
+        XCTAssertEqual(
+            words,
+            "The reads of “barcode01” cannot be rebuilt: the file “reads.fastq” of its source “run” cannot be found. "
+                + "Connect the drive that holds it, or restore the file."
+        )
+        XCTAssertEqual(try writtenReads(), [])
+    }
+
+    /// A link whose original is gone, as on a drive that is not connected, is a missing file too.
+    func testARootFileLinkedToAnOriginalThatIsGoneIsReportedAsMissing() async throws {
+        let original = root.appendingPathComponent("original.fastq")
+        try Self.fastq(Self.runReads).write(to: original, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: rootReads.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: rootReads, withDestinationURL: original)
+        let barcode = try makeBarcode(withDigest: true)
+        try FileManager.default.removeItem(at: original)
+
+        let words = await refusalWords(barcode)
+
+        XCTAssertEqual(
+            words,
+            "The reads of “barcode01” cannot be rebuilt: the file “reads.fastq” of its source “run” cannot be found. "
+                + "Connect the drive that holds it, or restore the file."
+        )
+    }
+
     func testTheDigestSurvivesDecodingAndEncodingAndAnOlderManifestHasNone() async throws {
         try writeRoot(Self.runReads)
         let withDigest = try makeBarcode(withDigest: true)
@@ -308,5 +363,65 @@ final class DemultiplexRootDigestTests: XCTestCase {
         )
 
         try assertRecordsDigest(of: [("chunks/run_0.fastq", first), ("chunks/run_1.fastq", second)], in: bundles)
+    }
+
+    // MARK: - Demultiplexing records the digest (exact route, review L8 BIO SF2)
+
+    /// The exact route writes its barcodes (`DemultiplexingPipeline.swift`, the sample manifests) and its unassigned
+    /// reads apart from the exact-bare route, so each writer is held here. The kit and reads are those of
+    /// `DemultiplexStoredStatisticsTests.testTheExactRouteStoresTheCountedStatisticsOfEverySampleAndTheUnassignedReads`.
+    func testTheExactRouteRecordsTheRootDigestInEveryBarcodeAndTheUnassignedReads() async throws {
+        typealias Fixture = DemultiplexStoredStatisticsTests
+        let forwardA = "ACGTTCAGGATCCTAGCATGCGAT", reverseA = "TTGACCGGTAACGTCAGTCAGGCA"
+        let forwardB = "GATCCAGTTGCAAGTCGGATCTAG", reverseB = "CCTAGGTTCAAGCTGACTGGATCC"
+        let rc = PlatformAdapters.reverseComplement
+        var reads: [(id: String, sequence: String)] = []
+        for (index, insert) in [40, 50, 60].enumerated() {
+            reads.append(("a\(index)", forwardA + Fixture.bases(insert, seed: index) + rc(reverseA)))
+            reads.append(("b\(index)", forwardB + Fixture.bases(insert + 5, seed: 10 + index) + rc(reverseB)))
+            reads.append(("u\(index)", Fixture.bases(90 + 6 * index, seed: 20 + index)))
+        }
+        let text = Fixture.fastq(reads)
+        let bundle = project.appendingPathComponent("exact.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        try text.write(to: bundle.appendingPathComponent("reads.fastq"), atomically: true, encoding: .utf8)
+        let kit = BarcodeKitDefinition(
+            id: "root-digest-asymmetric", displayName: "Root digest asymmetric", vendor: "pacbio", platform: .pacbio,
+            kitType: .custom, isDualIndexed: true, pairingMode: .fixedDual,
+            barcodes: [
+                BarcodeEntry(id: "bcA", i7Sequence: forwardA, i5Sequence: reverseA),
+                BarcodeEntry(id: "bcB", i7Sequence: forwardB, i5Sequence: reverseB),
+            ]
+        )
+        let assignments = [
+            FASTQSampleBarcodeAssignment(
+                sampleID: "SampleA", sampleName: "Sample A", forwardBarcodeID: "bcA", forwardSequence: forwardA,
+                reverseBarcodeID: nil, reverseSequence: reverseA, metadata: [:]
+            ),
+            FASTQSampleBarcodeAssignment(
+                sampleID: "SampleB", sampleName: "Sample B", forwardBarcodeID: "bcB", forwardSequence: forwardB,
+                reverseBarcodeID: nil, reverseSequence: reverseB, metadata: [:]
+            ),
+        ]
+
+        let result = try await DemultiplexingPipeline().run(
+            config: DemultiplexConfig(
+                inputURL: bundle.appendingPathComponent("reads.fastq"),
+                sourceBundleURL: bundle,
+                barcodeKit: kit,
+                outputDirectory: project.appendingPathComponent("exact-out", isDirectory: true),
+                symmetryMode: .asymmetric,
+                sampleAssignments: assignments,
+                rootBundleURL: bundle,
+                rootFASTQFilename: "reads.fastq",
+                inputSequenceFormat: .fastq,
+                minimumInsert: 20
+            ),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(result.outputBundleURLs.count, 2, "one bundle for each sample")
+        let unassigned = try XCTUnwrap(result.unassignedBundleURL, "the unassigned reads are kept")
+        try assertRecordsDigest(of: [("reads.fastq", text)], in: result.outputBundleURLs + [unassigned])
     }
 }
