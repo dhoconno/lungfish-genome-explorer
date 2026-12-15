@@ -22,7 +22,28 @@ extension AffectedResults {
             whatToDo: "If so, run the primer trim again with this version, then call the variants again from the new alignment.",
             fixCommit: "1199cbc64"
         ),
+        // L6 fix review BIO SF2 (PRIMER-BED-CR-IVAR on the command path). The row of the staged copy (VIRALRECON-PRIMER-BED-CR,
+        // ``sweep20261128Rows``) ends at 15288, but `lungfish workflow run nf-core/viralrecon` gave iVar a caller's BED with
+        // lone CR ends as it was until the L6 second fix round's d1909560f (18581). Its record names the caller's file, so
+        // ``stagedAPrimerBEDWithACarriageReturn(_:)`` reads any primer BED input for a lone CR, and the row keeps to such a
+        // record (``isRuledOut(_:by:)``).
+        AffectedResultRow(
+            backlogID: "VIRALRECON-PRIMER-BED-CR-CLI", kinds: [.viralReconPrimerBEDWithCR], firstBuild: 15289, lastBuild: 18532,
+            sentence: "This run's primer BED file has old Mac line ends, and the lungfish command that ran it gave the file to "
+                + "iVar as it was, so iVar trimmed only the first primer and left the others on the reads, with no warning.",
+            whatToDo: "Run Viral Recon again with this version.",
+            fixCommit: "d1909560f"
+        ),
     ]
+
+    /// Whether a Viral Recon record names a primer BED input that holds a CR byte no LF byte follows, which iVar reads as
+    /// one primer (PRIMER-BED-CR-IVAR). A CRLF file is read line by line, and a file that is gone gives no.
+    static func namedAPrimerBEDWithALoneCarriageReturn(_ envelope: ProvenanceEnvelope) -> Bool {
+        envelope.files.contains {
+            $0.role == .input && ($0.format == .bed || $0.path.hasSuffix(".bed"))
+                && PrimerSchemeResolver.hasLoneCarriageReturn(URL(fileURLWithPath: $0.path))
+        }
+    }
 
     /// The kinds of a BAM primer trim, whose rows a variant track called from the trimmed BAM carries.
     static let bamPrimerTrimKinds: Set<AffectedResultKind> = [
