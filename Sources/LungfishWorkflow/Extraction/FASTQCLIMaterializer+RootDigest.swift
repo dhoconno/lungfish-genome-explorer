@@ -18,7 +18,17 @@ extension FASTQCLIMaterializer {
         rootBundleURL: URL
     ) throws -> Task<FASTQRootDigest, Error>? {
         guard let recorded = manifest.rootDigest, recorded.isCheckable else { return nil }
-        let urls = (try? FASTQBundle.rootSequenceURLs(rootFASTQFilename: manifest.rootFASTQFilename, in: rootBundleURL)) ?? []
+        // A file that is gone, deleted or on a drive that is not connected, has not changed, and demultiplexing again
+        // is the wrong advice for it (review L8 BIO SF3). Any other error of the root's paths is the rebuild's own.
+        let urls: [URL]
+        do {
+            urls = try FASTQBundle.rootSequenceURLs(rootFASTQFilename: manifest.rootFASTQFilename, in: rootBundleURL)
+        } catch FASTQBundlePathError.missingMember(_, let path) {
+            throw Self.rootFileMissing(manifest, rootBundleURL: rootBundleURL, file: path)
+        }
+        if let missing = urls.first(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
+            throw Self.rootFileMissing(manifest, rootBundleURL: rootBundleURL, file: missing.lastPathComponent)
+        }
         guard recorded.sizesMatch(urls) else {
             throw Self.rootChanged(manifest, rootBundleURL: rootBundleURL)
         }
@@ -51,5 +61,11 @@ extension FASTQCLIMaterializer {
 
     private static func rootChanged(_ manifest: FASTQDerivedBundleManifest, rootBundleURL: URL) -> FASTQCLIMaterializerError {
         .rootChanged(child: manifest.name, root: rootBundleURL.deletingPathExtension().lastPathComponent)
+    }
+
+    private static func rootFileMissing(
+        _ manifest: FASTQDerivedBundleManifest, rootBundleURL: URL, file: String
+    ) -> FASTQCLIMaterializerError {
+        .rootFileMissing(child: manifest.name, root: rootBundleURL.deletingPathExtension().lastPathComponent, file: file)
     }
 }

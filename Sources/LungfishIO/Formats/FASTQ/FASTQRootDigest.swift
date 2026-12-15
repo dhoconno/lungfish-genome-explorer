@@ -70,11 +70,12 @@ public struct FASTQRootDigest: Codable, Sendable, Equatable {
         return FASTQRootDigest(files: files)
     }
 
-    /// Whether `urls` are as many as the recorded files and each has its recorded size. The first, cheap check.
+    /// Whether `urls` are as many as the recorded files and each has its recorded size. The first, cheap check. A file
+    /// that is a link is sized by its target, which the digest read through the link (review L8 SWIFT SF1).
     public func sizesMatch(_ urls: [URL]) -> Bool {
         guard urls.count == files.count else { return false }
         for (url, file) in zip(urls, files) {
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)
             guard let size = (attributes?[.size] as? NSNumber)?.int64Value, size == file.byteCount else { return false }
         }
         return true

@@ -1148,7 +1148,9 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
                     sequenceFormat: manifest.sequenceFormat,
                     provenance: manifest.provenance,
                     payloadChecksums: manifest.payloadChecksums,
-                    qualityScoresArePlaceholders: placeholderScores ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil,
+                    // A virtual barcode keeps the digest its rebuilds check (review L8 SWIFT SF2).
+                    rootDigest: manifest.rootDigest
                 )
                 try FASTQBundle.saveDerivedManifest(updatedManifest, in: inputURL)
                 mutations.append(QCSummaryMutation(

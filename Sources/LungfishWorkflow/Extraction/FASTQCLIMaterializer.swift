@@ -735,9 +735,13 @@ public enum FASTQCLIMaterializerError: Error, LocalizedError {
     case movedRootHoldsOtherReads(child: String, filename: String, candidate: String)
     /// A virtual barcode's root differs in size or digest from the one it was demultiplexed from (L8).
     case rootChanged(child: String, root: String)
+    /// A file of a virtual barcode's root cannot be found: deleted, or on a drive that is not connected (L8 BIO SF3).
+    case rootFileMissing(child: String, root: String, file: String)
 
     public var errorDescription: String? {
         switch self {
+        case .rootFileMissing(let child, let root, let file):
+            return "The reads of “\(child)” cannot be rebuilt: the file “\(file)” of its source “\(root)” cannot be found. Connect the drive that holds it, or restore the file."
         case .movedRootAmbiguous(let child, let filename, let bundles):
             return "The reads of “\(child)” cannot be rebuilt: its source has moved, and \(bundles) bundles in this project hold a file named “\(filename)”, so which one is its source is not known. Move the source back to where it was, or make “\(child)” again from its source."
         case .movedRootHoldsOtherReads(let child, let filename, let candidate):
