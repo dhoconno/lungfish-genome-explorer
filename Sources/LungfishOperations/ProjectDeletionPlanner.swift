@@ -183,13 +183,14 @@ package final class ProjectDeletionPlanner {
 
     // MARK: - Nested results
 
-    /// The derived bundles stored inside the selected bundles, found through `derived.manifest.json`.
+    /// The results stored inside the selected bundles. Most are found through `derived.manifest.json`.
     ///
     /// A result is stored inside a bundle when it sits in the bundle's `derivatives/` folder or in one of its
-    /// demultiplex run folders (`demux`, `demux-2`, ...), at any depth. A result can hold results of its own, so the
-    /// walk goes on inside each one it finds. The results of a bundle come in the order the sidebar lists them, the
-    /// demultiplex runs first and then the derivatives by creation time. A result that is selected too is left out,
-    /// and so is a bundle that sits inside another selected bundle.
+    /// demultiplex run folders (`demux`, `demux-2`, ...), at any depth, or when it is a read bundle at the top of the
+    /// bundle, as taxonomy extraction writes it. A result can hold results of its own, so the walk goes on inside each
+    /// one it finds. The results of a bundle come in the order the sidebar lists them, the demultiplex runs first, then
+    /// the derivatives by creation time and then the read bundles at the top. A result that is selected too is left
+    /// out, and so is a bundle that sits inside another selected bundle.
     private func nestedResults(inside selectedURLs: [URL]) -> [ProjectDeletionNestedResult] {
         let topLevelKeys = Set(Self.topLevelURLsForDeletion(selectedURLs).map(urlKey))
         var results: [ProjectDeletionNestedResult] = []
@@ -199,8 +200,8 @@ package final class ProjectDeletionPlanner {
         return results.filter { result in !selectedURLs.contains { sameURL($0, result.url) } }
     }
 
-    /// Adds the results in the demultiplex runs and in `derivatives/` of `holder`, the selected bundle or a result
-    /// inside it.
+    /// Adds the results in the demultiplex runs, in `derivatives/` and at the top of `holder`, the selected bundle or
+    /// a result inside it.
     private func appendNestedResults(inside holder: URL, of selected: URL, into results: inout [ProjectDeletionNestedResult]) {
         for runDirectory in FASTQBundle.demultiplexOutputDirectories(in: holder) {
             let runName = runDirectory.lastPathComponent
@@ -217,6 +218,26 @@ package final class ProjectDeletionPlanner {
             of: selected,
             into: &results
         )
+        // Read bundles that taxonomy extraction writes at the top level of a bundle. The sidebar lists them under the
+        // bundle too (SidebarProjectScanner.swift:254-265), though they sit in neither `derivatives/` nor a run folder.
+        let topLevel = (try? fileManager.contentsOfDirectory(
+            at: holder,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let extracted = topLevel
+            .filter { $0.pathExtension == FASTQBundle.directoryExtension }
+            .map(\.standardizedFileURL)
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        for url in extracted {
+            results.append(ProjectDeletionNestedResult(
+                containerURL: selected,
+                containerName: sidebarTitle(of: selected),
+                url: url,
+                title: sidebarName(of: url)
+            ))
+            appendNestedResults(inside: url, of: selected, into: &results)
+        }
     }
 
     /// Adds the derived bundles under `directory`. A result of a later demultiplex run carries its run folder in its
