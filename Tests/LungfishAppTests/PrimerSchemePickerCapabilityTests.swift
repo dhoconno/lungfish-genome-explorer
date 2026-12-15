@@ -224,6 +224,20 @@ final class PrimerSchemePickerCapabilityTests: XCTestCase {
         XCTAssertEqual(controls.schemeNote.reasonsText, "Every primer scheme in this project is listed.")
     }
 
+    func testOpeningTheImportSheetsWhyNotLineAsksTheSheetToFitAndSetsTheVoiceOverValue() async throws {
+        let controls = await loadedControls()
+        var fits = 0
+        controls.onValidityChange = { _ in fits += 1 }
+        let link = controls.schemeNote.linkButton
+        XCTAssertEqual(link.accessibilityValue() as? String, "Collapsed")
+        link.performClick(nil)
+        XCTAssertEqual(link.accessibilityValue() as? String, "Expanded")
+        XCTAssertEqual(fits, 1, "the sheet takes its height from the rows that show, so opening the list asks it to fit")
+        link.performClick(nil)
+        XCTAssertEqual(link.accessibilityValue() as? String, "Collapsed")
+        XCTAssertEqual(fits, 2)
+    }
+
     // MARK: - Words
 
     func testTheBAMTrimCaptionAndTheRefusalOfAChosenScheme() async throws {

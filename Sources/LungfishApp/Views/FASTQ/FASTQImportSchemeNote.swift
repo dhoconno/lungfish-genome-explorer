@@ -13,9 +13,12 @@ final class FASTQImportSchemeNote: NSStackView {
     static let linkIdentifier = "fastq-import-amplicon-why-scheme-not-listed"
 
     private let countLabel = NSTextField(labelWithString: "")
-    private let linkButton = NSButton(title: ViralReconWizardSchemeList.whyNotListedTitle, target: nil, action: nil)
+    let linkButton = NSButton(title: ViralReconWizardSchemeList.whyNotListedTitle, target: nil, action: nil)
     private let reasonsLabel = NSTextField(wrappingLabelWithString: ViralReconWizardSchemeList.noneHidden)
     private(set) var isExpanded = false
+
+    /// Called after the link opens or closes the list, so the sheet can take its height from the rows that show.
+    var onToggle: (() -> Void)?
 
     init() {
         super.init(frame: .zero)
