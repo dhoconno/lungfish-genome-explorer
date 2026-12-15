@@ -5,13 +5,14 @@
 import SwiftUI
 
 /// The caption and the "Why isn't my scheme listed?" line under a scheme picker (L7), in the look of the Viral Recon wizard's
-/// (``ViralReconHiddenSchemesView``) and with its words (``ViralReconWizardSchemeList``). Beside the link, "1 project scheme
-/// is left out." appears when a project scheme is. Clicking the link shows each scheme left out with its reason, and clicking
-/// again hides them. VoiceOver reads whether the list is open. Each picker gives its own identifier.
+/// (``ViralReconHiddenSchemesView``) and with its words (``ViralReconWizardSchemeList``). Beside the link, the count of the
+/// schemes left out, built-in and project, appears when any is ("10 built-in schemes are left out."). Clicking the link shows
+/// each scheme left out with its reason, and clicking again hides them. VoiceOver reads whether the list is open. Each picker
+/// gives its own identifier.
 struct PrimerSchemeLeftOutNote: View {
     let caption: String?
     let leftOut: [PrimerSchemePickerListing.LeftOut]
-    let projectCount: Int
+    let words: String?
     let identifier: String
     @State private var isExpanded = false
 
@@ -21,7 +22,7 @@ struct PrimerSchemeLeftOutNote: View {
                 Text(caption).font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 6) {
-                if let words = ViralReconWizardSchemeList.leftOutWords(projectCount) {
+                if let words {
                     Text(words).font(.caption).foregroundStyle(.secondary)
                 }
                 Button(ViralReconWizardSchemeList.whyNotListedTitle) { isExpanded.toggle() }

@@ -23,8 +23,18 @@ struct PrimerSchemePickerListing {
     /// How many of ``leftOut`` are project schemes, for "N project schemes are left out."
     let leftOutProjectCount: Int
 
-    /// RED STUB (L7 UX SF1): the project-only words as before, so the new assertions fail and the build does not.
-    var leftOutWords: String? { ViralReconWizardSchemeList.leftOutWords(leftOutProjectCount) }
+    /// The one line in view beside the link (README, Where words go, place 1, L6 review UX SF3): how many schemes the picker
+    /// leaves out, built-in and project, as many as the opened list names. Nil when none is left out.
+    var leftOutWords: String? {
+        let builtInCount = leftOut.count - leftOutProjectCount
+        guard builtInCount > 0 else { return ViralReconWizardSchemeList.leftOutWords(leftOutProjectCount) }
+        let builtInWords = builtInCount == 1 ? "1 built-in scheme" : "\(builtInCount) built-in schemes"
+        switch leftOutProjectCount {
+        case 0: return builtInCount == 1 ? "\(builtInWords) is left out." : "\(builtInWords) are left out."
+        case 1: return "\(builtInWords) and 1 project scheme are left out."
+        default: return "\(builtInWords) and \(leftOutProjectCount) project schemes are left out."
+        }
+    }
 
     init(builtIn: [PrimerSchemeCapabilities.Entry], project: [PrimerSchemeCapabilities.Entry]) {
         self.builtIn = builtIn.filter(\.capability.isUsable).map(\.scheme)

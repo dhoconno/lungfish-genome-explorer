@@ -99,7 +99,7 @@ struct PrimerSchemePickerView: View {
             PrimerSchemeLeftOutNote(
                 caption: PrimerSchemePickerListing.caption(for: consumer),
                 leftOut: listing?.leftOut ?? [],
-                projectCount: listing?.leftOutProjectCount ?? 0,
+                words: listing?.leftOutWords,
                 identifier: "primer-scheme-why-not-listed-\(consumer.rawValue)"
             )
         }

@@ -60,13 +60,13 @@ final class FASTQImportSchemeNote: NSStackView {
 
     /// The link's words.
     var linkTitle: String { linkButton.attributedTitle.string }
-    /// The count line beside the link, nil while no project scheme is left out.
+    /// The count line beside the link, nil while no scheme is left out.
     var leftOutWords: String? { countLabel.isHidden ? nil : countLabel.stringValue }
     /// The text the link opens, each scheme left out with its reason on the line under its name.
     var reasonsText: String { reasonsLabel.stringValue }
 
     func update(_ listing: PrimerSchemePickerListing) {
-        let words = ViralReconWizardSchemeList.leftOutWords(listing.leftOutProjectCount)
+        let words = listing.leftOutWords
         countLabel.stringValue = words ?? ""
         countLabel.isHidden = words == nil
         reasonsLabel.stringValue = listing.leftOut.isEmpty
