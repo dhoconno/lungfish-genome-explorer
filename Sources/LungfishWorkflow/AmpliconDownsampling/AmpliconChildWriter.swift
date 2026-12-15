@@ -217,10 +217,10 @@ enum AmpliconChildWriter {
     /// it, so it survives the App's move of the child into `derivatives/`. A child outside a project climbs with `..`
     /// through ``RNASeqResultWriter/parentPointer(from:to:)``, the module's existing helper that does so on
     /// ``CanonicalFilePath``, because `@/` resolves only from a child that sits in a project (path-helpers ratchet,
-    /// land-L1 Finding 1). The root follows the one root rule, ``FASTQDerivedPayloadRoot/fullChildRoot(of:)``: the child
-    /// holds its reads, so it is its own root (`"."`) with its first member, whatever the parent's root is. The lineage
-    /// is the parent's lineage plus the downsample. `payloadChecksums` holds each reads member's SHA-256, and the state
-    /// names the first member's.
+    /// land-L1 Finding 1). ``FASTQChildBundleWriter/fullChildManifest(name:parentRelativePath:payload:checksums:lineage:operation:stats:pairingMode:qualityScoresArePlaceholders:)``
+    /// builds the manifest, as it does for the dialog's imported results: the child holds its reads, so it is its own
+    /// root (`"."`) with its first member, whatever the parent's root is, `payloadChecksums` holds each reads member's
+    /// SHA-256, and the state names the first member's. The lineage is the parent's lineage plus the downsample.
     static func writeManifest(child: URL, parent: URL, layout: AmpliconReadLayout,
                               operation: FASTQDerivativeOperation, written: AmpliconWrittenReads) throws {
         let members = written.members
@@ -230,8 +230,6 @@ enum AmpliconChildWriter {
         let payload: FASTQDerivativePayload = members.count == 2
             ? .fullPaired(r1Filename: members[0].lastPathComponent, r2Filename: members[1].lastPathComponent)
             : .full(fastqFilename: members[0].lastPathComponent)
-        let root = FASTQDerivedPayloadRoot.fullChildRoot(of: payload)
-            ?? (FASTQDerivedPayloadRoot.selfRootPath, members[0].lastPathComponent)
         let names = Set(members.map(\.lastPathComponent))
         let checksums = written.checksums.filter { names.contains($0.key) }
         let pairing: IngestionMetadata.PairingMode = switch layout {
@@ -248,19 +246,15 @@ enum AmpliconChildWriter {
             readLengthHistogram: [:], qualityScoreHistogram: [:],
             perPositionQuality: []
         )
-        let manifest = FASTQDerivedBundleManifest(
+        let manifest = FASTQChildBundleWriter.fullChildManifest(
             name: child.deletingPathExtension().lastPathComponent,
-            parentBundleRelativePath: parentPath,
-            rootBundleRelativePath: root.relativePath,
-            rootFASTQFilename: root.rootFASTQFilename,
+            parentRelativePath: parentPath,
             payload: payload,
+            checksums: checksums,
             lineage: (FASTQBundle.loadDerivedManifest(in: parent)?.lineage ?? []) + [operation],
             operation: operation,
-            cachedStatistics: statistics,
-            pairingMode: pairing,
-            sequenceFormat: .fastq,
-            payloadChecksums: PayloadChecksum(checksums: checksums),
-            materializationState: checksums[root.rootFASTQFilename].map { .materialized(checksum: $0) }
+            stats: statistics,
+            pairingMode: pairing
         )
         try flushFolder(child)
         try FASTQBundle.publishDerivedManifest(manifest, in: child)
