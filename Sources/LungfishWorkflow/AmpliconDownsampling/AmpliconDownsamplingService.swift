@@ -271,19 +271,30 @@ struct AmpliconScratch {
     let url: URL
     private let lock: Int32
 
-    /// Creates the run's scratch folder in `folder` and takes its lock. A volume that refuses locks runs unlocked, and
-    /// its scratch is then never swept. A lock another process took first stops the run.
+    /// Creates the run's scratch folder in `folder` and takes its lock. A volume that refuses the lock for any reason
+    /// runs unlocked, and its scratch is then never swept. A lock another process took first makes the run take a new
+    /// folder.
     static func claim(in folder: URL) throws -> AmpliconScratch {
-        let url = folder.appendingPathComponent(prefix + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let lock = open(url.appendingPathComponent(lockName).path,
-                        O_CREAT | O_EXCL | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o644)
-        if lock < 0, errno != ENOTSUP, errno != EOPNOTSUPP {
-            let reason = String(cString: strerror(errno))
-            try? FileManager.default.removeItem(at: url)
-            throw AmpliconDownsampleError.failed("Could not lock the scratch folder \(url.lastPathComponent): \(reason).")
+        let fm = FileManager.default
+        for _ in 0..<3 {
+            let url = folder.appendingPathComponent(prefix + UUID().uuidString, isDirectory: true)
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+            let lockURL = url.appendingPathComponent(lockName)
+            let lock = open(lockURL.path, O_CREAT | O_EXCL | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o644)
+            if lock >= 0 { return AmpliconScratch(url: url, lock: lock) }
+            if errno == EWOULDBLOCK {
+                // A sweeper took the lock of the folder this run had just made, and removes it. Make another.
+                try? fm.removeItem(at: url)
+                continue
+            }
+            // Any other refusal means this volume does not lock (ENOTSUP, EOPNOTSUPP, ENOLCK, EINVAL, ...). Run without
+            // a lock, and remove a lock file the refused open may have created, so no later sweep takes a lock this run
+            // never held.
+            try? fm.removeItem(at: lockURL)
+            return AmpliconScratch(url: url, lock: -1)
         }
-        return AmpliconScratch(url: url, lock: lock)
+        throw AmpliconDownsampleError.failed(
+            "Could not make a scratch folder in \(folder.lastPathComponent). Check that the folder is writable, then run it again.")
     }
 
     /// Removes the scratch folder, then lets go of its lock.
