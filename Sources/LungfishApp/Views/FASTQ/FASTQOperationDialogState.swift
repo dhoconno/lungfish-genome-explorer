@@ -1073,7 +1073,7 @@ final class FASTQOperationDialogState {
             return selectedToolID.embeddedReadinessText
         }
 
-        if showsOutputStrategyPicker {
+        if showsOutputStrategyPicker && nestedResultNote == nil {
             return "Ready to configure output."
         }
 
