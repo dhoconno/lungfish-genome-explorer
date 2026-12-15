@@ -33,11 +33,11 @@ An [amplicon](../../GLOSSARY.md#amplicon) protocol copies the target in overlapp
 
 Lungfish Genome Explorer (LGE) packages a primer scheme as a `.lungfishprimers` bundle. A [bundle](../../GLOSSARY.md#bundle) is a folder LGE treats as one item, as [What bundle means](../01-foundations/06-the-lungfish-project.md#what-bundle-means) explains. This one holds the primer [coordinates](../../GLOSSARY.md#coordinate), meaning start and end positions on one named reference sequence, a [manifest](../../GLOSSARY.md#manifest) naming the protocol and that reference, and a record of where the scheme came from. The Primer Trim dialog ([Primer Trimming an Alignment](../04-alignments/03-primer-trimming.md)) and the Viral Recon wizard ([The Viral Recon Wizard](../04-alignments/05-viral-recon-wizard.md)) both read the bundle rather than a loose coordinate file, so the scheme name you pick cannot disagree with the coordinates the [primer trim](../../GLOSSARY.md#primer-trim) uses.
 
-A scheme can come from three places. Eight ship inside the application, you can import one from a kit's [BED](../../GLOSSARY.md#bed) file, which its maker or a public repository usually publishes, and LGE's own design tools can save one from a tiled design, as [Designing a Tiled Amplicon Scheme](../10-primer-design/03-designing-a-tiled-amplicon-scheme.md) does. To pick a shipped scheme, read [Shipped schemes](#shipped-schemes) and stop there. To use a kit LGE does not ship, such as a human or macaque amplicon panel, follow [Building a scheme from a BED file](#building-a-scheme-from-a-bed-file). For one you designed in LGE, read [Saving a designed scheme](#saving-a-designed-scheme).
+A scheme can come from three places. 96 ship inside the application, you can import one from a kit's [BED](../../GLOSSARY.md#bed) file, which its maker or a public repository usually publishes, and LGE's own design tools can save one from a tiled design, as [Designing a Tiled Amplicon Scheme](../10-primer-design/03-designing-a-tiled-amplicon-scheme.md) does. To pick a shipped scheme, read [Shipped schemes](#shipped-schemes) and stop there. To use a kit LGE does not ship, such as a human or macaque amplicon panel, follow [Building a scheme from a BED file](#building-a-scheme-from-a-bed-file). For one you designed in LGE, read [Saving a designed scheme](#saving-a-designed-scheme).
 
 ## Shipped schemes
 
-LGE ships eight SARS-CoV-2 schemes inside the application. You never browse to them, because every one already appears in the **Primer Scheme** menu of the Primer Trim dialog and in the **Scheme** menu of the **Primer scheme** section of the Viral Recon wizard. The schemes are viral because these kits are, and the format itself assumes nothing about the organism.
+LGE ships 96 built-in schemes inside the application. You never browse to them, because each tool lists the ones it can use in its own scheme menu, among them the **Primer Scheme** menu of the Primer Trim dialog and the **Scheme** menu of the **Primer scheme** section of the Viral Recon wizard. Eight of the 96 are the SARS-CoV-2 kit schemes this manual's examples use. The format itself assumes nothing about the organism.
 
 All eight target SARS-CoV-2 with [canonical accession](../../GLOSSARY.md#canonical-accession) `MN908947.3` and [equivalent accession](../../GLOSSARY.md#equivalent-accession) `NC_045512.2`. An accession is the identifier a public sequence database gives one record. The canonical accession is the one the coordinates were written against, and an equivalent accession names the same sequence deposited under a second identifier. Here `MN908947.3` is the GenBank record and `NC_045512.2` is NCBI's curated [RefSeq](../../GLOSSARY.md#refseq) copy, and only matching [checksums](../../GLOSSARY.md#checksum) show that two names hold one sequence.
 
@@ -57,6 +57,22 @@ The display name is what the menu shows. The manifest `name` is the file-safe id
 Each amplicon needs a primer at each end, so the primer count should run to about twice the amplicon count. QIAseq Direct, ARTIC V4.1, and ARTIC V3 sit above that on purpose, because they carry extra primers. QIAseq Direct's 563 primers over 223 amplicons include its Booster A primers, which its manifest calls "additional spike/N-region primers for variant coverage". The NEB VarSkip schemes add no extra primers, because each amplicon has exactly two primers. Some ends carry a primer marked `_alt` in its name, 4 in Long and 15 in Short, and the Long manifest reads 29 amplicons where its primer file defines 25.
 
 The right scheme is the one your wet-lab protocol used, read off the kit box rather than picked from the menu. Amplicon length is the practical difference between them. The four ARTIC versions and NEB VarSkip Short make amplicons of a few hundred bases, which suits short Illumina reads. Midnight 1200 bp V1 and NEB VarSkip Long make amplicons over a thousand bases, which suits the longer reads Oxford Nanopore produces.
+
+### Which tool can use which scheme
+
+The tools that read a scheme do not need the same things from it, so each lists only the schemes it can use. The table counts the 96 built-in schemes, and a project scheme is judged the same way.
+
+| Tool | What the scheme needs | Built-in schemes it lists |
+|---|---|---|
+| Downsample per Amplicon, in Search & Subsetting and in the Import FASTQ sheet | A primer BED that the downsampler can read | 96 |
+| Primer trim of a BAM | One sequence, and a direction for every primer | 86 |
+| Viral Recon | Every primer on `MN908947.3`, or on a name LGE renames to it | 21 |
+
+Primer trim leaves out 10 built-in schemes, because each covers several sequences. Viral Recon leaves out 75. Of those, 58 have their primers on another genome, 10 cover several sequences, and 7 are drawn on a consensus sequence, which matches no real genome. A scheme imported on `NC_045512.2` alone is listed and runs in Viral Recon, because LGE renames that sequence to `MN908947.3` when it stages the scheme.
+
+Each scheme menu shows the amplicon size and the upstream status of every item when the scheme states them, such as validated, tested, draft, or deprecated, and puts deprecated schemes last. Under each menu the link "Why isn't my scheme listed?" shows every scheme left out with its reason, such as "It covers 8 sequences.", "Its primers sit on MT903344.1, not MN908947.3.", or "It is drawn on a consensus sequence, not MN908947.3." A project scheme with a primer that has no strand and no direction in its name is left out of the primer trim and Viral Recon menus, with the reason "Its primer amplicon7 on line 2 has no strand, and its name ends in no direction such as _LEFT."
+
+The counts come from `Tests/Fixtures/primer-schemes/capabilities.tsv`, one row for each built-in scheme with a yes or no for each tool and the reason for each no.
 
 ## Bundle layout
 
@@ -79,7 +95,7 @@ MacaqueMHC-v1.lungfishprimers/
 
 `PROVENANCE.md` is the [provenance](../../GLOSSARY.md#provenance) record you read yourself, and `provenance/` holds the same facts in a form a program reads, one record per file the import wrote plus a `bundle.lungfish-provenance.json` for the run as a whole. You can leave the hidden `.lungfish-provenance.json` alone. [What the provenance records](#what-the-provenance-records) describes both.
 
-The eight shipped schemes hold only `manifest.json`, `primers.bed`, and `PROVENANCE.md`. None ships a primer FASTA or a `provenance/` folder.
+The eight SARS-CoV-2 kit schemes hold only `manifest.json`, `primers.bed`, and `PROVENANCE.md`. None ships a primer FASTA or a `provenance/` folder.
 
 ## BED expectations
 
@@ -168,7 +184,7 @@ The sheet writes no description, organism, source link, or version into the mani
 
 <!-- SHOT: primer-scheme-inspector -->
 
-The new scheme appears in the sidebar under **Primer Schemes**, without its `.lungfishprimers` extension. Clicking it shows the scheme in the Inspector, with the display name at the top, the description when there is one, the primer and amplicon counts side by side, the reference accession and any equivalents, the organism, source, and version when the manifest has them, and a list of attachments at the foot. Compare the **Primers** and **Amplicons** counts with your kit's datasheet totals, since a header row left in adds one to both. The scheme then appears under **In This Project** in the Primer Trim dialog's **Primer Scheme** menu and, as "(Project)" after its name, in the Viral Recon wizard's **Scheme** menu.
+The new scheme appears in the sidebar under **Primer Schemes**, without its `.lungfishprimers` extension. Clicking it shows the scheme in the Inspector, with the display name at the top, the description when there is one, the primer and amplicon counts side by side, the reference accession and any equivalents, the organism, source, and version when the manifest has them, and a list of attachments at the foot. Compare the **Primers** and **Amplicons** counts with your kit's datasheet totals, since a header row left in adds one to both. The scheme then appears under **In This Project** in the Primer Trim dialog's **Primer Scheme** menu and, as "(Project)" after its name, in the Viral Recon wizard's **Scheme** menu, as long as the tool can use it, as [Which tool can use which scheme](#which-tool-can-use-which-scheme) describes.
 
 The Inspector only displays a scheme. To change a field, import the scheme again under a new name, or open the bundle in Finder and edit `manifest.json` in a text editor.
 

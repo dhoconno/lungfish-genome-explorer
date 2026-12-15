@@ -151,7 +151,15 @@ MinKNOW can split a barcoded run for you, as [Oxford Nanopore Runs](07-ont-runs.
 
 4. Leave **Engine** on Cutadapt, **Error Rate** at 0.15, the share of a barcode's bases that may be wrong, and **Trim Barcodes** on, then click **Run**.
 
-When the run finishes, one bundle per barcode that received reads appears nested under `nrg1-pooled` in the sidebar, named by the barcode's identifier, from `NB85` to `NB91`, with an `unassigned` bundle beside them for reads that matched no barcode. Click the arrow beside `nrg1-pooled` to show them. On disk they sit in a `demux` folder inside the bundle, and a later run on the same bundle keeps them and writes its own beside them in `demux-2`, then `demux-3`. Each barcode bundle can be a [virtual bundle](../../GLOSSARY.md#virtual-bundle), which stores a recipe for its reads rather than a copy, as [What a virtual bundle stores](06-subsetting-and-extraction.md#virtual-bundles) explains. A run that fails or that you cancel leaves no barcode bundle behind.
+When the run finishes, one bundle per barcode that received reads appears nested under `nrg1-pooled` in the sidebar, named by the barcode's identifier, from `NB85` to `NB91`, with an `unassigned` bundle beside them for reads that matched no barcode. Click the arrow beside `nrg1-pooled` to show them. On disk they sit in a `demux` folder inside the bundle, and a later run on the same bundle keeps them and writes its own beside them in `demux-2`, then `demux-3`. Each barcode bundle is a [virtual bundle](../../GLOSSARY.md#virtual-bundle), which stores the list of its reads rather than a copy, as [What a virtual bundle stores](06-subsetting-and-extraction.md#virtual-bundles) explains. A run that fails or that you cancel leaves no barcode bundle behind.
+
+Because a barcode holds only the list of its reads, LGE also records a digest of the source's reads when the run finishes. Before it rebuilds a barcode's reads for any later step, it checks that the source still holds the same reads. A source that was replaced or edited since the run stops the rebuild with this message, which names the barcode and its source.
+
+```text
+The reads of “NB85” cannot be rebuilt: its source “nrg1-pooled” has changed since demultiplexing. Demultiplex the run again, or restore the original file.
+```
+
+A barcode made before this check was added has no digest and rebuilds as it always did. If the source bundle has moved, LGE finds it again only when exactly one top-level bundle of the project holds a file of the source's name and its reads match the digest, or match the first read the barcode lists when there is no digest. To keep a barcode's reads without the source, right-click the barcode and choose **Save Independent Copy…**, or choose **Materialize in Place** to store the reads in the barcode bundle itself. [What a virtual bundle stores](06-subsetting-and-extraction.md#virtual-bundles) describes both.
 
 ### Demultiplex with a custom definition and the Exact Bare Barcode engine
 
@@ -203,7 +211,7 @@ The pane shows only the controls that the chosen engine and kit use. **Location*
 
 ## Reading the results
 
-Select a barcode bundle to see its **Reads** card in the FASTQ viewport. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the other summary cards. The run’s [provenance](../../GLOSSARY.md#provenance) names the input bundle. A virtual result still needs its source reads. Its input can itself be a [derived bundle](../../GLOSSARY.md#derived-bundle), such as a subsample or trimmed read set. For the exact command LGE ran, use **Copy CLI Command** on the run’s row, as [The Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) describes.
+Select a barcode bundle to see its **Reads** card in the FASTQ viewport. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the other summary cards. The run’s [provenance](../../GLOSSARY.md#provenance) names the input bundle. A virtual result still needs its source reads, unless you save an independent copy of it or materialize it in place. Its input can itself be a [derived bundle](../../GLOSSARY.md#derived-bundle), such as a subsample or trimmed read set. For the exact command LGE ran, use **Copy CLI Command** on the run’s row, as [The Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel) describes.
 
 The recorded Illumina result with `kit.csv` starts with 19,916 reads. Each mate counts as one read, so a complete pair contributes two reads. **Assigned** gives the total read count across the sample bundles and its percentage of the input. **Unassigned** gives the count of reads left out of the sample bundles.
 

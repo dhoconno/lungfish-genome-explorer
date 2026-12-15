@@ -196,12 +196,12 @@ Right-click an item in the sidebar to see the commands for it. With the sidebar 
 | Command | What it does | Shortcut |
 |---|---|---|
 | **New Folder…** | Creates a folder. Right-click an empty part of the sidebar to create it at the top level of the project | Cmd-Shift-N |
-| **Rename…**, **Duplicate**, **Move to Trash** | Rename the selected item, copy it, or move it to the Trash, as in Finder | Cmd-D for Duplicate, Cmd-Delete for Move to Trash |
+| **Rename…**, **Duplicate**, **Move to Trash** | Rename the selected item, copy it, or move it to the Trash, as in Finder. The Trash question lists any results stored inside the item, such as the downsampled reads of a sample or the barcodes of a demultiplex run, because they go to the Trash with it. It shows the first 10 and counts the rest. Items elsewhere in the project that depend on the item get their own list, and **Move Selected Only** leaves them in place | Cmd-D for Duplicate, Cmd-Delete for Move to Trash |
 | **Select Siblings** | Selects every item in the same folder as the selected one | Cmd-Shift-A |
 | **Show in Finder**, **Copy Name**, **Copy Path** | Show the item on disk, or copy its name or full path. Copying several items gives one line per item | **Edit > Copy** (Cmd-C) copies names when the sidebar is active |
 | **Show in Inspector** | Opens the selected item’s details. Find this command directly under **Selection** | Cmd-Opt-S |
 
-Some commands appear only for certain items. For example, a read bundle has **Export as FASTQ…**. For a selected row in a results table, open **Selection > Table Row**.
+Some commands appear only for certain items. For example, a read bundle has **Export as FASTQ…**, which names each file of a batch after its sample or run, as [Exporting reads as a FASTQ file](../03-reads/06-subsetting-and-extraction.md#exporting-reads-as-a-fastq-file) describes, and a derived read bundle has **Save Independent Copy…** and, when it is virtual, **Materialize in Place**. For a selected row in a results table, open **Selection > Table Row**.
 
 ### Where to find analysis results {#where-results-land}
 
@@ -211,7 +211,7 @@ While a run is in progress, follow it in the [Operations Panel](#the-operations-
 
 A run by a named tool, such as a mapper, an assembler, or a classifier, gets its own folder named `<tool>-<timestamp>`. The angle brackets show which parts LGE fills in. In the human mapping demo, `minimap2-2026-09-25T00-00-00` gives the tool, the date, and the 24-hour time after the `T`. A batch run adds the word `batch`, and a second run in the same second adds a counter such as `-2`. You never type these names yourself.
 
-A read operation, such as trimming or removing human reads, writes one new read bundle straight into `Analyses/`. Its name combines the input and the operation. The fastp result for the `HG002.chr20.10.0-10.5Mb` reads is `HG002.chr20.10.0-10.5Mb-fastpTrim`. A second run on the same input gets `HG002.chr20.10.0-10.5Mb-fastpTrim-2` so both results stay in the project. Two selected bundles that share a name get the same treatment, and the second one's output takes the `-2`.
+A read operation of Decontamination or Read Processing, such as removing human reads, writes one new read bundle straight into `Analyses/`. Its name combines the input and the operation, a second run on the same input gets a `-2` so both results stay in the project, and two selected bundles that share a name get the same treatment. A Search & Subsetting or Trimming & Filtering operation on one sample writes its result inside that sample instead, as `derivatives/<operation>.lungfishfastq`, with `-2` when the name is taken, and the sidebar lists it beneath the sample. The fastp result for the `HG002.chr20.10.0-10.5Mb` reads is `fastpTrim.lungfishfastq` in that folder. The same operations on several samples at once, and every result made before this change, stay in `Analyses/` under names such as `HG002.chr20.10.0-10.5Mb-fastpTrim`.
 
 In the human demo, click `minimap2-2026-09-25T00-00-00` under **Analyses** to open the alignment. The mapping folder, `Analyses/minimap2-<timestamp>/`, holds the run’s records and a copy of the reference bundle. The alignment is a track in that copy. In this manual, **the reference bundle inside the mapping result** means that copy. Later tracks, such as variant calls based on the alignment, go there too. To open the original reference, look in `Reference Sequences/`. [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md) covers the run itself.
 

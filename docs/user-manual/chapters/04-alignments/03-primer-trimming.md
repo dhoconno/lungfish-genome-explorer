@@ -13,7 +13,7 @@ entry_points:
   - "CLI: lungfish-cli bam primer-trim"
 shots:
   - id: primer-trim-scheme-menu
-    caption: "The Primer Trim dialog with the Primer Scheme menu open, showing the eight schemes under the Built-in heading."
+    caption: "The Primer Trim dialog with the Primer Scheme menu open, showing the built-in schemes under a heading for each organism, each item reading the scheme's name, its amplicon size, and its upstream status, with the project's schemes under In This Project, and under the menu the caption Only schemes on one sequence, with a direction for every primer, are listed., the count 10 built-in schemes are left out., and the link Why isn't my scheme listed?"
   - id: primer-trim-dialog-target
     caption: "The Primer Trim dialog on the SRR36291587 alignment with the QIAseq Direct scheme chosen, showing the Alignment Track menu, the Output Track Name field filled with the source track name and the scheme, and the note that reads without matching primers are retained."
   - id: primer-trim-track-result
@@ -76,11 +76,11 @@ This example trims the minimap2 alignment with the built-in QIAseq Direct scheme
 1. Click the `minimap2-` mapping result under **Analyses** in the sidebar. Open the [Inspector](../../GLOSSARY.md#inspector) with **View > Show Inspector** (Cmd-Opt-I) if it is hidden.
 2. Open the Inspector's **Analysis** tab and click its **Primer Trim** tab, one of the six [Analysis tabs](02-reading-an-alignment.md#the-inspector-summary-and-the-analysis-tabs).
 3. Click **Primer-trim BAM…**. The Primer Trim dialog opens with four sections, Primer scheme, Target, Advanced Options, and Readiness.
-4. Open the **Primer Scheme** menu and choose **QIAseq Direct SARS-CoV-2 with Booster A**. Eight schemes sit under the heading Built-in, and schemes you imported into the project sit under In This Project. LGE ships eight SARS-CoV-2 schemes, listed in [Shipped schemes](../appendices/primer-schemes.md#shipped-schemes). For your own run, take the scheme name from the amplicon kit you prepared the library with, never from a guess at the menu.
+4. Open the **Primer Scheme** menu and choose **QIAseq Direct SARS-CoV-2 with Booster A · 240 bp**. The built-in schemes sit under a heading for each organism, and schemes you imported into the project sit under In This Project. The menu lists only the schemes primer trim can use, which are 86 of the 96 built-in schemes, because primer trim cannot use a scheme that covers several sequences. Each item reads the scheme's name, its amplicon size, and its upstream status when the scheme states one, and deprecated schemes come last in their group. Once the lists hold more than 12 schemes, a filter field for the name or organism appears above the menu. The eight SARS-CoV-2 kit schemes this chapter uses are among them, and [Shipped schemes](../appendices/primer-schemes.md#shipped-schemes) lists them. For your own run, take the scheme name from the amplicon kit you prepared the library with, never from a guess at the menu.
 
     <!-- SHOT: primer-trim-scheme-menu -->
 
-The **Choose Scheme…** button under the menu opens a scheme stored outside the project, such as a `.lungfishprimers` folder a collaborator sent you. To build a scheme LGE does not ship, see [Primer Scheme Bundles](../appendices/primer-schemes.md).
+The **Choose Scheme…** button under the menu opens a scheme stored outside the project, such as a `.lungfishprimers` folder a collaborator sent you. Under the menu a caption reads "Only schemes on one sequence, with a direction for every primer, are listed." Beside the link "Why isn't my scheme listed?" a count reads "10 built-in schemes are left out." and adds the project's schemes when any are left out, as in "10 built-in schemes and 1 project scheme are left out." Click the link to see each scheme that is left out with its reason, such as "It covers 8 sequences.", and click it again to hide the list. If you open a folder with **Choose Scheme…** that primer trim cannot use, the dialog refuses it with a sentence that begins "Primer trim cannot use" and the scheme's name, gives the reason, and ends "Choose another scheme." To build a scheme LGE does not ship, see [Primer Scheme Bundles](../appendices/primer-schemes.md).
 
 ### Set the target and run
 

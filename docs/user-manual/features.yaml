@@ -381,6 +381,11 @@ features:
       stderr when available, checksums, sizes, and wall time.
       A cancel (SIGTERM) stops the command, records the run as cancelled and
       exits 125.
+      The Primer Scheme menu lists only the schemes primer trim can use, 86 of the
+      96 built-in ones, each with its amplicon size and upstream status. A caption
+      and the link Why isn't my scheme listed? say which schemes are left out and
+      why, and Choose Scheme refuses a folder trim cannot use with the reason and
+      Choose another scheme.
 
   # --- Sequences (sequence viewport) ---
   import.sequence:
@@ -826,6 +831,8 @@ features:
       - Sources/LungfishCLI/Commands/FastqIngestSubcommand+Run.swift
       - Sources/LungfishCLI/Commands/FastqImportONTSubcommand+Events.swift
       - Sources/LungfishApp/Services/FASTQIngestionService+CLIRoute.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQImportProtocolControls.swift
+      - Sources/LungfishWorkflow/Resources/Recipes/import.protocols.json
     module: [LungfishApp, LungfishCLI, LungfishIO, LungfishWorkflow]
     cli:
       - lungfish-cli fastq ingest
@@ -884,6 +891,13 @@ features:
       applies when no option names one.
       Every recorded command names its binning, and the import record states
       its source as option, recipe or default.
+      The Import Protocol popup chooses Standard import or Tiled (overlapping)
+      amplicons. The tiled protocol hides the recipe rows, keeps every quality
+      score, removes no duplicate reads and shows Downsample per amplicon after
+      import, which runs lungfish-cli fastq amplicon-downsample once the import
+      ends. A tiled import with the box on checks the free space of the import and
+      the downsample together before it starts. An ONT run folder offers only
+      Standard import.
   viewport.fastq-dataset:
     title: FASTQ dataset dashboard
     entry_points:
@@ -992,6 +1006,10 @@ features:
       subsamples by proportion or count. Remove Duplicate Reads is for shotgun
       libraries, and its dialog card says to keep amplicon reads. The manual
       covers the last two tools in 03-reads/05-decontamination.
+      A result made from one sample is nested inside that sample, in
+      derivatives/<operation>.lungfishfastq, and the dialog says where it appears
+      in place of Output Strategy. Decontamination and Read Processing results
+      stay under Analyses.
   fastq.decontaminate:
     title: Decontaminate reads
     entry_points:
@@ -1069,6 +1087,12 @@ features:
       extracts reads by identifier into a fresh FASTQ dataset. Downsample per
       Amplicon keeps up to a set number of reads in each amplicon, and the
       child's Amplicons tab shows the counts.
+      A result made from one sample is nested inside that sample, in
+      derivatives/<operation>.lungfishfastq, and the dialog says where it appears
+      in place of Output Strategy. Results of several samples stay under Analyses.
+      The primer scheme list of Downsample per Amplicon shows all 96 built-in
+      schemes with amplicon size and upstream status, and the link Why isn't my
+      scheme listed? names each project scheme it cannot read.
   fastq.demultiplex:
     title: Demultiplex reads by barcode
     entry_points:
@@ -1104,6 +1128,10 @@ features:
       publishes them only when it finishes, and --replace refuses before it
       touches the earlier output and keeps that output until the new bundles
       are in place.
+      Each barcode stays a virtual bundle and records a digest of its source's
+      reads, so a rebuild stops with a message when the source has changed. Save
+      Independent Copy… and Materialize in Place keep a barcode's reads without
+      the source.
   fastq.orient:
     title: Orient reads against a reference
     entry_points:
@@ -1379,9 +1407,14 @@ features:
       - Sources/LungfishWorkflow/ViralRecon
       - Sources/LungfishWorkflow/ViralRecon/ViralReconAnnotationStaging.swift
       - Sources/LungfishWorkflow/ViralRecon/ViralReconRunOutcome.swift
+      - Sources/LungfishApp/Views/Mapping/ViralReconWizardSheet+SchemeList.swift
+      - Sources/LungfishWorkflow/Primers/PrimerSchemeCapabilities.swift
+      - Sources/LungfishWorkflow/Primers/PrimerSchemePresentation.swift
     module: [LungfishApp, LungfishWorkflow]
     tests:
       - Tests/LungfishCLITests/ViralReconAnnotationStagingCLITests.swift
+      - Tests/LungfishAppTests/ViralReconWizardSheetTests.swift
+      - Tests/LungfishWorkflowTests/Primers/PrimerSchemeCapabilityTableTests.swift
     notes: >-
       Guided amplicon pipeline that maps reads, trims primers, calls variants,
       and builds a viral consensus in one wizard.
@@ -1389,6 +1422,14 @@ features:
       warning, such as an ignored task or a failed sample, or when the app
       logs a read pairing decision as a warning, and a line on standard
       error no longer turns a completed run into Completed with Warnings.
+      The Scheme menu lists the built-in and project schemes Viral Recon can use,
+      each item with its amplicon size and upstream status, deprecated schemes
+      last, and no Built-in mark. The link Why isn't my scheme listed? names each
+      project scheme the menu leaves out and why. A scheme imported on NC_045512.2
+      alone is listed and runs. The command line refuses a primer BED on another
+      genome before it writes anything. A project run passes the Nextclade dataset
+      sars-cov-2 at tag 2024-10-17--16-48-48Z, so each sample with a consensus
+      gets a clade.
 
   # --- Variants ---
   variants.freyja-demix:
@@ -4303,6 +4344,8 @@ features:
       - "Sidebar context menu > Select Siblings"
       - "Sidebar context menu > Copy Classification Command"
       - "Selection > Sidebar Item"
+      - "Sidebar context menu > Save Independent Copy…"
+      - "Sidebar context menu > Materialize in Place"
     inputs: [sidebar-item]
     outputs: []
     viewport_class: none
@@ -4311,12 +4354,22 @@ features:
       - Sources/LungfishApp/Views/Sidebar/SidebarViewController+ItemActions.swift
       - Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift
       - Sources/LungfishApp/App/MainMenu.swift
-    module: [LungfishApp]
+      - Sources/LungfishApp/Views/Sidebar/SidebarViewController+IndependentCopy.swift
+      - Sources/LungfishOperations/FASTQIndependentCopyService.swift
+      - Sources/LungfishApp/Views/Inspector/Sections/FASTQStorageInspectorRows.swift
+      - Sources/LungfishOperations/ProjectDeletionConfirmationText.swift
+    module: [LungfishApp, LungfishOperations]
     notes: >-
       The same commands appear in the sidebar's context menu and in the
       Selection > Sidebar Item submenu, and a multiple selection names the
       count, as in Move 3 Items to Trash. The bundle-specific items are listed
       in the rows of their features.
+      The Move to Trash question lists any results stored inside the item and,
+      apart from them, any items elsewhere in the project that depend on it. Save
+      Independent Copy… writes a full FASTQ bundle that needs no other bundle, and
+      Materialize in Place, offered on a virtual bundle only, stores its reads in
+      the bundle itself. The Inspector shows Reads Stored here, or Reads from the
+      source for a virtual bundle.
   results.table-row-commands:
     title: Result table row commands
     entry_points:

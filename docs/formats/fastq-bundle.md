@@ -41,6 +41,32 @@ The payload says what the bundle stores, and `FASTQDerivativePayload` in `Source
 
 The first four keep pointers into the root bundle's reads. A materialization state is `virtual`, `materializing` with a task id, or `materialized` with the SHA-256 of the written file (`Sources/LungfishIO/Formats/FASTQ/VirtualFASTQState.swift`). A manifest without a state reads as materialized for the four full payloads and as virtual for the others, and a `materializing` state left by a crashed session reads as virtual (`FASTQDerivedBundleManifest.resolvedState`).
 
+### The root and the checksums
+
+A manifest names its root by `rootBundleRelativePath` and the root's reads by `rootFASTQFilename`. A full child, which stores its own reads, is its own root. Its manifest records `"rootBundleRelativePath": "."` and sets `rootFASTQFilename` to its own first payload file. An older full child may still name its parent's root, and both forms read. `FASTQChildBundleWriter.fullChildManifest` builds the manifest of every full child, whether an import or the amplicon downsample wrote it.
+
+A full child also records `payloadChecksums.checksums`, a map from the file name of each reads member to the lowercase hex SHA-256 of that member's bytes on disk, which for a gzip file means the compressed bytes. The amplicon child's `amplicons.tsv` and `kept-ids.txt` are not listed. Its `materializationState` is `{"materialized": {"checksum": <first member's SHA-256>}}`. The writer publishes the manifest last and durably, after the reads are synced to disk, so a child with no manifest is an unfinished run. While it works, the downsample keeps a scratch folder `.amplicon-downsample-<UUID>/` beside the child and the lock `.amplicon-downsample.lock`. It removes the folder when the run ends, and a later run removes one whose lock is free.
+
+### The root digest of a virtual barcode
+
+A `demuxedVirtual` barcode written by this build may carry `rootDigest` in `derived.manifest.json` (`FASTQRootDigest` in `Sources/LungfishIO/Formats/FASTQ/FASTQRootDigest.swift`). `schemaVersion` stays 2, and the field is absent in older manifests and in every other kind of child.
+
+```json
+"rootDigest": {
+  "algorithm": "sha256",
+  "files": [
+    {"path": "chunks/run_0.fastq", "byteCount": 1048576, "value": "<64 hex>"},
+    {"path": "chunks/run_1.fastq", "byteCount": 982311, "value": "<64 hex>"}
+  ]
+}
+```
+
+`files` holds one entry for each reads file of the root, in the order of `FASTQBundle.rootSequenceURLs`, which is every member of a multi-file root and otherwise the one recorded file. `value` is the SHA-256 of the bytes on disk, which `shasum -a 256` gives, and `path` is the file's path inside the root bundle, kept for reading only. A rebuild in `FASTQCLIMaterializer` (`Sources/LungfishWorkflow/Extraction/FASTQCLIMaterializer+RootDigest.swift`) compares the count and the sizes and then the digests in order. A difference refuses with `The reads of “<barcode>” cannot be rebuilt: its source “<root name>” has changed since demultiplexing. Demultiplex the run again, or restore the original file.` A manifest without the field rebuilds unchecked, as before. A moved root, which is a legacy `../` path that no longer resolves, is recovered only when exactly one top-level bundle of the project holds the root's file name and its bytes match `rootDigest` or, without one, it holds the first read the child lists (`Sources/LungfishWorkflow/Extraction/FASTQCLIMaterializer+RootRecovery.swift`).
+
+### Independent copies
+
+`Save Independent Copy…` (`FASTQIndependentCopyService` in `Sources/LungfishOperations/FASTQIndependentCopyService.swift`) writes a full bundle of payload `full`, `fullFASTA` or `fullPaired`. Its manifest records `"rootBundleRelativePath": "."`, `payloadChecksums` of each reads file, a materialized state, no `rootDigest`, the lineage of the source, and `"parentBundleRelativePath": "."`. Its own `.lungfish-provenance.json` names the source. `Materialize in Place` stores the rebuilt reads in the virtual bundle itself. A replaced root refuses both actions with the sentence above, and neither action replaces anything.
+
 ### preview.fastq
 
 A virtual bundle holds a small `preview.fastq` so the dashboard has reads to show. Demultiplexing writes the first 1,000 reads of each barcode by default (`ExactBarcodeDemux` in `Sources/LungfishWorkflow/Demultiplex/ExactBarcodeDemux.swift`).
@@ -57,7 +83,7 @@ A bundle can hold other bundles, and the sidebar lists them under the bundle's r
 
 | Path | What it holds | Source |
 | --- | --- | --- |
-| `derivatives/` | Derived bundles, listed by creation date | `FASTQBundle.scanDerivatives` |
+| `derivatives/` | Derived bundles, listed by creation date. A Search & Subsetting or Trimming & Filtering result of one sample is written here as `<operation>.lungfishfastq`, with `-2`, `-3` when the name is taken, as the amplicon child is | `FASTQBundle.scanDerivatives` |
 | `demux/`, then `demux-2` and on | One bundle per barcode, from one demultiplex run each | `FASTQBundle+DemultiplexOutput.swift` |
 | `demux-manifest.json` | The demultiplex configuration and the links to the barcode bundles | `DemultiplexManifest.swift` |
 | `demux/batch-operations.json` | One operation run across the barcode bundles | `FASTQBatchManifest.swift` |

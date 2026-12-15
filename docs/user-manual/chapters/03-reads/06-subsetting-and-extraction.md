@@ -23,7 +23,7 @@ shots:
   - id: select-reads-by-sequence-pane
     caption: "The Select Reads by Sequence pane at its defaults, with Search End on 5' End, Min Overlap 16, Error Rate 0.15, Keep Matched Reads on, and Search Reverse Complement off under Primary settings."
   - id: subsample-by-count-pane
-    caption: "The Subsample by Count pane with the Count field under Primary settings and the Output Strategy picker under Output."
+    caption: "The Subsample by Count pane for one selected bundle, with the Count field under Primary settings and, under Output, the line The result appears under the sample name in the sidebar in place of the Output Strategy picker."
 illustrations: []
 glossary_refs: [fastq, bundle, sidebar, provenance, adapter, barcode, depth, shotgun, reverse-complement, seqkit, bbduk, subsampling, virtual-bundle, materialization, sequence-motif, alu-element, read-identifier, regular-expression, required-setup-pack, mate, fasta, interleaved-fastq, primer, degenerate-base, iupac-ambiguity-code, insert-size, standard-error, terminal]
 features_refs: [fastq.search-subset, export.fastq]
@@ -86,7 +86,7 @@ If you start with the two FASTQ files, follow [Importing Sequencing Reads](01-im
 
 These operations use seqkit, reformat, and bbduk. Each arrives with the [Required Setup pack](../../GLOSSARY.md#required-setup-pack), which the Welcome window offers to install the first time you open LGE.
 
-The result is a new read bundle under `Analyses/`, as [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes. For the HG002 exercise, look for `HG002.chr20.10.0-10.5Mb-subsampleCount` in the sidebar. The bundle’s name on disk is `HG002.chr20.10.0-10.5Mb-subsampleCount.lungfishfastq`.
+A result made from one sample is a new read bundle nested under that sample in the sidebar, as [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes. For the HG002 exercise, expand `HG002.chr20.10.0-10.5Mb` and look for the row Subsample 10000 reads beneath it. The bundle's name on disk is `subsampleCount.lungfishfastq`, in the `derivatives` folder inside `HG002.chr20.10.0-10.5Mb.lungfishfastq`, and a second run on the same sample takes `subsampleCount-2.lungfishfastq`. A result made from several samples at once stays under `Analyses/`, as do the results of Decontamination, Read Processing, Translate, and the classifiers. Results made before this change stay where they were made.
 
 ## Procedure
 
@@ -99,12 +99,12 @@ For this exercise, take 10,000 reads from the HG002 bundle. That’s 5,000 read 
 1. Under `Imports/` in the sidebar, select `HG002.chr20.10.0-10.5Mb`.
 2. Choose **Tools > Search & Subsetting > Subsample by Count…** from the menu bar.
 3. Under **Primary settings**, enter `10000` in **Count**. When the field is blank or the count is invalid, **Run** is disabled and the readiness line reads “Enter a positive read count.”
-4. Leave **Output Strategy** on Per Input, which writes one bundle for the one bundle you selected.
+4. Read the line under Output. With one bundle selected, the pane shows "The result appears under HG002.chr20.10.0-10.5Mb in the sidebar." in place of the Output Strategy picker.
 5. Click **Run**.
 
 <!-- SHOT: subsample-by-count-pane -->
 
-Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). The new bundle appears in the sidebar when the run finishes.
+Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). The new bundle appears under the sample in the sidebar when the run finishes.
 
 The other four operations follow the same five steps with different fields in step 3. Extract Reads by ID takes a **Query**, a **Field** choice, and a switch for pattern matching. Extract Reads by Motif takes a **Pattern** and the same switch. Subsample by Proportion takes a **Proportion** between 0 and 1. Select Reads by Sequence takes a sequence and five more controls, which the Settings below explain.
 
@@ -112,7 +112,7 @@ The other four operations follow the same five steps with different fields in st
 
 ## Settings
 
-**Output Strategy.** Chooses how the results of several selected bundles are filed, offering Per Input and Grouped Result. The default is Per Input, which files each bundle's result as a bundle of its own and is right for most runs. Choose Grouped Result to keep a batch together in one new folder under `Analyses/`, where each selected bundle still runs its own command and gets a sub-folder named for it, with `-2` added when two bundles share a name. This setting has no command-line flag.
+**Output Strategy.** Chooses how the results of several selected bundles are filed, offering Per Input and Grouped Result. It shows only when you select more than one bundle, because the result of a single bundle nests under it and the pane says so instead. The default is Per Input, which files each bundle's result as a bundle of its own and is right for most runs. Choose Grouped Result to keep a batch together in one new folder under `Analyses/`, where each selected bundle still runs its own command and gets a sub-folder named for it, with `-2` added when two bundles share a name. This setting has no command-line flag.
 
 ### Subsample by Proportion
 
@@ -189,7 +189,7 @@ The two halves add up, which makes a useful check. On the fixture, keeping match
 
 ## Reading the results
 
-Select the result bundle in the sidebar to see its FASTQ summary. The parent bundle is the input the subset came from. Compare **Reads** on the two bundles to see how many reads the result kept. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the other cards.
+Select the result bundle in the sidebar to see its FASTQ summary. The parent bundle is the input the subset came from, and a result of one sample sits beneath that sample in the sidebar. Compare **Reads** on the two bundles to see how many reads the result kept. [Quality Control for Reads](03-quality-control.md#reading-the-results) explains the other cards.
 
 The human HG002 bundle starts with 91,148 reads. The table gives the recorded result counts and the share of those input reads each result kept.
 
@@ -205,17 +205,21 @@ The first two rows are requests, and they say only that the sampler did what it 
 
 ### What a virtual bundle stores {#virtual-bundles}
 
-The results made with **Tools > Search & Subsetting** in this chapter each store a compressed FASTQ of the selected reads. Those reads travel with a copy of the bundle.
+The results made with **Tools > Search & Subsetting** in this chapter each store a compressed FASTQ of the selected reads. Those reads travel with a copy of the bundle. A result of one sample is nested inside that sample's bundle, in its `derivatives` folder.
 
 A [virtual bundle](../../GLOSSARY.md#virtual-bundle) refers to reads stored in a source bundle. [Demultiplexing by Barcode](09-demultiplexing-barcodes.md) describes one example. Its manifest names the parent bundle and the original bundle that holds the reads. The file `read-ids.txt` identifies which reads belong to the result, including the mates of retained pairs. LGE uses `preview.fastq` to display a preview of about 1,000 reads or fewer. If **Show in Finder** reveals only `preview.fastq` among its FASTQ files, the file holds just the preview. The **Reads** card uses the count stored in the manifest for the full result.
 
-The virtual bundle takes up space for the read list, preview, and supporting files. The full read data stay in the source bundle. A virtual bundle copied to another computer still depends on that source.
+The virtual bundle takes up space for the read list, preview, and supporting files. The full read data stay in the source bundle. A virtual bundle copied to another computer still depends on that source, unless you use one of the two commands described after the next paragraph.
 
-When a later step needs the actual reads, LGE performs [materialization](../../GLOSSARY.md#materialization). It rebuilds the full reads from the parent as the first step of that job and clears them away at the end. The rebuilt reads sit in the project's own temporary folder while the job runs. LGE does not state how much space that takes, and for a large run it can be many gigabytes, so leave free disk space. There is no button for it, so a virtual bundle can be selected for mapping or classification exactly like any other.
+When a later step needs the actual reads, LGE performs [materialization](../../GLOSSARY.md#materialization). It rebuilds the full reads from the parent as the first step of that job and clears them away at the end. The rebuilt reads sit in the project's own temporary folder while the job runs. LGE does not state how much space that takes, and for a large run it can be many gigabytes, so leave free disk space. A virtual bundle can be selected for mapping or classification exactly like any other, and the rebuild happens without a command from you.
+
+**Save Independent Copy and Materialize in Place.** Right-click a derived bundle in the sidebar to see both commands. **Save Independent Copy…** is offered on any derived bundle that has reads of its own to copy. It asks for a folder and a name and writes a full bundle that reads with its source, the project, and the run all gone. The copy records each reads file with a checksum, and its own provenance record names the source. **Materialize in Place** is offered on a virtual bundle only. It rebuilds the reads and stores them in the bundle itself, so the bundle no longer needs its source. Neither command replaces anything. A copy to a name that already exists is refused, and a run that fails leaves the virtual bundle as it was. A group of barcodes holds no reads of its own, and a bundle that holds reads of several types is not supported yet, so copy one barcode at a time and use **Export as FASTQ…** for the second. If the source of a barcode has been replaced since the run, both commands refuse with the sentence quoted in [Demultiplexing by Barcode](09-demultiplexing-barcodes.md).
+
+In the Inspector, a bundle that holds its reads shows a **Reads** row reading Stored here, and a virtual bundle shows a **Reads from** row that names the sample it uses.
 
 ### Exporting reads as a FASTQ file
 
-To get the reads of any bundle as an ordinary FASTQ file, for a program outside LGE or for a colleague, select the bundle and choose **File > Export > FASTQ…**, or right-click it in the sidebar and choose **Export as FASTQ…**. With one bundle selected a save panel asks for the file name, and with several a folder panel asks where to put one file per bundle, under each bundle's own name. Neither panel has settings. Each bundle gets its own row in the Operations Panel, where LGE calls its own command-line tool as `lungfish-cli fastq export reads`, as [On the command line](#on-the-command-line) explains, and cancelling a row stops the rest of the batch. LGE rebuilds the full reads of a virtual bundle on the way out, so it exports every read it names, not just the preview. When the batch ends, an alert names the file, or says how many files were exported when there were several.
+To get the reads of any bundle as an ordinary FASTQ file, for a program outside LGE or for a colleague, select the bundle and choose **File > Export > FASTQ…**, or right-click it in the sidebar and choose **Export as FASTQ…**. With one bundle selected a save panel asks for the file name, and with several a folder panel asks where to put one file per bundle. A bundle that sits inside another, under its `derivatives` or `demux` folder, is named for the sample or run that holds it, so the amplicon child of sample S1 is exported as `S1-amplicon-cap-n1000.fastq.gz`, barcode01 of run RunA as `RunA-barcode01.fastq.gz`, and the nested result of a count subsample of sample S1 as `S1-subsampleCount.fastq.gz`. Other bundles keep their own names. A name that is still repeated in the batch gets `-2`, `-3`, and so on before the extension, in the order you selected the bundles. If a file of a target name is already in the folder, one question titled Replace Existing Files? asks first. **Replace** overwrites those files, **Keep Both** saves the new files with a number added to the name, and **Cancel** starts no export. Neither panel has settings. Each bundle gets its own row in the Operations Panel, where LGE calls its own command-line tool as `lungfish-cli fastq export reads`, as [On the command line](#on-the-command-line) explains, and cancelling a row stops the rest of the batch. LGE rebuilds the full reads of a virtual bundle on the way out, so it exports every read it names, not just the preview. When the batch ends, an alert names the file, or says how many files were exported when there were several.
 
 A bundle always exports as one file, a copy of the bundle's own FASTQ file. A paired bundle imported through the app holds one [interleaved FASTQ](../../GLOSSARY.md#interleaved-fastq) file, so it exports as one interleaved file with the two mates of each pair side by side. The save panel suggests the bundle's own file name, so the fixture bundle is offered as `HG002.chr20.10.0-10.5Mb.fastq.gz`, gzip-compressed because the bundle's file is. A virtual bundle is offered as `.fastq.gz`, and a bundle that holds R1 and R2 as two files is joined end to end into one file that is not interleaved. For separate R1 and R2 files, split an interleaved export with `lungfish-cli fastq deinterleave`, which [Read Processing](08-read-processing.md#on-the-command-line) shows.
 
