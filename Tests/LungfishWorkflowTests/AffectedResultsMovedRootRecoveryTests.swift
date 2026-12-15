@@ -36,8 +36,8 @@ final class AffectedResultsMovedRootRecoveryTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
         XCTAssertEqual(row.firstBuild, 409, "git rev-list --count 7e7d1631b9, which added the lookup by file name")
         XCTAssertEqual(
-            row.lastBuild, 18407,
-            "Preview 2026.12.1, the newest build the table holds; Preview 2026.12.2 (18532) also lacks the fix"
+            row.lastBuild, 18532,
+            "Preview 2026.12.2, the newest build the table holds, which also lacks the fix"
         )
         XCTAssertEqual(Set(row.kinds), Set(demultiplexKinds))
         XCTAssertEqual(
@@ -51,13 +51,15 @@ final class AffectedResultsMovedRootRecoveryTests: XCTestCase {
             "If it was, run Demultiplex Barcodes again on the dataset in this version, then redo what was made from its "
                 + "sample files, such as mappings, assemblies and counts."
         )
-        XCTAssertEqual(row.fixCommit, "6c1b1a378")
-        XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18556, "git rev-list --count 6c1b1a378e")
+        // The landing measured both on the program branch: the lane's 6c1b1a378e is 3f91ed5cb0 there, and a cherry-pick
+        // gives another hash and another count than the lane's branch did (18556).
+        XCTAssertEqual(row.fixCommit, "3f91ed5cb")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18591, "git rev-list --count 3f91ed5cb0")
     }
 
     func testADemultiplexRunOfAnAffectedBuildShowsTheRow() {
-        for app in ["Lungfish 2026.12.1 (18407)", "Lungfish 2026.11.27 (18228)", "Lungfish 2026.10.29 (12045)",
-                    "Lungfish 2026.8.1 (4192)"] {
+        for app in ["Lungfish 2026.12.2 (18532)", "Lungfish 2026.12.1 (18407)", "Lungfish 2026.11.27 (18228)",
+                    "Lungfish 2026.10.29 (12045)", "Lungfish 2026.8.1 (4192)"] {
             XCTAssertTrue(shownOnDemultiplex(app).contains(rowID), app)
         }
     }
@@ -65,14 +67,31 @@ final class AffectedResultsMovedRootRecoveryTests: XCTestCase {
     func testEveryKindOfADemultiplexRunNamesTheRow() {
         for kind in demultiplexKinds {
             XCTAssertTrue(
-                AffectedResults.rows(forBuilds: 18407...18407, kind: kind).map(\.backlogID).contains(rowID), "\(kind)"
+                AffectedResults.rows(forBuilds: 18532...18532, kind: kind).map(\.backlogID).contains(rowID), "\(kind)"
             )
         }
+    }
+
+    /// A build after `lastBuild` holds the fix and shows no row, except a candidate packaged after Preview 2026.12.2 and
+    /// before the fix commit, which lacks the fix too (``AffectedResults/fixCommitBuilds``).
+    func testABuildAfterTheLastAffectedOneShowsNoRowExceptACandidateBeforeTheFix() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == rowID }, rowID)
+        let fix = try XCTUnwrap(AffectedResults.fixCommitBuilds[row.fixCommit], "the row's fix commit names its build")
+        for kind in demultiplexKinds {
+            XCTAssertFalse(
+                AffectedResults.rows(forBuilds: 18533...18533, kind: kind).map(\.backlogID).contains(rowID), "\(kind)"
+            )
+        }
+        XCTAssertFalse(row.holds(build: 18533), "the first build after Preview 2026.12.2")
+        XCTAssertTrue(row.mayHold(build: 18560), "a candidate between Preview 2026.12.2 and the fix lacks the fix")
+        XCTAssertTrue(row.mayHold(build: fix - 1), "the build before the fix")
+        XCTAssertFalse(row.mayHold(build: fix), "the fix's own build holds the fix")
+        XCTAssertFalse(row.mayHold(build: fix + 1), "a build after the fix")
     }
 
     /// The green pins: a record that names no build shows no row, and the row is no other kind's.
     func testARecordOfNoBuildOrOfAnotherKindShowsNoRow() {
         XCTAssertFalse(shownOnDemultiplex("Lungfish 2026.11.7 (dev)").contains(rowID))
-        XCTAssertFalse(AffectedResults.rows(forBuilds: 18407...18407, kind: .fastqTrim).map(\.backlogID).contains(rowID))
+        XCTAssertFalse(AffectedResults.rows(forBuilds: 18532...18532, kind: .fastqTrim).map(\.backlogID).contains(rowID))
     }
 }
