@@ -208,6 +208,7 @@ extension NextflowWorkflowContractParityReplayTests {
             sampleName: "S1", sourceBundleURL: reads,
             fastqURLs: [reads.appendingPathComponent("test_1.fastq.gz"), reads.appendingPathComponent("test_2.fastq.gz")],
             barcode: nil, sequencingSummaryURL: nil)
+        let primerBED = try Self.writePrimerBED(in: caseRoot)
         let request = try ViralReconRunRequest(
             samples: [sample], platform: .illumina, protocol: .amplicon,
             samplesheetURL: try ViralReconSamplesheetBuilder.writeIlluminaSamplesheet(
@@ -216,7 +217,7 @@ extension NextflowWorkflowContractParityReplayTests {
             executor: executor, version: try NextflowWorkflowDescriptor.viralRecon.resolveBundledPin().revision,
             reference: .genome("MN908947.3"),
             primer: ViralReconPrimerSelection(
-                bundleURL: reads, displayName: "test", bedURL: reads.appendingPathComponent("test.bed"), fastaURL: nil,
+                bundleURL: reads, displayName: "test", bedURL: primerBED, fastaURL: nil,
                 leftSuffix: "_LEFT", rightSuffix: "_RIGHT", derivedFasta: false),
             minimumMappedReads: 1, variantCaller: .ivar, consensusCaller: .bcftools,
             skipOptions: ViralReconSkipOption.defaultSelection.sorted { $0.rawValue < $1.rawValue },
@@ -233,6 +234,25 @@ extension NextflowWorkflowContractParityReplayTests {
             Self.dockerStandInVariable: try Self.writeDockerStandIn(in: caseRoot).path,
         ]
         return (engine, arguments, environment)
+    }
+
+    /// Writes `caseRoot/primers/test.bed`, the four primers of `Tests/Fixtures/sarscov2/test.bed` with the same coordinates
+    /// and strands, on MN908947.3. That fixture sits on MT192765.1, the contig of the test genome, and `lungfish workflow
+    /// run nf-core/viralrecon` refuses a primer BED on another genome before it writes a run bundle (bundle panel L6, the
+    /// pipeline's own contig check stops it only after launch), so this class names a BED the command takes. The file
+    /// has the 170 bytes the fixture has.
+    static func writePrimerBED(in caseRoot: URL) throws -> URL {
+        let folder = caseRoot.appendingPathComponent("primers", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let bed = folder.appendingPathComponent("test.bed")
+        try """
+        MN908947.3\t1242\t1264\tnCoV-2019_5_LEFT\t1\t+
+        MN908947.3\t1573\t1595\tnCoV-2019_6_LEFT\t2\t+
+        MN908947.3\t1623\t1651\tnCoV-2019_5_RIGHT\t1\t-
+        MN908947.3\t1942\t1964\tnCoV-2019_6_RIGHT\t2\t-
+
+        """.write(to: bed, atomically: true, encoding: .utf8)
+        return bed
     }
 
     /// The variable that points the built CLI's Docker wait and container cleanup at a stand-in (Q33 R4).

@@ -27,7 +27,7 @@ MN908947.3
 --platform
 illumina
 --primer_bed
-<repository>/Tests/Fixtures/sarscov2/test.bed
+<root>/primers/test.bed
 --primer_left_suffix
 _LEFT
 --primer_right_suffix
@@ -157,7 +157,7 @@ records:
     "--param",
     "platform=illumina",
     "--param",
-    "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+    "primer_bed=<root>/primers/test.bed",
     "--param",
     "primer_left_suffix=_LEFT",
     "--param",
@@ -200,10 +200,10 @@ records:
       "role" : "input"
     },
     {
-      "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-      "fileSize" : 170,
+      "checksumSHA256" : "<masked checksum>",
+      "fileSize" : "<masked size>",
       "format" : "bed",
-      "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+      "path" : "<root>/primers/test.bed",
       "role" : "input"
     },
     {
@@ -278,7 +278,7 @@ records:
       },
       "primer_bed" : {
         "type" : "string",
-        "value" : "<repository>/Tests/Fixtures/sarscov2/test.bed"
+        "value" : "<root>/primers/test.bed"
       },
       "primer_left_suffix" : {
         "type" : "string",
@@ -395,7 +395,7 @@ records:
       "role" : "output"
     }
   ],
-  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
   "runtimeIdentity" : {
     "appVersion" : "<appversion>",
     "architecture" : "<architecture>",
@@ -442,7 +442,7 @@ records:
         "--param",
         "platform=illumina",
         "--param",
-        "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+        "primer_bed=<root>/primers/test.bed",
         "--param",
         "primer_left_suffix=_LEFT",
         "--param",
@@ -490,10 +490,10 @@ records:
           "role" : "input"
         },
         {
-          "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-          "fileSize" : 170,
+          "checksumSHA256" : "<masked checksum>",
+          "fileSize" : "<masked size>",
           "format" : "bed",
-          "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+          "path" : "<root>/primers/test.bed",
           "role" : "input"
         }
       ],
@@ -513,7 +513,7 @@ records:
           "role" : "output"
         }
       ],
-      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
       "resolvedOptions" : {
         "nextflowVersion" : {
           "type" : "string",
@@ -574,7 +574,7 @@ records:
     "--param",
     "platform=illumina",
     "--param",
-    "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+    "primer_bed=<root>/primers/test.bed",
     "--param",
     "primer_left_suffix=_LEFT",
     "--param",
@@ -617,10 +617,10 @@ records:
       "role" : "input"
     },
     {
-      "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-      "fileSize" : 170,
+      "checksumSHA256" : "<masked checksum>",
+      "fileSize" : "<masked size>",
       "format" : "bed",
-      "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+      "path" : "<root>/primers/test.bed",
       "role" : "input"
     },
     {
@@ -710,7 +710,7 @@ records:
       },
       "primer_bed" : {
         "type" : "string",
-        "value" : "<repository>/Tests/Fixtures/sarscov2/test.bed"
+        "value" : "<root>/primers/test.bed"
       },
       "primer_left_suffix" : {
         "type" : "string",
@@ -848,7 +848,7 @@ records:
       "role" : "output"
     }
   ],
-  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
   "runtimeIdentity" : {
     "appVersion" : "<appversion>",
     "architecture" : "<architecture>",
@@ -895,7 +895,7 @@ records:
         "--param",
         "platform=illumina",
         "--param",
-        "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+        "primer_bed=<root>/primers/test.bed",
         "--param",
         "primer_left_suffix=_LEFT",
         "--param",
@@ -943,10 +943,10 @@ records:
           "role" : "input"
         },
         {
-          "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-          "fileSize" : 170,
+          "checksumSHA256" : "<masked checksum>",
+          "fileSize" : "<masked size>",
           "format" : "bed",
-          "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+          "path" : "<root>/primers/test.bed",
           "role" : "input"
         }
       ],
@@ -980,7 +980,7 @@ records:
           "role" : "output"
         }
       ],
-      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
       "resolvedOptions" : {
         "nextflowVersion" : {
           "type" : "string",
@@ -1029,7 +1029,7 @@ records:
   ],
   "appBuildVersion" : "dev",
   "appVersion" : "<appversion>",
-  "commandPreview" : "nextflow -c <scratch>/lungfish-resource-limits.config run nf-core/viralrecon -r 395079f1d24dce731ac22e03d7a5e71f110103fc -work-dir <scratch>/work -profile docker --consensus_caller bcftools --genome MN908947.3 --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --min_mapped_reads 1 --outdir <root>/Project/Analyses/viralrecon-results --platform illumina --primer_bed <repository>/Tests/Fixtures/sarscov2/test.bed --primer_left_suffix _LEFT --primer_right_suffix _RIGHT --protocol amplicon --skip_assembly true --skip_freyja true --skip_freyja_boot true --skip_kraken2 true --variant_caller ivar",
+  "commandPreview" : "nextflow -c <scratch>/lungfish-resource-limits.config run nf-core/viralrecon -r 395079f1d24dce731ac22e03d7a5e71f110103fc -work-dir <scratch>/work -profile docker --consensus_caller bcftools --genome MN908947.3 --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --min_mapped_reads 1 --outdir <root>/Project/Analyses/viralrecon-results --platform illumina --primer_bed <root>/primers/test.bed --primer_left_suffix _LEFT --primer_right_suffix _RIGHT --protocol amplicon --skip_assembly true --skip_freyja true --skip_freyja_boot true --skip_kraken2 true --variant_caller ivar",
   "completedAt" : "<time>",
   "createdAt" : "<time>",
   "executionStatus" : "completed",
@@ -1046,7 +1046,7 @@ records:
     "min_mapped_reads" : "1",
     "outdir" : "<root>/Project/Analyses/viralrecon-results",
     "platform" : "illumina",
-    "primer_bed" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+    "primer_bed" : "<root>/primers/test.bed",
     "primer_left_suffix" : "_LEFT",
     "primer_right_suffix" : "_RIGHT",
     "protocol" : "amplicon",
@@ -1106,7 +1106,7 @@ records:
     "--param",
     "platform=illumina",
     "--param",
-    "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+    "primer_bed=<root>/primers/test.bed",
     "--param",
     "primer_left_suffix=_LEFT",
     "--param",
@@ -1149,10 +1149,10 @@ records:
       "role" : "input"
     },
     {
-      "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-      "fileSize" : 170,
+      "checksumSHA256" : "<masked checksum>",
+      "fileSize" : "<masked size>",
       "format" : "bed",
-      "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+      "path" : "<root>/primers/test.bed",
       "role" : "input"
     },
     {
@@ -1220,7 +1220,7 @@ records:
       },
       "primer_bed" : {
         "type" : "string",
-        "value" : "<repository>/Tests/Fixtures/sarscov2/test.bed"
+        "value" : "<root>/primers/test.bed"
       },
       "primer_left_suffix" : {
         "type" : "string",
@@ -1337,7 +1337,7 @@ records:
       "role" : "output"
     }
   ],
-  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
   "runtimeIdentity" : {
     "appVersion" : "<appversion>",
     "architecture" : "<architecture>",
@@ -1384,7 +1384,7 @@ records:
         "--param",
         "platform=illumina",
         "--param",
-        "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+        "primer_bed=<root>/primers/test.bed",
         "--param",
         "primer_left_suffix=_LEFT",
         "--param",
@@ -1432,10 +1432,10 @@ records:
           "role" : "input"
         },
         {
-          "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-          "fileSize" : 170,
+          "checksumSHA256" : "<masked checksum>",
+          "fileSize" : "<masked size>",
           "format" : "bed",
-          "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+          "path" : "<root>/primers/test.bed",
           "role" : "input"
         }
       ],
@@ -1448,7 +1448,7 @@ records:
           "role" : "output"
         }
       ],
-      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
       "resolvedOptions" : {
         "nextflowVersion" : {
           "type" : "string",
@@ -1509,7 +1509,7 @@ records:
     "--param",
     "platform=illumina",
     "--param",
-    "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+    "primer_bed=<root>/primers/test.bed",
     "--param",
     "primer_left_suffix=_LEFT",
     "--param",
@@ -1552,10 +1552,10 @@ records:
       "role" : "input"
     },
     {
-      "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-      "fileSize" : 170,
+      "checksumSHA256" : "<masked checksum>",
+      "fileSize" : "<masked size>",
       "format" : "bed",
-      "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+      "path" : "<root>/primers/test.bed",
       "role" : "input"
     },
     {
@@ -1623,7 +1623,7 @@ records:
       },
       "primer_bed" : {
         "type" : "string",
-        "value" : "<repository>/Tests/Fixtures/sarscov2/test.bed"
+        "value" : "<root>/primers/test.bed"
       },
       "primer_left_suffix" : {
         "type" : "string",
@@ -1740,7 +1740,7 @@ records:
       "role" : "output"
     }
   ],
-  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+  "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
   "runtimeIdentity" : {
     "appVersion" : "<appversion>",
     "architecture" : "<architecture>",
@@ -1787,7 +1787,7 @@ records:
         "--param",
         "platform=illumina",
         "--param",
-        "primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed",
+        "primer_bed=<root>/primers/test.bed",
         "--param",
         "primer_left_suffix=_LEFT",
         "--param",
@@ -1835,10 +1835,10 @@ records:
           "role" : "input"
         },
         {
-          "checksumSHA256" : "8fe0127a05c05edf1aa31ee763670620c25e1feddca0ada7bc548cf7de0e1657",
-          "fileSize" : 170,
+          "checksumSHA256" : "<masked checksum>",
+          "fileSize" : "<masked size>",
           "format" : "bed",
-          "path" : "<repository>/Tests/Fixtures/sarscov2/test.bed",
+          "path" : "<root>/primers/test.bed",
           "role" : "input"
         }
       ],
@@ -1851,7 +1851,7 @@ records:
           "role" : "output"
         }
       ],
-      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<repository>/Tests/Fixtures/sarscov2/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
+      "reproducibleCommand" : "lungfish-cli workflow run nf-core/viralrecon --executor docker --results-dir <root>/Project/Analyses/viralrecon-results --bundle-path <root>/Project/Analyses/viralrecon.lungfishrun --version 395079f1d24dce731ac22e03d7a5e71f110103fc --input <root>/Project/Analyses/.viralrecon-inputs/samplesheet.csv --expected-output <root>/Project/Analyses/viralrecon-results --param consensus_caller=bcftools --param genome=MN908947.3 --param max_cpus=2 --param max_memory=4.GB --param min_mapped_reads=1 --param platform=illumina --param primer_bed=<root>/primers/test.bed --param primer_left_suffix=_LEFT --param primer_right_suffix=_RIGHT --param protocol=amplicon --param skip_assembly=true --param skip_freyja=true --param skip_freyja_boot=true --param skip_kraken2=true --param variant_caller=ivar",
       "resolvedOptions" : {
         "nextflowVersion" : {
           "type" : "string",
