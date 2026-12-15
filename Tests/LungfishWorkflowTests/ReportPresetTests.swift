@@ -85,6 +85,53 @@ final class ReportPresetTests: XCTestCase {
         XCTAssertEqual(saved.rows, [[cells[0], cells[1], " =1+1", "-", "001"]])
     }
 
+    private func readTable(_ text: String, named name: String) throws -> ReportTable {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(name)
+        try Data(text.utf8).write(to: file)
+        return try ReportTable(contentsOf: file)
+    }
+
+    // F-NCSV, walk W12 of 2026.12.3. Nextclade writes its `.csv` with `;` between fields and `,` inside them, and its
+    // header line holds no `,`. A row whose last field (`errors`) is empty ends in `;`, while the header does not. Read
+    // with `,`, the header was one name, the row many, and the table view said the row lengths were inconsistent.
+    func testNextcladeSemicolonCSVKeepsCommaListsInsideTheirFields() throws {
+        let text = "index;seqName;clade;Nextclade_pango;qc.overallStatus;substitutions;aaSubstitutions;warnings;errors\n"
+            + "0;S1 MN908947.3;21K;BA.1;bad;C241T,C3037T,A23403G;S:D614G,ORF1b:P314L;;\n"
+        let table = try readTable(text, named: "S1.nextclade.csv")
+        XCTAssertEqual(table.headers, ["index", "seqName", "clade", "Nextclade_pango", "qc.overallStatus",
+                                       "substitutions", "aaSubstitutions", "warnings", "errors"])
+        XCTAssertEqual(table.rows, [["0", "S1 MN908947.3", "21K", "BA.1", "bad", "C241T,C3037T,A23403G",
+                                     "S:D614G,ORF1b:P314L", "", ""]])
+    }
+
+    // The header line alone picks the `.csv` delimiter, read outside quotes: `;` when it holds `;` and no `,`, else `,`.
+    // A `.tsv` stays tab whatever its header holds.
+    func testCSVDelimiterComesFromTheHeaderLineOutsideQuotes() throws {
+        let cases: [(name: String, text: String, headers: [String], rows: [[String]])] = [
+            ("bom.csv", "\u{FEFF}seqName;clade\nS1;21K\n", ["seqName", "clade"], [["S1", "21K"]]),
+            ("upper.CSV", "seqName;clade\nS1;21K\n", ["seqName", "clade"], [["S1", "21K"]]),
+            ("quoted-field.csv", "seqName;clade\n\"S2;x\";21L\n", ["seqName", "clade"], [["S2;x", "21L"]]),
+            ("comma.csv", "Sample,Notes\nS1,a;b\n", ["Sample", "Notes"], [["S1", "a;b"]]),
+            ("both.csv", "a;b,c\n1;2,3\n", ["a;b", "c"], [["1;2", "3"]]),
+            ("quoted-header.csv", "\"a;b\",c\n1,2\n", ["a;b", "c"], [["1", "2"]]),
+            ("quoted-only.csv", "\"a;b\"\n1;2\n", ["a;b"], [["1;2"]]),
+            ("one.csv", "Value\n1\n", ["Value"], [["1"]]),
+            ("tab.tsv", "a;b\tc\n1;2\t3\n", ["a;b", "c"], [["1;2", "3"]])
+        ]
+        for item in cases {
+            do {
+                let table = try readTable(item.text, named: item.name)
+                XCTAssertEqual(table.headers, item.headers, item.name)
+                XCTAssertEqual(table.rows, item.rows, item.name)
+            } catch {
+                XCTFail("\(item.name): \(error.localizedDescription)")
+            }
+        }
+    }
+
     func testDelimitedExportKeepsIndelAllelesAndNegativeNumbersVerbatim() throws {
         let values = ["+AT", "-AT", "-0.42", "001", "=example", "@literal"]
         let table = try ReportTable(headers: ["Value"], rows: values.map { [$0] })

@@ -36,4 +36,18 @@ final class ViralReconInspectorLineageRowTests: XCTestCase {
             XCTAssertEqual(labels, ["Nextclade Clade"], "the bundle holding \(name)")
         }
     }
+
+    // F-NCSV, walk W12 of 2026.12.3. Clicking the Nextclade Clade row showed "The table has inconsistent row lengths or
+    // an unterminated quoted field." The row's file previews in the app, and the reader that preview uses
+    // (`ReportPreview`) reads Nextclade's `;` table with one column a field.
+    @MainActor func testTheNextcladeCladeRowOpensItsSemicolonTableInTheApp() throws {
+        let table = "index;seqName;clade;substitutions;errors\n0;S1 MN908947.3;21K;C241T,C3037T,A23403G;\n"
+        let bundle = try makeBundle(lineage: [("S1.nextclade.csv", table)])
+        let row = try XCTUnwrap(ViralReconDocumentStateBuilder.rows(forBundleAt: bundle)
+            .first { $0.label == "Nextclade Clade" })
+        XCTAssertTrue(ViralReconDocumentSection.previewsInApp(row.fileURL))
+        let loaded = try ReportTable(contentsOf: row.fileURL)
+        XCTAssertEqual(loaded.headers, ["index", "seqName", "clade", "substitutions", "errors"])
+        XCTAssertEqual(loaded.rows, [["0", "S1 MN908947.3", "21K", "C241T,C3037T,A23403G", ""]])
+    }
 }

@@ -78,6 +78,25 @@ final class BundleExportReportTests: XCTestCase {
         XCTAssertTrue(record.argv.contains(encoded))
     }
 
+    // F-NCSV, walk W12 of 2026.12.3. The export reads Nextclade's `;` table with the reader the app's table view uses,
+    // so each Nextclade field becomes one column and a comma list such as `C241T,C3037T` stays in its own cell.
+    func testNextcladeSemicolonCSVExportsOneColumnPerField() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("S1.nextclade.csv")
+        let output = root.appendingPathComponent("lineage")
+        try Data(("seqName;clade;substitutions;aaSubstitutions;errors\n"
+                  + "S1 MN908947.3;21K;C241T,C3037T;S:D614G,ORF1b:P314L;\n").utf8).write(to: source)
+        let command = try BundleExportReport.parse([
+            "--input", source.path, "--output", output.path, "--file-type", "tsv", "--quiet"
+        ])
+        try await command.run()
+        XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("report.tsv"), encoding: .utf8),
+                       "seqName\tclade\tsubstitutions\taaSubstitutions\terrors\n"
+                       + "S1 MN908947.3\t21K\tC241T,C3037T\tS:D614G,ORF1b:P314L\t\n")
+    }
+
     func testFilteredExportNamesFinalPayloadsAndPreservesSource() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
