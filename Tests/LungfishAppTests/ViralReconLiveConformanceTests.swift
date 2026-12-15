@@ -65,8 +65,9 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         /// consensus (sha256 of the sequence aa284d41..., SWEEP-1/numbers.md:17).
         /// V1b's digest was `43b2dc433c1c45ef6290eef3c45aa6fe31409a85c43383edf37f9d9d04a688d9`.
         static let consensus = "72b40d0052198c975034226d08e5398e25659da7a34a152fda98c3955cd5d170"
-        /// `pipeline_info/nf_core_viralrecon_software_mqc_versions.yml` byte for byte. It names the version of every process's
-        /// tool, `v3.0.0-g395079f` for the pipeline and Nextflow 26.04.6. V2's copy is identical.
+        /// `pipeline_info/nf_core_viralrecon_software_mqc_versions.yml` byte for byte. It names the tool versions of the processes
+        /// the pipeline collects, `v3.0.0-g395079f` for the pipeline and Nextflow 26.04.6. Of the consensus QC tasks it names
+        /// PANGOLIN_UPDATEDATA alone (see the Nextclade entries below). V2's copy is identical.
         static let softwareVersions = "03d329e3aef82dae428decf5d7f7ff16296179d6a39d0a72d33f59e8729c03b2"
         /// The `pipeline_info/params_*.json` of V1b through `normalizedParameters`, 102 parameters with the pipeline's defaults.
         /// V2's file gives the same digest.
@@ -346,8 +347,12 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         // parameter the launch drops, such as `--variant_caller ivar` or `--consensus_caller bcftools`, moves the digest.
         XCTAssertEqual(provenance.options.explicit["github_release_version"], .string("3.0.0"), "N2, the tag beside the commit")
         let versionsText = try String(contentsOf: info.appendingPathComponent("nf_core_viralrecon_software_mqc_versions.yml"), encoding: .utf8)
-        // A declared move (bundle panel L2, BIO 7). The request names a Nextclade dataset, so the engine names both Nextclade
-        // processes. V1b's bytes are the file without those two entries, and the entries are asserted on their own.
+        // A declared move (bundle panel L2, BIO 7). The request names a Nextclade dataset, so the engine adds the entry of
+        // NEXTCLADE_DATASETGET, and V1b's bytes are the file without it. The file never names NEXTCLADE_RUN: viralrecon 3.0.0
+        // mixes `CONSENSUS_QC.out.versions.first()` (`subworkflows/local/consensus_bcftools/main.nf:95`), which keeps the
+        // entry of the first consensus QC task to end, PANGOLIN_UPDATEDATA, and drops PANGOLIN_RUN, QUAST, PLOT_BASE_DENSITY
+        // and NEXTCLADE_RUN. V1b's file lacks the first three too. G2's run at the L2 head wrote exactly this one entry.
+        // `assertNextcladeAndLineage` reads which Nextclade NEXTCLADE_RUN ran from the engine's execution report.
         var keptLines: [String] = []
         var nextcladeEntries: [String] = []
         var inNextclade = false
@@ -359,8 +364,8 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         }
         note("pipeline_info Nextclade version entries \(nextcladeEntries)")
         XCTAssertEqual(
-            nextcladeEntries, ["NEXTCLADE_DATASETGET:", "  nextclade: 3.11.0", "NEXTCLADE_RUN:", "  nextclade: 3.11.0"],
-            "BIO 4, the Nextclade that ran is the one the module names"
+            nextcladeEntries, ["NEXTCLADE_DATASETGET:", "  nextclade: 3.11.0"],
+            "BIO 4, the Nextclade that fetched the dataset is the one the module names"
         )
         let versionsDigest = Self.sha256(Data(keptLines.joined(separator: "\n").utf8))
         note("pipeline_info software versions sha256 \(versionsDigest)")
@@ -390,9 +395,10 @@ final class ViralReconLiveConformanceTests: XCTestCase {
     /// two samples named S1 and S1.1 needs two samples that both make a consensus, and renaming sample.B moves V1b's
     /// pinned consensus digest (its header names the sample), so that case needs a fixture of its own.
     ///
-    /// An Illumina run publishes no dataset folder, so the tag Nextclade reports is read from the params file the
-    /// engine wrote, which holds the value the command line gave. The command line is expected to win over
-    /// `main.nf:48-50`, and the params file is where this run settles that.
+    /// The params file the engine wrote holds the name and tag the command line gave, which win over `main.nf:48-50`.
+    /// The tag Nextclade reports is in the dataset folder NEXTCLADE_DATASETGET wrote, which nf-core's default rule
+    /// (`conf/modules.config:18-19`, the process name's first word) publishes as `<outdir>/nextclade/<name>/`, and NEXTCLADE_RUN
+    /// reads that folder. The engine's execution report names the container each Nextclade task ran in.
     private func assertNextcladeAndLineage(
         request: ViralReconRunRequest,
         results: URL,
@@ -411,13 +417,35 @@ final class ViralReconLiveConformanceTests: XCTestCase {
             "the params file is not a JSON object"
         )
         XCTAssertEqual(ranWith["nextclade_dataset_name"] as? String, ViralReconReferenceCatalog.nextcladeDatasetName, "the engine ran with the pinned dataset name")
-        XCTAssertEqual(ranWith["nextclade_dataset_tag"] as? String, ViralReconReferenceCatalog.nextcladeDatasetTag, "the reported dataset tag equals the pin")
+        XCTAssertEqual(ranWith["nextclade_dataset_tag"] as? String, ViralReconReferenceCatalog.nextcladeDatasetTag, "the engine ran with the pinned dataset tag")
 
+        // BIO faults ruling item 6. The dataset's own `pathogen.json` names the tag that was fetched.
+        let pathogen = results.appendingPathComponent("nextclade/\(ViralReconReferenceCatalog.nextcladeDatasetName)/pathogen.json")
+        let dataset = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: pathogen)) as? [String: Any],
+            "the published dataset holds no pathogen.json at \(pathogen.path)"
+        )
+        let reportedTag = (dataset["version"] as? [String: Any])?["tag"] as? String
+        note("nextclade/\(ViralReconReferenceCatalog.nextcladeDatasetName)/pathogen.json version.tag \(reportedTag ?? "none")")
+        XCTAssertEqual(reportedTag, ViralReconReferenceCatalog.nextcladeDatasetTag, "the tag Nextclade reports for the dataset it fetched equals the pin")
+
+        // BIO 4. Both tasks ran in the image their modules name (`modules/nf-core/nextclade/datasetget/main.nf:8` and
+        // `.../run/main.nf:8`), the image whose `nextclade --version` the versions file records for NEXTCLADE_DATASETGET.
+        let reportFile = try XCTUnwrap(
+            try fileManager.contentsOfDirectory(atPath: info.path).sorted().last { $0.hasPrefix("execution_report") && $0.hasSuffix(".html") },
+            "pipeline_info holds no execution report"
+        )
+        let reportTasks = Self.reportTasks(try String(contentsOf: info.appendingPathComponent(reportFile), encoding: .utf8))
+        XCTAssertEqual(reportTasks.count, trace.count, "the execution report and the trace list different tasks")
         for task in ["NEXTCLADE_DATASETGET", "NEXTCLADE_RUN"] {
             let marker = ":\(task) ("
             let rows = trace.filter { $0.name.contains(marker) }
             XCTAssertFalse(rows.isEmpty, "the execution trace holds no \(task) task")
             XCTAssertEqual(rows.filter { $0.status != "COMPLETED" }.map(\.name), [], "\(task) did not complete")
+            let ranIn = reportTasks.filter { $0.name.contains(marker) }
+            note("\(task) containers \(ranIn.map { "\($0.name): \($0.container)" })")
+            XCTAssertEqual(ranIn.map(\.name).sorted(), rows.map(\.name).sorted(), "the execution report lists other \(task) tasks than the trace")
+            XCTAssertEqual(Set(ranIn.map(\.container)), [Self.nextcladeImage], "BIO 4, \(task) ran in another image than its module names")
         }
 
         let layout = ViralReconOutputLayout(params: request.effectiveParams)
@@ -518,6 +546,34 @@ final class ViralReconLiveConformanceTests: XCTestCase {
             let text = try Self.normalizedParameters(try file(folder: "v1b.lungfish/Analyses/viralrecon.lungfishrun", stamp: "2026-10-13_20-11-16", changing: mutation.change))
             XCTAssertNotEqual(text, v1b, "\(mutation.what) must move the text")
         }
+    }
+
+    /// The reader of the execution report behind the BIO 4 container check, on two task records cut from G2's real run
+    /// at the L2 head (`pipeline_info/execution_report_2026-12-14_18-44-31.html`, the scripts shortened). It needs no
+    /// tool and no Docker. A shell `\'` in a script, which makes the list no JSON, does not stop it.
+    func testTheExecutionReportReaderNamesTheContainerOfEachTask() {
+        let html = #"""
+          // Nextflow report data
+          window.data = { "trace":[
+        {"task_id":"2","hash":"4f\/e6c531","native_id":"59195","process":"NFCORE_VIRALRECON:VIRALRECON:PREPARE_GENOME:NEXTCLADE_DATASETGET","module":"-","container":"community.wave.seqera.io\/library\/nextclade:3.11.0--155203da8341cfe6","tag":"sars-cov-2","name":"NFCORE_VIRALRECON:VIRALRECON:PREPARE_GENOME:NEXTCLADE_DATASETGET (sars-cov-2)","status":"COMPLETED","exit":"0","script":"\n    nextclade \\\n        dataset \\\n        get \\\n        --name sars-cov-2 \\\n        --tag 2024-10-17--16-48-48Z \\\n        --output-dir sars-cov-2\n    sed \'s\/^.*nextclade \/\/\'\n"},
+        {"task_id":"67","hash":"ff\/1cc57f","native_id":"63840","process":"NFCORE_VIRALRECON:VIRALRECON:CONSENSUS_BCFTOOLS:CONSENSUS_QC:NEXTCLADE_RUN","module":"-","container":"community.wave.seqera.io\/library\/nextclade:3.11.0--155203da8341cfe6","tag":"sample.B","name":"NFCORE_VIRALRECON:VIRALRECON:CONSENSUS_BCFTOOLS:CONSENSUS_QC:NEXTCLADE_RUN (sample.B)","status":"COMPLETED","exit":"0","script":"\n    nextclade \\\n        run \\\n        --input-dataset sars-cov-2\n"}
+        ], "summary":[] };
+        """#
+        XCTAssertEqual(Self.reportTasks(html), [
+            ReportTask(
+                process: "NFCORE_VIRALRECON:VIRALRECON:PREPARE_GENOME:NEXTCLADE_DATASETGET",
+                container: Self.nextcladeImage,
+                name: "NFCORE_VIRALRECON:VIRALRECON:PREPARE_GENOME:NEXTCLADE_DATASETGET (sars-cov-2)",
+                status: "COMPLETED"
+            ),
+            ReportTask(
+                process: "NFCORE_VIRALRECON:VIRALRECON:CONSENSUS_BCFTOOLS:CONSENSUS_QC:NEXTCLADE_RUN",
+                container: Self.nextcladeImage,
+                name: "NFCORE_VIRALRECON:VIRALRECON:CONSENSUS_BCFTOOLS:CONSENSUS_QC:NEXTCLADE_RUN (sample.B)",
+                status: "COMPLETED"
+            ),
+        ])
+        XCTAssertEqual(Self.reportTasks("<html>no report data</html>"), [], "a page with no task records gives no task")
     }
 
     // MARK: - Helpers
@@ -622,6 +678,30 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         return lines.dropFirst().compactMap { line in
             let columns = line.components(separatedBy: "\t")
             return columns.count > max(name, status) ? TraceRow(name: columns[name], status: columns[status]) : nil
+        }
+    }
+
+    /// The image both Nextclade modules of viralrecon 3.0.0 name (`modules/nf-core/nextclade/{datasetget,run}/main.nf:8`).
+    private static let nextcladeImage = "community.wave.seqera.io/library/nextclade:3.11.0--155203da8341cfe6"
+
+    private struct ReportTask: Equatable {
+        let process: String
+        let container: String
+        let name: String
+        let status: String
+    }
+
+    /// The tasks of the `window.data` record list in Nextflow's `execution_report_*.html`. The list is a JavaScript literal
+    /// and not JSON (a task's script keeps a shell `\'`), so each task's fields are read in the order Nextflow 26.04 writes
+    /// them, `process`, `module`, `container`, `tag`, `name`, `status`, with the report's `\/` read as `/`.
+    private static func reportTasks(_ html: String) -> [ReportTask] {
+        let pattern = #""process":"([^"]*)","module":"[^"]*","container":"([^"]*)","tag":"[^"]*","name":"([^"]*)","status":"([^"]*)""#
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return expression.matches(in: html, range: NSRange(html.startIndex..., in: html)).map { match in
+            let field = { (group: Int) in
+                Range(match.range(at: group), in: html).map { String(html[$0]).replacingOccurrences(of: #"\/"#, with: "/") } ?? ""
+            }
+            return ReportTask(process: field(1), container: field(2), name: field(3), status: field(4))
         }
     }
 
