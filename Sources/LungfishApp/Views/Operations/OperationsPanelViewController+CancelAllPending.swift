@@ -20,16 +20,18 @@ extension OperationsPanelScope {
         center.items.filter(cancelsOnCancelAllPending).map(\.id)
     }
 
-    /// Cancels each row ``pendingCancelIDs(in:)`` names through ``OperationCenter/cancel(id:)``, which is what the row's
-    /// own Cancel runs. It never takes the quit path, ``OperationCenter/cancelAll()``, so a BLAST search it cancels is
-    /// stopped at NCBI as a person's Stop is, and another project's row is never touched.
+    /// Cancels each of `ids` that this panel still lists and a person can still cancel, through
+    /// ``OperationCenter/cancel(id:)``, which is what the row's own Cancel runs. It never takes the quit path,
+    /// ``OperationCenter/cancelAll()``, so a BLAST search it cancels is stopped at NCBI as a person's Stop is, and
+    /// another project's row is never touched.
     /// - Returns: How many rows it cancelled.
     @MainActor
     @discardableResult
-    func cancelAllPending(in center: OperationCenter = .shared) -> Int {
-        let ids = pendingCancelIDs(in: center)
-        for id in ids { center.cancel(id: id) }
-        return ids.count
+    func cancelAllPending(_ ids: [UUID], in center: OperationCenter = .shared) -> Int {
+        let pending = Set(pendingCancelIDs(in: center))
+        let taken = ids.filter { pending.contains($0) }
+        for id in taken { center.cancel(id: id) }
+        return taken.count
     }
 }
 
@@ -66,33 +68,35 @@ extension OperationsPanelViewController {
         button.isEnabled = OperationCenter.shared.items.contains(where: scope.cancelsOnCancelAllPending)
     }
 
-    /// Asks in a sheet on the panel, then cancels each row the panel lists that a person could cancel. With nothing left
-    /// to cancel, such as a row that ended before the button heard of it, it asks nothing.
+    /// Asks in a sheet on the panel, then cancels each row the sheet counted that a person can still cancel. A row that
+    /// starts while the sheet is up was not counted and is left. With nothing left to cancel, such as a row that ended
+    /// before the button heard of it, it asks nothing.
     @objc func cancelAllPendingFromFooter(_ sender: Any?) {
-        let count = scope.pendingCancelIDs().count
-        guard count > 0 else {
+        let ids = scope.pendingCancelIDs()
+        guard !ids.isEmpty else {
             refreshCancelAllPendingButton()
             return
         }
-        guard let window = view.window else {
-            NSSound.beep()
-            return
-        }
+        // The button sits in the panel's own window, so a click always has one.
+        guard let window = view.window else { return }
         let scope = self.scope
-        Self.cancelAllPendingAlert(count: count).beginSheetModal(for: window) { response in
+        Self.cancelAllPendingAlert(count: ids.count).beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
-            scope.cancelAllPending()
+            scope.cancelAllPending(ids)
         }
     }
 
-    /// The sheet Cancel All Pending shows, built and not shown. One sentence names the count. "Cancel Operations" is
-    /// destructive and lets go of Return, which "Keep Running" takes, so a stray Return cancels nothing.
+    /// The sheet Cancel All Pending shows, built and not shown. One sentence names the count and a second says what a
+    /// BLAST search and a partial result do. "Cancel Operations" is destructive and lets go of Return, which
+    /// "Keep Running" takes, so a stray Return cancels nothing.
     static func cancelAllPendingAlert(count: Int) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = count == 1
             ? "Cancel 1 operation that has not finished?"
             : "Cancel \(count) operations that have not finished?"
+        alert.informativeText = "A BLAST search waiting at NCBI is stopped there and its results will not arrive. "
+            + "A cancelled operation that left files behind offers Remove Partial Output on its row."
         let cancelButton = alert.addButton(withTitle: "Cancel Operations")
         cancelButton.hasDestructiveAction = true
         cancelButton.keyEquivalent = ""
