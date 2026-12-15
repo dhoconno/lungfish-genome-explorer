@@ -64,8 +64,15 @@ enum ViralReconWizardSchemeList {
     static let noneHidden = "Every primer scheme in this project is listed."
     static let whyNotListedIdentifier = "viral-recon-why-scheme-not-listed"
 
-    /// Red stub for the fix round's UX SF3 test, replaced by the words in the next commit.
-    static func leftOutWords(_ count: Int) -> String? { nil }
+    /// The one line in view when project schemes are left out, beside the link that names them (README, Where words go,
+    /// place 1, L6 review UX SF3).
+    static func leftOutWords(_ count: Int) -> String? {
+        switch count {
+        case 0: return nil
+        case 1: return "1 project scheme is left out."
+        default: return "\(count) project schemes are left out."
+        }
+    }
 
     /// A project scheme the picker leaves out, with why.
     struct HiddenScheme: Equatable, Identifiable {
@@ -87,18 +94,25 @@ enum ViralReconWizardSchemeList {
     }
 }
 
-/// The "Why isn't my scheme listed?" line under the picker's caption. Clicking it shows each project scheme the picker
-/// leaves out, with the reason, and clicking again hides them.
+/// The "Why isn't my scheme listed?" line under the picker's caption, after the count of project schemes the picker leaves
+/// out when there are any. Clicking it shows each of them, with the reason, and clicking again hides them. VoiceOver reads
+/// whether the list is open.
 struct ViralReconHiddenSchemesView: View {
     let hidden: [ViralReconWizardSchemeList.HiddenScheme]
     @State private var isExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button(ViralReconWizardSchemeList.whyNotListedTitle) { isExpanded.toggle() }
-                .buttonStyle(.link)
-                .font(.caption)
-                .accessibilityIdentifier(ViralReconWizardSchemeList.whyNotListedIdentifier)
+            HStack(spacing: 6) {
+                if let words = ViralReconWizardSchemeList.leftOutWords(hidden.count) {
+                    Text(words).font(.caption).foregroundStyle(.secondary)
+                }
+                Button(ViralReconWizardSchemeList.whyNotListedTitle) { isExpanded.toggle() }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                    .accessibilityIdentifier(ViralReconWizardSchemeList.whyNotListedIdentifier)
+            }
             if isExpanded {
                 if hidden.isEmpty {
                     Text(ViralReconWizardSchemeList.noneHidden).font(.caption).foregroundStyle(.secondary)
