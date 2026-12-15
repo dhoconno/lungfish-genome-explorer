@@ -20,7 +20,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishEsVirituUI | library | Sources/LungfishEsVirituUI | 7 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishExecutor | executable | Sources/LungfishExecutor | 0 | CLungfishExecutor, LungfishPortable |
 | LungfishGenotypeUI | library | Sources/LungfishGenotypeUI | 59 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
-| LungfishIO | library | Sources/LungfishIO | 690 | LungfishCore |
+| LungfishIO | library | Sources/LungfishIO | 691 | LungfishCore |
 | LungfishKit | library | Sources/LungfishKit | 200 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishNaoMgsUI | library | Sources/LungfishNaoMgsUI | 4 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishNvdUI | library | Sources/LungfishNvdUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
@@ -1079,6 +1079,7 @@ None.
 - `FASTQRecordedReadCount` struct, `Sources/LungfishIO/Formats/FASTQ/PersistedFASTQMetadata.swift`
 - `FASTQRiboDetectorEnsure` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQDerivatives.swift`
 - `FASTQRiboDetectorRetention` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQDerivatives.swift`
+- `FASTQRootDigest` struct, `Sources/LungfishIO/Formats/FASTQ/FASTQRootDigest.swift`
 - `FASTQSampleBarcodeAssignment` struct, `Sources/LungfishIO/Formats/FASTQ/FASTQDemultiplexMetadata.swift`
 - `FASTQSampleBarcodeCSV` enum, `Sources/LungfishIO/Formats/FASTQ/FASTQDemultiplexMetadata.swift`
 - `FASTQSampleMetadata` struct, `Sources/LungfishIO/Formats/FASTQ/FASTQSampleMetadata.swift`
