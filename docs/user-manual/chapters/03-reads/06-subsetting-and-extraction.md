@@ -112,7 +112,7 @@ The other four operations follow the same five steps with different fields in st
 
 ## Settings
 
-**Output Strategy.** Chooses how the results of several selected bundles are filed, offering Per Input and Grouped Result. It shows only when you select more than one bundle, because the result of a single bundle nests under it and the pane says so instead. The default is Per Input, which files each bundle's result as a bundle of its own and is right for most runs. Choose Grouped Result to keep a batch together in one new folder under `Analyses/`, where each selected bundle still runs its own command and gets a sub-folder named for it, with `-2` added when two bundles share a name. This setting has no command-line flag.
+**Output Strategy.** Chooses how the results of several selected bundles are filed, offering Per Input and Grouped Result. It shows when you select more than one bundle, and when the input is a FASTA file, because the result of a single read bundle nests under it and the pane says so instead. The default is Per Input, which files each bundle's result as a bundle of its own and is right for most runs. Choose Grouped Result to keep a batch together in one new folder under `Analyses/`, where each selected bundle still runs its own command and gets a sub-folder named for it, with `-2` added when two bundles share a name. This setting has no command-line flag.
 
 ### Subsample by Proportion
 

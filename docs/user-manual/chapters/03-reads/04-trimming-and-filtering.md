@@ -132,15 +132,15 @@ For an amplicon library you will call variants from, skip step 2, map first, and
 
 3. Leave **Threshold** at 20, **Window Size** at 4, **Mode** on Cut Right, and **Adapter Mode** on Auto-Detect, all under Primary settings. A Threshold of 20 is a Phred score of 20, one expected error in a hundred bases. These defaults suit this data, and [Settings](#settings) explains when to change each one.
 
-4. Leave **Output Strategy**, in the Output section below Primary settings, on Per Input, which writes one trimmed bundle for the one bundle you selected.
+4. Read the line in the Output section, below Primary settings. With one bundle selected it says "The result appears under HG002.chr20.10.0-10.5Mb in the sidebar." in place of the Output Strategy picker, because the one trimmed bundle is filed beneath the bundle you selected.
 
 5. Click **Run**.
 
-Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). When the run finishes, open `Analyses/` in the sidebar and look for `HG002.chr20.10.0-10.5Mb-fastpTrim`. LGE adds `-fastpTrim` to the input bundle’s name. [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes where LGE puts new bundles.
+Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-project.md#the-operations-panel), which opens with **Operations > Show Operations Panel** (Cmd-Shift-P). When the run finishes, expand `HG002.chr20.10.0-10.5Mb` in the sidebar and look beneath it for the row fastp adapter + quality trim Q20 w4 (cutRight, autoDetect), which names the settings that ran. On disk the bundle is `fastpTrim.lungfishfastq`, in the `derivatives` folder inside `HG002.chr20.10.0-10.5Mb.lungfishfastq`, so the trimmed reads travel with the sample. [Where results land](../01-foundations/06-the-lungfish-project.md#where-results-land) describes where LGE puts new bundles. A trim made by an earlier version of LGE stays where it was made, under `Analyses/`, with `-fastpTrim` added to the input bundle's name, and it does not move.
 
 ### Filter the trimmed HG002 reads by length {#the-length-filter}
 
-1. Under `Analyses/`, select the trimmed bundle, `HG002.chr20.10.0-10.5Mb-fastpTrim`. The original reads are under `Imports/`.
+1. In the sidebar, expand `HG002.chr20.10.0-10.5Mb` and select the trimmed bundle, the row fastp adapter + quality trim Q20 w4 (cutRight, autoDetect). The original reads are the bundle it sits under, in `Imports/`.
 
 2. Choose **Tools > Trimming & Filtering > Filter by Read Length…**.
 
@@ -150,7 +150,7 @@ Watch the run in the [Operations Panel](../01-foundations/06-the-lungfish-projec
 
 4. Click **Run**.
 
-Look under `Analyses/` for `HG002.chr20.10.0-10.5Mb-fastpTrim-lengthFilter`. The last part of the name, `-lengthFilter`, identifies the result of filtering the trimmed bundle. On data that needed trimming, this is the bundle you would hand to a mapper. To do that, click it under `Analyses/` in the sidebar and choose **Tools > Mapping > minimap2…**, as [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md#map-the-hg002-reads-with-minimap2) does for the imported bundle. The mapping dialog works on the bundle you selected, and the one bundle holds both mates. The mapping exercise uses the original `HG002.chr20.10.0-10.5Mb` bundle under `Imports/`. Use the two results here to compare what the trim and the length filter removed.
+Expand the trimmed bundle and look beneath it for the row that starts Length filter and then gives the minimum and maximum you set. The dialog's Output line named the trimmed bundle as the place the result would appear, because a result nests under the bundle it was made from, even when that bundle is itself a result. On disk the bundle is `lengthFilter.lungfishfastq`, in the `derivatives` folder inside the trimmed bundle. On data that needed trimming, this is the bundle you would hand to a mapper. To do that, click that row in the sidebar and choose **Tools > Mapping > minimap2…**, as [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md#map-the-hg002-reads-with-minimap2) does for the imported bundle. The mapping dialog works on the bundle you selected, and the one bundle holds both mates. The mapping exercise uses the original `HG002.chr20.10.0-10.5Mb` bundle under `Imports/`. Use the two results here to compare what the trim and the length filter removed.
 
 ### Trimming a fixed number of bases
 
@@ -247,7 +247,7 @@ A minimum larger than the maximum makes the readiness line read "Minimum read le
 
 ### Shared settings
 
-**Output Strategy.** Chooses how the results of several selected bundles are filed, offering Per Input and Grouped Result. The default is Per Input, which files each bundle's result as a bundle of its own and is right for most runs, including any run on one bundle. Choose Grouped Result to keep a batch together in one folder, where each selected bundle still runs its own command and gets a sub-folder named for it, with `-2` added when two bundles share a name. This setting has no command-line flag.
+**Output Strategy.** Chooses how the results of several selected bundles are filed, offering Per Input and Grouped Result. It shows when you select more than one bundle, because the result of a single bundle nests under it and the pane says so instead. The default is Per Input, which files each bundle's result as a bundle of its own and is right for most runs. Choose Grouped Result to keep a batch together in one new folder under `Analyses/`, where each selected bundle still runs its own command and gets a sub-folder named for it, with `-2` added when two bundles share a name. This setting has no command-line flag.
 
 Neither choice pools the reads of several bundles into one bundle, so two runs of one library still give two trimmed results.
 
@@ -298,7 +298,7 @@ Note the input bundle’s counts, then select the trimmed bundle to compare the 
 
 **Bases against reads.** Reads surviving while bases fall is a trim working correctly. Reads and bases falling together in similar proportion means whole reads are being discarded, so lower the Threshold.
 
-**The output location.** Look under `Analyses/` for the new bundle. Its name identifies the input and the operation.
+**The output location.** With one bundle selected, look beneath it in the sidebar for a new row titled with the operation and its settings. On disk the bundle is named for the operation, such as `fastpTrim.lungfishfastq`, in the `derivatives` folder inside the input bundle, with `-2` added when a second run takes the name. With several bundles selected, look under `Analyses/` for the new bundle, whose name identifies the input and the operation. Results from earlier versions of LGE stay under `Analyses/`.
 
 In the new bundle’s **Provenance** tab, open **Files & Outputs** to check the input and output files and **Invocation & Options** for the command and resolved options. The bundle’s [provenance](../../GLOSSARY.md#provenance) records which operation made it. See [Provenance and Reproducibility](../01-foundations/08-provenance-and-reproducibility.md#reading-the-results).
 
