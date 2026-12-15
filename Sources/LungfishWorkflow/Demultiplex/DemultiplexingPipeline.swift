@@ -520,6 +520,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
         // Every root file a virtual bundle's preview and statistics are rebuilt
         // from, resolved once, in manifest order (R3, final review B1).
         let rootFASTQURLs = isVirtualMode ? virtualRootSequenceURLs(config: config) : nil
+        let rootDigestTask = startRootDigest(config: config)  // read beside the passes over the root (L8)
+        defer { rootDigestTask.cancel() }
 
         let bundleResults: [VirtualBundleResult] = try await withThrowingTaskGroup(
             of: BundleOutcome?.self,
@@ -798,6 +800,7 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
 
         // Process results and write derived manifests
         let placeholderScores = sourceCarriesPlaceholderScores(config)  // once a run (FLUIDIGM-DEMUX-PER-CHILD-READ)
+        let rootDigest = await rootDigestTask.value
         for (i, result) in bundleResults.enumerated() {
             let stats = result.statistics
             if result.isUnassigned {
@@ -861,7 +864,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     cachedStatistics: placeholderScores ? stats.withoutQualities : stats,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: parentBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: placeholderScores ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil,
+                    rootDigest: rootDigest
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,
@@ -1012,7 +1016,9 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
             inputURLs = [inputFASTQ]
         }
 
-        // Run the exact barcode demux engine
+        // Run the exact barcode demux engine, the root's digest read beside it (L8)
+        let rootDigestTask = startRootDigest(config: config)
+        defer { rootDigestTask.cancel() }
         let demuxConfig = ExactBarcodeDemuxConfig(
             inputURLs: inputURLs,
             sampleBarcodes: sampleBarcodes,
@@ -1035,6 +1041,7 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
 
         // Process each sample result
         let placeholderScores = sourceCarriesPlaceholderScores(config)  // once a run (FLUIDIGM-DEMUX-PER-CHILD-READ)
+        let rootDigest = await rootDigestTask.value
         for (i, sampleResult) in demuxResult.sampleResults.enumerated() {
             let bundleName = "\(sampleResult.sampleName).\(FASTQBundle.directoryExtension)"
             let bundleURL = config.outputDirectory
@@ -1085,7 +1092,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     cachedStatistics: placeholderScores ? stats.withoutQualities : stats,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: config.sourceBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: placeholderScores ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil,
+                    rootDigest: rootDigest
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,
@@ -1165,7 +1173,8 @@ public final class DemultiplexingPipeline: @unchecked Sendable {
                     cachedStatistics: placeholderScores ? stats.withoutQualities : stats,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: config.sourceBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: placeholderScores ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil,
+                    rootDigest: rootDigest
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,

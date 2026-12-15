@@ -177,42 +177,19 @@ public final class FASTQCLIMaterializer: Sendable {
             from: bundleURL
         )
 
-        // Attempt legacy broken path recovery
+        // A legacy path that no longer resolves is recovered only when one bundle holds the child's reads (F4).
         if !FASTQBundle.isBundleURL(rootBundleURL),
-           let recovered = FASTQBundle.findBundleContaining(
-               fastqFilename: manifest.rootFASTQFilename, from: bundleURL
-           ) {
+           let recovered = try await recoverMovedRoot(of: bundleURL, manifest: manifest) {
             rootBundleURL = recovered
-
-            // Repair the manifest with a project-relative path for future operations
-            if let projectPath = FASTQBundle.projectRelativePath(for: recovered, from: bundleURL) {
-                let repairedManifest = FASTQDerivedBundleManifest(
-                    id: manifest.id,
-                    name: manifest.name,
-                    createdAt: manifest.createdAt,
-                    parentBundleRelativePath: manifest.parentBundleRelativePath,
-                    rootBundleRelativePath: projectPath,
-                    rootFASTQFilename: manifest.rootFASTQFilename,
-                    payload: manifest.payload,
-                    lineage: manifest.lineage,
-                    operation: manifest.operation,
-                    cachedStatistics: manifest.cachedStatistics,
-                    pairingMode: manifest.pairingMode,
-                    readClassification: manifest.readClassification,
-                    batchOperationID: manifest.batchOperationID,
-                    sequenceFormat: manifest.sequenceFormat,
-                    provenance: manifest.provenance,
-                    payloadChecksums: manifest.payloadChecksums,
-                    materializationState: manifest.materializationState,
-                    qualityScoresArePlaceholders: manifest.qualityScoresArePlaceholders
-                )
-                try? FASTQBundle.saveDerivedManifest(repairedManifest, in: bundleURL)
-            }
         }
 
         guard FASTQBundle.isBundleURL(rootBundleURL) else {
             throw FASTQCLIMaterializerError.rootBundleMissing(manifest.rootBundleRelativePath)
         }
+
+        // A virtual barcode's root is checked against its recorded digest: the sizes now, the bytes beside the rebuild (L8).
+        let rootDigestCheck = try startRootDigestCheck(manifest: manifest, rootBundleURL: rootBundleURL)
+        defer { rootDigestCheck?.cancel() }
 
         // Every file of the root the recipe applies to: the members of a
         // multi-file root in manifest order, else the one recorded file, or
@@ -343,6 +320,7 @@ public final class FASTQCLIMaterializer: Sendable {
             throw FASTQCLIMaterializerError.unsupportedPayload("demuxGroup")
         }
 
+        try await finishRootDigestCheck(rootDigestCheck, manifest: manifest, rootBundleURL: rootBundleURL, discarding: outputURL)
         try writeMixedLayoutHint(beside: outputURL, readFrom: rootRead, sequenceFormat: manifest.sequenceFormat)
         return outputURL
     }
@@ -751,9 +729,21 @@ public enum FASTQCLIMaterializerError: Error, LocalizedError {
     case unsupportedTrimFormat(String)
     case roleFileMissing(String)
     case unmanifestedFileSet(bundleName: String, fileNames: [String], operationName: String?)
+    /// A virtual child's root moved and several top-level bundles hold its file name (F4).
+    case movedRootAmbiguous(child: String, filename: String, bundles: Int)
+    /// A virtual child's root moved and the one bundle that holds its file name holds other reads (F4).
+    case movedRootHoldsOtherReads(child: String, filename: String, candidate: String)
+    /// A virtual barcode's root differs in size or digest from the one it was demultiplexed from (L8).
+    case rootChanged(child: String, root: String)
 
     public var errorDescription: String? {
         switch self {
+        case .movedRootAmbiguous(let child, let filename, let bundles):
+            return "The reads of “\(child)” cannot be rebuilt: its source has moved, and \(bundles) bundles in this project hold a file named “\(filename)”, so which one is its source is not known. Move the source back to where it was, or make “\(child)” again from its source."
+        case .movedRootHoldsOtherReads(let child, let filename, let candidate):
+            return "The reads of “\(child)” cannot be rebuilt: its source has moved, and “\(candidate)”, the one bundle in this project that holds a file named “\(filename)”, holds other reads. Move the source back to where it was, or make “\(child)” again from its source."
+        case .rootChanged(let child, let root):
+            return "The reads of “\(child)” cannot be rebuilt: its source “\(root)” has changed since demultiplexing. Demultiplex the run again, or restore the original file."
         case .derivedManifestMissing:
             return "Bundle has no derived manifest and no primary FASTQ file"
         case .rootBundleMissing(let path):

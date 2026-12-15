@@ -36,6 +36,8 @@ extension DemultiplexingPipeline {
         try Self.requireNoUnmanifestedFileSet(config: config)
         let fm = FileManager.default
         try fm.createDirectory(at: config.outputDirectory, withIntermediateDirectories: true)
+        let rootDigestTask = startRootDigest(config: config)  // read beside the pass over the reads (L8)
+        defer { rootDigestTask.cancel() }
 
         let matcher = byReadNames ? nil : ExactBareBarcodeMatcher(
             barcodes: config.barcodeKit.barcodes,
@@ -503,6 +505,7 @@ extension DemultiplexingPipeline {
         let progressPerBundle = 0.15 / max(1.0, Double(bundleCount))
         var completedBundles = 0
         let placeholderScores = sourceCarriesPlaceholderScores(config)  // once a run (FLUIDIGM-DEMUX-PER-CHILD-READ)
+        let rootDigest = await rootDigestTask.value
 
         func writeBundleFiles(
             accumulator: ExactBareBarcodeAccumulator,
@@ -548,7 +551,8 @@ extension DemultiplexingPipeline {
                     cachedStatistics: placeholderScores ? cachedStatistics.withoutQualities : cachedStatistics,
                     pairingMode: config.inputPairingMode ?? inferredPairingMode(from: parentBundleURL ?? config.inputURL),
                     sequenceFormat: config.inputSequenceFormat,
-                    qualityScoresArePlaceholders: placeholderScores ? true : nil
+                    qualityScoresArePlaceholders: placeholderScores ? true : nil,
+                    rootDigest: rootDigest
                 )
                 try saveRequiredDerivedManifest(
                     derivedManifest,

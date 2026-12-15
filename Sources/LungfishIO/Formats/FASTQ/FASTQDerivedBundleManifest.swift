@@ -180,6 +180,11 @@ public struct FASTQDerivedBundleManifest: Codable, Sendable, Equatable {
     /// materializers wrote before this field existed (QUALITY-BIO ruling F1).
     public let qualityScoresArePlaceholders: Bool?
 
+    /// The size and SHA-256 of each reads file of the root, written by demultiplexing for each virtual barcode. A
+    /// rebuild checks the root against it and refuses a changed root (L8). Nil in every older manifest and every other
+    /// child, which rebuild as before, and then not encoded.
+    public let rootDigest: FASTQRootDigest?
+
     /// Resolved materialization state, applying defaults for nil values and
     /// treating stale `.materializing` states (from crashed sessions) as `.virtual`.
     public var resolvedState: MaterializationState {
@@ -242,8 +247,10 @@ public struct FASTQDerivedBundleManifest: Codable, Sendable, Equatable {
         provenance: SampleProvenance? = nil,
         payloadChecksums: PayloadChecksum? = nil,
         materializationState: MaterializationState? = nil,
-        qualityScoresArePlaceholders: Bool? = nil
+        qualityScoresArePlaceholders: Bool? = nil,
+        rootDigest: FASTQRootDigest? = nil
     ) {
+        self.rootDigest = rootDigest
         self.schemaVersion = Self.currentSchemaVersion
         self.id = id
         self.name = name
@@ -289,6 +296,20 @@ public struct FASTQDerivedBundleManifest: Codable, Sendable, Equatable {
         self.materializationState = try container.decodeIfPresent(MaterializationState.self, forKey: .materializationState)
         let marked = try container.decodeIfPresent(Bool.self, forKey: .qualityScoresArePlaceholders)
         self.qualityScoresArePlaceholders = marked == true ? true : nil
+        self.rootDigest = try container.decodeIfPresent(FASTQRootDigest.self, forKey: .rootDigest)
+    }
+
+    /// This manifest with its root at `path`, every other fact kept, the root digest too.
+    public func withRootBundleRelativePath(_ path: String) -> FASTQDerivedBundleManifest {
+        FASTQDerivedBundleManifest(
+            id: id, name: name, createdAt: createdAt,
+            parentBundleRelativePath: parentBundleRelativePath, rootBundleRelativePath: path,
+            rootFASTQFilename: rootFASTQFilename, payload: payload, lineage: lineage, operation: operation,
+            cachedStatistics: cachedStatistics, pairingMode: pairingMode, readClassification: readClassification,
+            batchOperationID: batchOperationID, sequenceFormat: sequenceFormat, provenance: provenance,
+            payloadChecksums: payloadChecksums, materializationState: materializationState,
+            qualityScoresArePlaceholders: qualityScoresArePlaceholders, rootDigest: rootDigest
+        )
     }
 
     // MARK: - Referential Integrity Validation

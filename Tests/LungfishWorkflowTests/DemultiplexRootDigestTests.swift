@@ -197,6 +197,37 @@ final class DemultiplexRootDigestTests: XCTestCase {
         XCTAssertNil(try manifestObject(of: withDigest)["rootDigest"], "an older manifest gains no key")
     }
 
+    /// The same checks on an ExFAT volume, where most external SSDs are formatted (EXTERNAL-VOLUMES.md). Run by
+    /// `scripts/testing/exfat-tests.sh DemultiplexRootDigest`.
+    func testExFATRootReplacedOnTheVolumeIsRefusedAndAnUnchangedOneRebuilds() async throws {
+        guard let volume = ProcessInfo.processInfo.environment["LUNGFISH_EXFAT_TEST_ROOT"], !volume.isEmpty else {
+            throw XCTSkip("Set LUNGFISH_EXFAT_TEST_ROOT to an ExFAT volume root to run this test.")
+        }
+        var information = statfs()
+        guard statfs(volume, &information) == 0 else { throw XCTSkip("LUNGFISH_EXFAT_TEST_ROOT does not name a mounted volume.") }
+        let typeName = withUnsafeBytes(of: information.f_fstypename) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        guard typeName == "exfat" else { throw XCTSkip("LUNGFISH_EXFAT_TEST_ROOT is \(typeName), not exfat.") }
+        let base = URL(fileURLWithPath: volume, isDirectory: true)
+            .appendingPathComponent("demux-root-digest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        project = base.appendingPathComponent("Project.lungfish", isDirectory: true)
+        work = base.appendingPathComponent("work", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+
+        try writeRoot(Self.runReads)
+        let barcode = try makeBarcode(withDigest: true)
+        let output = try String(contentsOf: try await materialize(barcode), encoding: .utf8)
+        XCTAssertEqual(output, Self.rebuilt(from: Self.runReads))
+
+        try FileManager.default.removeItem(at: work)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try writeRoot(Self.sameSizeOtherReads)
+        let words = await refusalWords(barcode)
+        XCTAssertEqual(words, Self.refusal)
+        XCTAssertEqual(try writtenReads(), [])
+    }
+
     // MARK: - Demultiplexing records the digest (exact-bare route)
 
     private static let bareBC01 = "ACGGTCTAGCAT"

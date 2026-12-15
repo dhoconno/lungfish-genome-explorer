@@ -538,29 +538,35 @@ public enum FASTQBundle {
     /// - Parameters:
     ///   - fastqFilename: The FASTQ filename expected inside the root bundle.
     ///   - anchorURL: Any URL within the project (used to find the project root).
-    /// - Returns: The bundle URL containing the file, or `nil` if not found.
+    /// - Returns: The one bundle containing the file, or `nil` when none or several do. Chunked ONT bundles share
+    ///   names like `chunks/run_0.fastq`, so the first of several in directory order could be another sample's reads
+    ///   (L5 BIO review, F4). A caller that recovers a root checks the bundle's reads too.
     public static func findBundleContaining(fastqFilename: String, from anchorURL: URL) -> URL? {
-        guard let projectRoot = findProjectRoot(from: anchorURL) else { return nil }
+        let candidates = bundlesContaining(fastqFilename: fastqFilename, from: anchorURL)
+        return candidates.count == 1 ? candidates[0] : nil
+    }
+
+    /// Every top-level bundle of the project that holds `fastqFilename`, by name.
+    public static func bundlesContaining(fastqFilename: String, from anchorURL: URL) -> [URL] {
+        guard let projectRoot = findProjectRoot(from: anchorURL) else { return [] }
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: projectRoot,
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
-        ) else { return nil }
+        ) else { return [] }
 
-        for url in contents where url.pathExtension == directoryExtension {
-            guard let candidateFASTQ = try? validatedBundleMemberURL(
-                for: fastqFilename,
-                in: url,
-                field: "fastqFilename",
-                allowExistingSymlinkEscape: true
-            ) else {
-                continue
+        return contents.filter { url in
+            guard url.pathExtension == directoryExtension,
+                  let candidateFASTQ = try? validatedBundleMemberURL(
+                      for: fastqFilename,
+                      in: url,
+                      field: "fastqFilename",
+                      allowExistingSymlinkEscape: true
+                  ) else {
+                return false
             }
-            if FileManager.default.fileExists(atPath: candidateFASTQ.path) {
-                return url
-            }
-        }
-        return nil
+            return FileManager.default.fileExists(atPath: candidateFASTQ.path)
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     /// Derives a stable base name by stripping known FASTQ/compression extensions.
