@@ -28,14 +28,15 @@ package struct ReportTable: Sendable {
     }
 
     package init(contentsOf url: URL) throws {
-        let delimiter: Character = url.pathExtension.lowercased() == "csv" ? "," : "\t"
+        let input = try String(contentsOf: url, encoding: .utf8)
+        let text = input.dropFirst(input.first == "\u{FEFF}" ? 1 : 0)
+        let delimiter: Character = url.pathExtension.lowercased() == "csv" ? Self.csvDelimiter(header: text) : "\t"
         var records = [[String]]()
         var row = [String]()
         var value = ""
         var quoted = false
         var endedQuote = false
-        let input = try String(contentsOf: url, encoding: .utf8)
-        for character in input.dropFirst(input.first == "\u{FEFF}" ? 1 : 0) {
+        for character in text {
             if quoted {
                 if character == "\"" { quoted = false; endedQuote = true }
                 else { value.append(character) }
@@ -61,6 +62,37 @@ package struct ReportTable: Sendable {
         if !row.isEmpty || !value.isEmpty || endedQuote { records.append(row + [value]) }
         guard let header = records.first else { throw ReportTableError.invalidHeader }
         try self.init(headers: header, rows: Array(records.dropFirst()))
+    }
+
+    /// Nextclade writes its `.csv` with `;` between fields and `,` inside them (`C241T,C3037T`), as spreadsheets do
+    /// where the decimal mark is a comma. A `.csv` whose header line holds `;` and no `,` outside quotes is read with
+    /// `;`, and every other `.csv` with `,`. A quote opens where the reader opens one, at a field's start or right
+    /// after a closing quote.
+    private static func csvDelimiter(header text: Substring) -> Character {
+        var quoted = false
+        var fieldStart = true
+        var endedQuote = false
+        var semicolon = false
+        for character in text {
+            if quoted {
+                if character == "\"" { quoted = false; endedQuote = true }
+            } else if character.isNewline {
+                break
+            } else if character == "," {
+                return ","
+            } else if character == ";" {
+                semicolon = true
+                fieldStart = true
+                endedQuote = false
+            } else if character == "\"" && (fieldStart || endedQuote) {
+                quoted = true
+                endedQuote = false
+            } else {
+                fieldStart = false
+                endedQuote = false
+            }
+        }
+        return semicolon ? ";" : ","
     }
 
     /// The CLI and saved presentation use one-based source IDs, independent of the visible sort.
