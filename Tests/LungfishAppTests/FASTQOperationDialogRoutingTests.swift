@@ -29,7 +29,9 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
         XCTAssertEqual(state.inputSectionTitle, "Inputs")
         XCTAssertEqual(state.outputSectionTitle, "Output")
         XCTAssertEqual(state.readinessText, "Ready to configure output.")
-        XCTAssertEqual(state.outputStrategyOptions, [.perInput, .groupedResult])
+        // One sample: its trim nests under it, so the dialog shows where in place of the choice (lane L10, Q1).
+        XCTAssertEqual(state.outputStrategyOptions, [.perInput])
+        XCTAssertEqual(state.nestedResultNote, "The result appears under sample in the sidebar.")
         XCTAssertEqual(state.selectedToolID, .fastpTrim)
     }
 

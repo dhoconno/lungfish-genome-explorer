@@ -108,13 +108,13 @@ struct FASTQOperationToolPanes: View {
 
                 if state.visibleSections.contains(.output) {
                     section(state.outputSectionTitle) {
-                        Picker("Output Strategy", selection: $state.outputMode) {
-                            ForEach(state.outputStrategyOptions, id: \.self) { option in
-                                Text(option.title).tag(option)
+                        if let note = state.nestedResultNote { Text(note).foregroundStyle(.secondary) } else {
+                            Picker("Output Strategy", selection: $state.outputMode) {
+                                ForEach(state.outputStrategyOptions, id: \.self) { Text($0.title).tag($0) }
                             }
+                            .pickerStyle(.segmented)
+                            .lungfishHelp(LungfishHelpContent.fastqOutputStrategy)
                         }
-                        .pickerStyle(.segmented)
-                        .lungfishHelp(LungfishHelpContent.fastqOutputStrategy)
                     }
                 }
             }

@@ -1018,7 +1018,7 @@ struct BundleFASTQOperationImporter: FASTQOperationDirectImporting {
                 continue
             }
 
-            let bundleURL = uniqueBundleURL(named: bundleBaseName)
+            let bundleURL = FASTQOperationPlanner.nestedResultBundleURL(for: originalRequest) ?? uniqueBundleURL(named: bundleBaseName)
             let sourceInputURL = sourceInputURL(forOutputAt: index, request: originalRequest)
             // Progress within the import phase advances one slot per sample;
             // the writer's own sub-phase messages (e.g. statistics) are

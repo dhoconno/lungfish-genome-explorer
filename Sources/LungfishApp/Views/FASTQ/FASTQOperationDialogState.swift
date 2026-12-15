@@ -1081,7 +1081,7 @@ final class FASTQOperationDialogState {
     }
 
     var outputStrategyOptions: [FASTQOperationOutputMode] {
-        showsOutputStrategyPicker ? [.perInput, .groupedResult] : [selectedToolID.defaultOutputMode]
+        showsOutputStrategyPicker && nestedResultNote == nil ? [.perInput, .groupedResult] : [selectedToolID.defaultOutputMode]
     }
 
     var showsOutputStrategyPicker: Bool {

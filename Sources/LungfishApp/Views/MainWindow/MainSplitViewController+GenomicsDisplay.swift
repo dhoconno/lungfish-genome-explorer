@@ -510,7 +510,7 @@ extension MainSplitViewController {
         precomputedAssemblyBatchSampleDirectory: URL? = nil
     ) -> UUID? {
         let currentProjectURL = sidebarController.currentProjectURL?.standardizedFileURL
-        let destinationRoot = preferredOutputDirectory?.standardizedFileURL
+        let destinationRoot = FASTQOperationPlanner.nestedResultFolder(for: request) ?? preferredOutputDirectory?.standardizedFileURL
             ?? currentProjectURL?.appendingPathComponent("Analyses", isDirectory: true)
             ?? request.primaryInputURL?.deletingLastPathComponent().standardizedFileURL
             ?? FileManager.default.temporaryDirectory
