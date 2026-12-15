@@ -146,7 +146,8 @@ final class AffectedResultsBEDSTests: XCTestCase {
 
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == commandRowID }, commandRowID)
         XCTAssertEqual(row.kinds, [.viralReconStrandlessPrimerBED])
-        XCTAssertEqual(row.firstBuild, 15289, "the first build after the wizard's fix")
+        XCTAssertEqual(row.firstBuild, 15289, "the first build after the older row's last, Preview 2026.11.23 (15288)")
+        XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18542, "git rev-list --count 5f55be65a")
         XCTAssertEqual(row.lastBuild, 18407, "Preview 2026.12.1, the newest published build in the table")
         XCTAssertEqual(row.whatToDo, "Run Viral Recon again with this version.")
     }

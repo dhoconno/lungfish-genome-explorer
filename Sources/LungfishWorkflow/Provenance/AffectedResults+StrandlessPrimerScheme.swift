@@ -26,6 +26,19 @@ extension AffectedResults {
             whatToDo: "Run the trim or Viral Recon again with this version.",
             fixCommit: "81d4034d5"
         ),
+        // L6 review BIO backlog 5. The row above ends at 15288, but `lungfish workflow run nf-core/viralrecon` kept giving
+        // iVar the caller's `primer_bed` as it was, though the wizard's staging took strands from names from 81d4034d5,
+        // until the L6 fix round's 5f55be65a (18542). Its record names the caller's file (`viralReconInputRecords`), so
+        // ``stagedAStrandlessPrimerBED(_:)`` reads any primer BED input. The row ends at the newest published build in
+        // ``publishedReleases``, so it moves to 18532 once Preview 2026.12.2 joins the table, since that build lacks the fix.
+        AffectedResultRow(
+            backlogID: "PRIMER-BED-NO-STRAND-CLI",
+            kinds: [.viralReconStrandlessPrimerBED], firstBuild: 15289, lastBuild: 18407,
+            sentence: "This run's primer BED file has no strand column, and the lungfish command that ran it gave the file "
+                + "to iVar as it was, so iVar cut real bases from some reads near primer sites, with no warning.",
+            whatToDo: "Run Viral Recon again with this version.",
+            fixCommit: "5f55be65a"
+        ),
     ]
 
     /// Whether a primer trim record names a scheme whose BED file has a primer line with no strand: the bundle of its
@@ -41,12 +54,14 @@ extension AffectedResults {
         }
     }
 
-    /// Whether a Viral Recon record names as an input the primer BED file the run staged at `primers/primers.bed`
-    /// (`ViralReconPrimerStager.swift:41`), and that copy has a primer line with no strand. A copy that is gone gives no.
+    /// Whether a Viral Recon record names as an input a primer BED file with a primer line of no strand: the copy the
+    /// wizard staged at `primers/primers.bed` (`ViralReconPrimerStager.swift:46`), or the file a caller of
+    /// `lungfish workflow run nf-core/viralrecon` named in `primer_bed`, which the record lists as given, wherever it sits
+    /// (`PRIMER-BED-NO-STRAND-CLI`). A file that is gone gives no.
     static func stagedAStrandlessPrimerBED(_ envelope: ProvenanceEnvelope) -> Bool {
-        guard let staged = envelope.files.first(where: { $0.role == .input && $0.path.hasSuffix("/primers/primers.bed") }) else {
-            return false
+        envelope.files.contains {
+            $0.role == .input && ($0.format == .bed || $0.path.hasSuffix(".bed"))
+                && PrimerSchemeResolver.bedLacksStrand(URL(fileURLWithPath: $0.path))
         }
-        return PrimerSchemeResolver.bedLacksStrand(URL(fileURLWithPath: staged.path))
     }
 }
