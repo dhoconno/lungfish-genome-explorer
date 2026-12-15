@@ -88,26 +88,30 @@ extension RunSubcommand {
     }
 
     /// The tag Nextclade reports for the dataset the run used, from `version.tag` of the dataset's own `pathogen.json`
-    /// when the run's output holds one, and nil when it does not (bundle panel L2, BIO faults ruling item 6). A Nanopore
-    /// run with `--save_reference` publishes the dataset folder under `genome/` (`conf/modules_nanopore.config:215-222`).
-    /// An Illumina run publishes none (`conf/modules_illumina.config` names only NEXTCLADE_RUN, under the consensus
-    /// folder's `nextclade/`, and there only its `*.csv` tables), so its record names the request alone and a tag is
-    /// never guessed.
+    /// when the run's output holds one, and nil when it does not (bundle panel L2, BIO faults ruling item 6, and F-TAG
+    /// after G2's real run). A Nanopore run with `--save_reference` publishes the dataset folder under `genome/`
+    /// (`conf/modules_nanopore.config:215-222`), which is read first. An Illumina run has no NEXTCLADE_DATASETGET entry
+    /// in `conf/modules_illumina.config`, so nf-core's default publish rule (`conf/modules.config:18-19`) puts the
+    /// folder under `nextclade/<name>/`, where G2's real run found `nextclade/sars-cov-2/pathogen.json`. Its
+    /// NEXTCLADE_RUN publishes only its `*.csv` tables, under the consensus folder's own `nextclade/`, and they name no
+    /// dataset tag. A run whose output holds neither folder records the request alone and a tag is never guessed.
     static func viralReconNextcladeReportedTag(
         resultsDirectory: URL,
         fileManager: FileManager = .default
     ) -> String? {
-        let genome = resultsDirectory.appendingPathComponent("genome", isDirectory: true)
-        guard let walker = fileManager.enumerator(
-            at: genome, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        ) else { return nil }
-        for case let url as URL in walker where url.lastPathComponent == "pathogen.json" {
-            guard let data = try? Data(contentsOf: url),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let version = json["version"] as? [String: Any],
-                  let tag = version["tag"] as? String, !tag.isEmpty
-            else { continue }
-            return tag
+        for folder in ["genome", "nextclade"] {
+            let root = resultsDirectory.appendingPathComponent(folder, isDirectory: true)
+            guard let walker = fileManager.enumerator(
+                at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            ) else { continue }
+            for case let url as URL in walker where url.lastPathComponent == "pathogen.json" {
+                guard let data = try? Data(contentsOf: url),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let version = json["version"] as? [String: Any],
+                      let tag = version["tag"] as? String, !tag.isEmpty
+                else { continue }
+                return tag
+            }
         }
         return nil
     }
