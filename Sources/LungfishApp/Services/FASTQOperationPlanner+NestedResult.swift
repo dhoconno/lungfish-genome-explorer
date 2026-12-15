@@ -39,9 +39,12 @@ extension FASTQOperationPlanner {
     /// The input keeps its own path form. `standardizedFileURL` drops `/private` from a path that exists, so a sample
     /// under `/private/var` would give a result path that no longer shares its project's prefix, and the recorded
     /// command would replay into a folder of another form (FASTQDialogRowCommandReplayTests).
+    /// A FASTA input keeps the launch's folder. A FASTA selection's input is a bundle in the app's temporary folder,
+    /// which the sidebar never lists and the app removes at quit (L10 BIO B1).
     static func nestedResultParent(for request: FASTQOperationLaunchRequest) -> URL? {
         guard case .derivative(let derivative, let inputURLs, .perInput) = request, derivative.nestsUnderItsInput,
-              inputURLs.count == 1, let input = inputURLs.first, FASTQBundle.isBundleURL(input) else { return nil }
+              inputURLs.count == 1, let input = inputURLs.first, FASTQBundle.isBundleURL(input),
+              SequenceInputResolver.inputSequenceFormat(for: input) != .fasta else { return nil }
         return input
     }
 
