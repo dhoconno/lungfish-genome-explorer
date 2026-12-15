@@ -224,12 +224,28 @@ extension AffectedResults {
            envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) == RecordName.rnaSeqAdopt {
             return adoptedSingleReadsOnly(envelope)
         }
+        // The two rows of the command's primer BED say iVar cut or trimmed reads (L6 fix review BIO SF3), and the lone-CR
+        // one holds only a record whose primer BED has a lone CR, not a wizard copy with CRLF ends or gone (SF2).
+        if row.backlogID == "PRIMER-BED-NO-STRAND-CLI" { return !mayHaveRunIVarTrim(envelope) }
+        if row.backlogID == "VIRALRECON-PRIMER-BED-CR-CLI" {
+            return !mayHaveRunIVarTrim(envelope) || !namedAPrimerBEDWithALoneCarriageReturn(envelope)
+        }
         guard row.backlogID == singleEndAdapterRowID,
               case .array(let samples)? = envelope.options.explicit["readPairing"], !samples.isEmpty else { return false }
         return !samples.contains { sample in
             guard case .dictionary(let fields) = sample, case .string(let handling)? = fields["handling"] else { return true }
             return handling == FASTQReadLayoutHandling.asSingle.rawValue
         }
+    }
+
+    /// iVar's primer trim runs only in the Illumina amplicon branch, and not when a skip option turns it off
+    /// (`workflows/viralrecon.nf:387`). A record that names none of these options may have run it.
+    static func mayHaveRunIVarTrim(_ envelope: ProvenanceEnvelope) -> Bool {
+        func value(_ key: String) -> String? {
+            if case .string(let text)? = envelope.options.explicit[key] { return text }
+            return nil
+        }
+        return value("platform") != "nanopore" && value("skip_ivar_trim") != "true" && value("skip_variants") != "true"
     }
 
     /// The results whose run or import writes its root record in the folder a sample metadata import writes into

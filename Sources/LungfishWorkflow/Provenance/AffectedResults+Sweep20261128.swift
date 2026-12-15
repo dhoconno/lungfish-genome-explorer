@@ -388,6 +388,17 @@ extension AffectedResults {
             whatToDo: "If so, run Viral Recon again with this version, which passes every primer.",
             fixCommit: "1199cbc64"
         ),
+        // L6 fix review BIO SF2 (PRIMER-BED-CR-IVAR on the command path). The row above ends at 15288, but `lungfish
+        // workflow run nf-core/viralrecon` gave iVar a caller's BED with lone CR ends as it was until the L6 second fix
+        // round's 3b37b3756 (18547). Its record names the caller's file, so ``stagedAPrimerBEDWithACarriageReturn(_:)``
+        // reads any primer BED input for a lone CR, and the row keeps to such a record (``isRuledOut(_:by:)``).
+        AffectedResultRow(
+            backlogID: "VIRALRECON-PRIMER-BED-CR-CLI", kinds: [.viralReconPrimerBEDWithCR], firstBuild: 15289, lastBuild: 18532,
+            sentence: "This run's primer BED file has old Mac line ends, and the lungfish command that ran it gave the file to "
+                + "iVar as it was, so iVar trimmed only the first primer and left the others on the reads, with no warning.",
+            whatToDo: "Run Viral Recon again with this version.",
+            fixCommit: "3b37b3756"
+        ),
         // Lane AFF7 row B, lane EMS row 1 (ruling BIO-D Q3, narrowed by review EMS section 6). From bb4d1bba8 (121) a feature
         // whose parts lie on both strands took its flanks at the edges of its box, until lane EMS's d7489ea65. The record names
         // no part's strand, so the kind holds a flanked feature of several parts (``tookAFlankOnAFeatureOfSeveralParts(_:)``).
@@ -558,13 +569,24 @@ extension AffectedResults {
 
     /// Whether a Viral Recon record names as an input the primer BED file the run staged at `primers/primers.bed`
     /// (`ViralReconPrimerStager.swift:36-37`, slot `primer_bed`), and that copy holds a carriage return or no longer exists.
-    /// A record that names no staged primer BED gives no.
+    /// A record that names no staged primer BED gives no, unless it names another primer BED input with a lone CR, as a
+    /// caller of `lungfish workflow run nf-core/viralrecon` gave it (``namedAPrimerBEDWithALoneCarriageReturn(_:)``).
     static func stagedAPrimerBEDWithACarriageReturn(_ envelope: ProvenanceEnvelope) -> Bool {
+        if namedAPrimerBEDWithALoneCarriageReturn(envelope) { return true }
         guard let staged = envelope.files.first(where: { $0.role == .input && $0.path.hasSuffix("/primers/primers.bed") }) else {
             return false
         }
         guard let bytes = FileManager.default.contents(atPath: staged.path) else { return true }
         return bytes.contains(0x0D)
+    }
+
+    /// Whether a Viral Recon record names a primer BED input that holds a CR byte no LF byte follows, which iVar reads as
+    /// one primer (PRIMER-BED-CR-IVAR). A CRLF file is read line by line, and a file that is gone gives no.
+    static func namedAPrimerBEDWithALoneCarriageReturn(_ envelope: ProvenanceEnvelope) -> Bool {
+        envelope.files.contains {
+            $0.role == .input && ($0.format == .bed || $0.path.hasSuffix(".bed"))
+                && PrimerSchemeResolver.hasLoneCarriageReturn(URL(fileURLWithPath: $0.path))
+        }
     }
 
     /// Whether the primer scheme bundle at `bundle`, whose record `envelope` is one of the two primer scheme imports, records
