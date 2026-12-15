@@ -129,8 +129,8 @@ extension SidebarViewController {
             cliCommand: nil, routeContext: OperationRouteContext.forWindow(view.window), onCancel: { handle.cancel() }
         )
         guard case .started(let id) = start else {
-            Self.presentStorageFailure(
-                title: title, words: "Another operation is using this bundle. Wait for it to finish, then try again."
+            Self.storageFailurePresenter(
+                title, "Another operation is using this bundle. Wait for it to finish, then try again."
             )
             return
         }
@@ -152,10 +152,15 @@ extension SidebarViewController {
                 let words = error.localizedDescription
                 await MainActor.run {
                     _ = OperationCenter.shared.fail(id: id, detail: words, errorMessage: words)
-                    Self.presentStorageFailure(title: title, words: words)
+                    Self.storageFailurePresenter(title, words)
                 }
             }
         })
+    }
+
+    /// Shows a launch's failure, given the operation's title and the sentence. Tests swap it, so no alert blocks a run.
+    @MainActor static var storageFailurePresenter: (String, String) -> Void = { title, words in
+        presentStorageFailure(title: title, words: words)
     }
 
     @MainActor

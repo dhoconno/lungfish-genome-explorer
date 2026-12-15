@@ -10,10 +10,12 @@
 // context menu of a real sidebar. The virtual barcode keeps a lungfish-trim-v2 table, so its reads are rebuilt in
 // pure Swift and no tool runs.
 
+import AppKit
 import CryptoKit
 import Foundation
 import os
 import XCTest
+import LungfishCore
 import LungfishIO
 import LungfishKit
 import LungfishOperations
@@ -51,11 +53,13 @@ final class FASTQStorageLaunchTests: XCTestCase {
     }
 
     /// A project with a run and one virtual barcode of it that records the run's digest, and a folder outside the project.
-    private static func makeFixture() throws -> Fixture {
+    /// `asProject` makes the project the way the app makes one, so its lock and write gate are real.
+    private static func makeFixture(asProject: Bool = false) throws -> Fixture {
         let folder = try TestTempDirectory.make(prefix: "storage-launch")
         let project = folder.appendingPathComponent("Project.lungfish", isDirectory: true)
         let outside = folder.appendingPathComponent("Elsewhere", isDirectory: true)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        if asProject { _ = try ProjectFile.create(at: project, name: "Project") }
         let reads = [("r1", "AAAACCCCGG"), ("r2", "TTTTGGGGAA"), ("r3", "ACGTACGTAC"), ("r4", "GGGGCCCCAA")]
         let run = project.appendingPathComponent("run.lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true)
@@ -117,6 +121,63 @@ final class FASTQStorageLaunchTests: XCTestCase {
     private func settledRow(_ id: UUID) async throws -> OperationCenter.Item {
         await waitUntil(budget: .lookup) { OperationCenter.shared.items.first { $0.id == id }?.state.isActive == false }
         return try XCTUnwrap(OperationCenter.shared.items.first { $0.id == id })
+    }
+
+    private var windows: [NSWindow] = []
+
+    override func tearDown() async throws {
+        for window in windows {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            window.orderOut(nil)
+        }
+        windows.removeAll()
+        try await super.tearDown()
+    }
+
+    /// A sidebar in a window with its rows expanded, so a row is selected the way a click selects it and the write
+    /// gate's refusal shows as a sheet on that window.
+    private func makeWindowedSidebar(opening project: URL) -> SidebarViewController {
+        _ = NSApplication.shared
+        let sidebar = SidebarViewController()
+        sidebar.loadViewIfNeeded()
+        sidebar.view.frame = NSRect(x: 0, y: 0, width: 320, height: 560)
+        let window = NSWindow(contentRect: sidebar.view.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = sidebar.view
+        windows.append(window)
+        window.makeKeyAndOrderFront(nil)
+        sidebar.openProject(at: project)
+        sidebar.outlineView.expandItem(nil, expandChildren: true)
+        return sidebar
+    }
+
+    /// What the Operations center hands to its bundle-ready handlers, which the app points at the downloads importer.
+    /// The handlers come back after the test.
+    private func recordBundleHandOffs() -> OSAllocatedUnfairLock<[URL]> {
+        let handed = OSAllocatedUnfairLock<[URL]>(initialState: [])
+        let center = OperationCenter.shared
+        let ready = center.onBundleReady
+        let readyWithContext = center.onBundleReadyWithContext
+        center.onBundleReady = { urls in handed.withLock { $0 += urls } }
+        center.onBundleReadyWithContext = { urls, _ in handed.withLock { $0 += urls } }
+        addTeardownBlock { @MainActor in
+            center.onBundleReady = ready
+            center.onBundleReadyWithContext = readyWithContext
+        }
+        return handed
+    }
+
+    /// The failure alerts a launch asks for, recorded instead of shown, so no alert blocks the run.
+    private func recordStorageFailures() -> OSAllocatedUnfairLock<[String]> {
+        let shown = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let previous = SidebarViewController.storageFailurePresenter
+        SidebarViewController.storageFailurePresenter = { title, words in shown.withLock { $0.append("\(title): \(words)") } }
+        addTeardownBlock { @MainActor in SidebarViewController.storageFailurePresenter = previous }
+        return shown
+    }
+
+    private static func resolved(_ urls: [URL]) -> Set<String> {
+        Set(urls.map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
     }
 
     // MARK: - The context menu of a real sidebar
@@ -288,5 +349,128 @@ final class FASTQStorageLaunchTests: XCTestCase {
         XCTAssertEqual(FASTQBundle.loadDerivedManifest(in: fixture.barcode), manifestBefore)
         XCTAssertEqual(try entries(fixture.barcode), entriesBefore, "no reads and no scratch folder")
         XCTAssertEqual(try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: fixture.barcode)).resolvedState, .virtual)
+    }
+
+    // MARK: - Review fixes (UX B1, B2, S1, S2)
+
+    /// The context menu's items are validated before it shows. An item the menu offers is one it can perform.
+    func testTheContextMenuEnablesTheCommandsItOffers() throws {
+        let fixture = try Self.makeFixture()
+        defer { TestTempDirectory.cleanup(fixture.folder) }
+        let virtual = try Self.makeBundle("Virtual", in: fixture.project, payload: .subset(readIDListFilename: "read-ids.txt"))
+        let holdsItsReads = try Self.makeBundle("Full One", in: fixture.project, payload: .full(fastqFilename: "reads.fastq"))
+        let group = try Self.makeBundle("Group", in: fixture.project, payload: .demuxGroup(barcodeCount: 2))
+        let sidebar = makeWindowedSidebar(opening: fixture.project)
+        defer { sidebar.closeProject() }
+
+        /// Each storage command of the selected row's context menu and whether it is enabled, in a menu the sidebar is
+        /// the delegate of, as its real context menu is.
+        func enablement(_ url: URL) -> [String: Bool] {
+            XCTAssertTrue(sidebar.selectItem(forURL: url), "could not select \(url.lastPathComponent)")
+            let menu = NSMenu()
+            menu.delegate = sidebar
+            for item in sidebar.testContextMenuItems(for: sidebar.selectedItems()) {
+                item.menu?.removeItem(item)
+                menu.addItem(item)
+            }
+            var result: [String: Bool] = [:]
+            for item in menu.items where item.title == Self.copyTitle || item.title == Self.inPlaceTitle {
+                result[item.title] = sidebar.validateMenuItem(item)
+            }
+            return result
+        }
+
+        XCTAssertEqual(enablement(virtual), [Self.copyTitle: true, Self.inPlaceTitle: true])
+        XCTAssertEqual(enablement(holdsItsReads), [Self.copyTitle: true])
+        XCTAssertEqual(enablement(group), [:])
+    }
+
+    func testACopySavedOutsideTheProjectIsNotImportedAndStaysWhereItWasSaved() async throws {
+        let fixture = try Self.makeFixture()
+        defer { TestTempDirectory.cleanup(fixture.folder) }
+        let sidebar = makeSidebar(opening: fixture.project)
+        defer { sidebar.closeProject() }
+        let handed = recordBundleHandOffs()
+        let copy = fixture.outside.appendingPathComponent("Outside Copy.lungfishfastq", isDirectory: true)
+
+        let started = Date()
+        sidebar.beginIndependentCopy(of: fixture.barcode, to: copy)
+        let done = try await settledRow(try newestRow(titled: "Save Independent Copy", since: started).id)
+
+        XCTAssertEqual(done.state, .completed, done.detail)
+        XCTAssertEqual(handed.withLock { $0 }, [], "a copy saved outside the project is not handed to the downloads importer")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path), "the copy stays where the person saved it")
+        XCTAssertEqual(Self.resolved(done.outputURLs), Self.resolved([copy]), "the row reveals the copy where it is")
+        XCTAssertEqual(done.bundleURLs, [])
+    }
+
+    func testACopySavedInsideTheProjectIsHandedOnToBeSelected() async throws {
+        let fixture = try Self.makeFixture()
+        defer { TestTempDirectory.cleanup(fixture.folder) }
+        let sidebar = makeSidebar(opening: fixture.project)
+        defer { sidebar.closeProject() }
+        let handed = recordBundleHandOffs()
+        let copy = fixture.project.appendingPathComponent("Inside Copy.lungfishfastq", isDirectory: true)
+
+        let started = Date()
+        sidebar.beginIndependentCopy(of: fixture.barcode, to: copy)
+        let done = try await settledRow(try newestRow(titled: "Save Independent Copy", since: started).id)
+
+        XCTAssertEqual(done.state, .completed, done.detail)
+        XCTAssertEqual(Self.resolved(handed.withLock { $0 }), Self.resolved([copy]), "an in-project copy is shown and selected")
+        XCTAssertEqual(Self.resolved(done.bundleURLs), Self.resolved([copy]))
+    }
+
+    func testMaterializeInPlaceIsRefusedWhileTheProjectIsReadOnly() async throws {
+        let fixture = try Self.makeFixture(asProject: true)
+        defer { TestTempDirectory.cleanup(fixture.folder) }
+        let virtual = try Self.makeBundle("Virtual", in: fixture.project, payload: .subset(readIDListFilename: "read-ids.txt"))
+        // The sidebar's gate reads `AppDelegate.shared`, which is `NSApp.delegate`. Without one it lets every write through.
+        let app = makeAppDelegateWithTemporaryState()
+        let previousDelegate = NSApp.delegate
+        NSApp.delegate = app
+        addTeardownBlock { @MainActor in NSApp.delegate = previousDelegate }
+        let failures = recordStorageFailures()
+        let sidebar = makeWindowedSidebar(opening: fixture.project)
+        defer { sidebar.closeProject() }
+        XCTAssertTrue(sidebar.selectItem(forURL: virtual), "could not select the virtual bundle")
+        let other = ProjectLockRecord.current(
+            projectURL: fixture.project, mode: "write", toolName: "invented other writer", appVersion: "test")
+        try JSONEncoder().encode(other).write(to: ProjectLockManager.lockURL(for: fixture.project), options: .atomic)
+        XCTAssertTrue(ProjectOpenWarningState.evaluate(projectURL: fixture.project).isReadOnlyRecommended)
+        let manifestURL = virtual.appendingPathComponent(FASTQBundle.derivedManifestFilename)
+        let before = try Data(contentsOf: manifestURL)
+
+        let started = Date()
+        sidebar.materializeSelectedSidebarItemInPlace(nil)
+
+        let rows = OperationCenter.shared.items.filter { $0.title == "Materialize in Place" && $0.startedAt >= started }
+        XCTAssertEqual(rows.map(\.detail), [], "a project another writer holds began a write")
+        // A write that began is let finish while its alert is still recorded, so nothing it shows outlives the test.
+        for row in rows { _ = try await settledRow(row.id) }
+        XCTAssertEqual(try Data(contentsOf: manifestURL), before, "the manifest is as it was")
+        XCTAssertEqual(failures.withLock { $0 }, [], "the refusal is the write gate's, not a failure alert")
+    }
+
+    func testACancelThatSurfacesAsAToolErrorReadsCancelledWithNoAlert() async throws {
+        let sidebar = makeSidebar()
+        defer { sidebar.closeProject() }
+        let failures = recordStorageFailures()
+        let title = "Storage launch tool-error probe \(UUID().uuidString.prefix(8))"
+
+        // A tool stopped by Cancel throws its own error, not a CancellationError.
+        let started = Date()
+        sidebar.beginStorageOperation(
+            title: title, detail: "Waiting for Cancel", operationType: .export, lockedBundle: nil, doneDetail: "Finished"
+        ) { _ in
+            while !Task.isCancelled { await Task.yield() }
+            throw NSError(domain: "probe", code: 1, userInfo: [NSLocalizedDescriptionKey: "The tool stopped."])
+        }
+        let row = try newestRow(titled: title, since: started)
+        OperationCenter.shared.cancel(id: row.id)
+
+        let done = try await settledRow(row.id)
+        XCTAssertEqual(done.state, .cancelled, "the person's Cancel decides the row")
+        XCTAssertEqual(failures.withLock { $0 }, [], "no failure alert follows the person's own Cancel")
     }
 }

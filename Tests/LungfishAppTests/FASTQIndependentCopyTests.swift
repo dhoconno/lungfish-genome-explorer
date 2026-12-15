@@ -55,12 +55,14 @@ final class FASTQIndependentCopyTests: XCTestCase {
     private var rootReads: URL { project.appendingPathComponent("run.lungfishfastq/reads.fastq") }
 
     /// A run with one virtual barcode (r1 and r3, each without its first two bases) that records the run's digest, and a
-    /// Nanopore platform on the run's reads.
+    /// Nanopore platform and the run's own download source on the run's reads.
     private func makeBarcode() throws -> URL {
         try FileManager.default.createDirectory(at: rootReads.deletingLastPathComponent(), withIntermediateDirectories: true)
         let rootBytes = Data(Self.fastq(Self.runReads).utf8)
         try rootBytes.write(to: rootReads)
-        FASTQMetadataStore.save(PersistedFASTQMetadata(sequencingPlatform: .oxfordNanopore), for: rootReads)
+        FASTQMetadataStore.save(
+            PersistedFASTQMetadata(downloadSource: "run-origin", sequencingPlatform: .oxfordNanopore), for: rootReads
+        )
         let barcode = project.appendingPathComponent("run.lungfishfastq/demux/barcode01.lungfishfastq", isDirectory: true)
         try FileManager.default.createDirectory(at: barcode, withIntermediateDirectories: true)
         try "r1\nr3\n".write(to: barcode.appendingPathComponent("read-ids.txt"), atomically: true, encoding: .utf8)
@@ -245,6 +247,114 @@ final class FASTQIndependentCopyTests: XCTestCase {
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("already holds its reads"), error.localizedDescription)
         }
+    }
+
+    // MARK: - What travels with the reads (BIO review B1, SF1, SF2)
+
+    func testMaterializeInPlaceKeepsThePlatformWhenTheRunIsGone() async throws {
+        let barcode = try makeBarcode()
+        try await FASTQIndependentCopyService().materializeInPlace(barcode)
+        FASTQMetadataStore.delete(for: rootReads)
+        try FileManager.default.removeItem(at: rootReads)
+        XCTAssertEqual(FASTQLongReadRule.recordedPlatform(of: barcode), .oxfordNanopore,
+                       "a Nanopore barcode stays long-read with its run gone, so it is never paired")
+    }
+
+    /// A subset of a merge bundle that holds one unmerged pair and one merged read. Its trim table keeps the whole
+    /// reads, so the rebuild runs in Swift. `FASTQIndependentCopyMixedRolesConformanceTests` runs it through seqkit.
+    func testACopyAndAnInPlaceResultKeepTheRolesOfAChildOfAMixedBundle() async throws {
+        try await assertRolesOfAMixedChildTravel(project: project, work: work, outside: outside, trimTable: true)
+    }
+
+    func testACopyTakesOnlyThePlatformFactsOfItsRunsSidecar() async throws {
+        let barcode = try makeBarcode()
+        let copy = outside.appendingPathComponent("Barcode One.lungfishfastq", isDirectory: true)
+        try await FASTQIndependentCopyService().saveIndependentCopy(of: barcode, to: copy)
+        let manifest = try XCTUnwrap(FASTQBundle.loadDerivedManifest(in: copy))
+        guard case .full(let filename) = manifest.payload else { return XCTFail("payload is \(manifest.payload)") }
+        let sidecar = try XCTUnwrap(FASTQMetadataStore.load(for: copy.appendingPathComponent(filename)))
+        XCTAssertNil(sidecar.downloadSource, "the run's download source describes the run's file, not the copy's reads")
+        XCTAssertEqual(sidecar.sequencingPlatform, .oxfordNanopore)
+    }
+
+    func testACopyOfAPairedBundleRecordsNoCommandThatWritesOneFile() async throws {
+        let paired = project.appendingPathComponent("pairs.lungfishfastq", isDirectory: true)
+        try FileManager.default.createDirectory(at: paired, withIntermediateDirectories: true)
+        try Self.fastq([("p1/1", "ACGTACGTAC"), ("p2/1", "GGGGCCCCAA")])
+            .write(to: paired.appendingPathComponent("R1.fastq"), atomically: true, encoding: .utf8)
+        try Self.fastq([("p1/2", "TTTTGGGGAA"), ("p2/2", "AAAACCCCGG")])
+            .write(to: paired.appendingPathComponent("R2.fastq"), atomically: true, encoding: .utf8)
+        let operation = FASTQDerivativeOperation(kind: .demultiplex, toolUsed: "cutadapt")
+        try FASTQBundle.saveDerivedManifest(FASTQDerivedBundleManifest(
+            name: "pairs", parentBundleRelativePath: ".", rootBundleRelativePath: ".", rootFASTQFilename: "R1.fastq",
+            payload: .fullPaired(r1Filename: "R1.fastq", r2Filename: "R2.fastq"),
+            lineage: [operation], operation: operation, cachedStatistics: .empty, pairingMode: .pairedEnd
+        ), in: paired)
+        let copy = outside.appendingPathComponent("Pairs.lungfishfastq", isDirectory: true)
+        try await FASTQIndependentCopyService().saveIndependentCopy(of: paired, to: copy)
+
+        let envelope = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: copy))
+        XCTAssertFalse(envelope.reproducibleCommand.contains("fastq materialize"),
+                       "fastq materialize writes one interleaved file, not R1 and R2: \(envelope.reproducibleCommand)")
+        XCTAssertEqual(Set(envelope.outputs.map { URL(fileURLWithPath: $0.path).lastPathComponent }), ["R1.fastq", "R2.fastq"])
+    }
+}
+
+/// The same roles check through the materializer's seqkit path (no trim table), which needs managed seqkit.
+final class FASTQIndependentCopyMixedRolesConformanceTests: XCTestCase {
+    func testACopyAndAnInPlaceResultKeepTheRolesOfAChildOfAMixedBundleThroughSeqkit() async throws {
+        guard await NativeToolRunner.shared.isToolAvailable(.seqkit) else {
+            try ToolAvailability.skipOrFail("managed seqkit is not installed (subsets are materialized with it)")
+        }
+        let folder = try TestTempDirectory.make(prefix: "independent-copy-roles")
+        defer { TestTempDirectory.cleanup(folder) }
+        let project = folder.appendingPathComponent("Project.lungfish", isDirectory: true)
+        let outside = folder.appendingPathComponent("Elsewhere", isDirectory: true)
+        let work = folder.appendingPathComponent("work", isDirectory: true)
+        for url in [project, outside, work] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        try await assertRolesOfAMixedChildTravel(project: project, work: work, outside: outside, trimTable: false)
+    }
+}
+
+/// The read roles the shared materializer records beside the rebuilt reads of a child of a merge bundle travel to a
+/// copy and to an in-place result, named for the reads file there (BIO review B1). Without them a file that holds its
+/// pairs first looks interleaved to the layout scan, and a pair tool pairs the merged reads with each other.
+private func assertRolesOfAMixedChildTravel(
+    project: URL, work: URL, outside: URL, trimTable: Bool, file: StaticString = #filePath, line: UInt = #line
+) async throws {
+    let fixture = try MergeBundleOverRawRootFixture(project: project)
+    func child(_ name: String) throws -> URL {
+        let subset = try fixture.legacySubset(named: name, readIDs: ["x2", "u1"])
+        if trimTable {
+            try FASTQTrimPositionFile.write([
+                FASTQTrimRecord(readID: "u1", trimStart: 0, trimEnd: MergeBundleOverRawRootFixture.mateSequence.count),
+                FASTQTrimRecord(readID: "x2", trimStart: 0, trimEnd: MergeBundleOverRawRootFixture.mergedSequence.count),
+            ], to: subset.appendingPathComponent(FASTQBundle.trimPositionFilename))
+        }
+        return subset
+    }
+    let copied = try child("copied")
+    let scratch = work.appendingPathComponent("roles-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+    let rebuilt = try await FASTQCLIMaterializer(runner: .shared).materialize(bundleURL: copied, tempDirectory: scratch)
+    let expected = try XCTUnwrap(FASTQMetadataStore.load(for: rebuilt)?.readClassification,
+                                 "the materializer roles the rebuilt reads", file: file, line: line)
+
+    let copy = outside.appendingPathComponent("Copied.lungfishfastq", isDirectory: true)
+    try await FASTQIndependentCopyService().saveIndependentCopy(of: copied, to: copy)
+    let inPlace = try child("in-place")
+    try await FASTQIndependentCopyService().materializeInPlace(inPlace)
+
+    for (label, bundle) in [("copy", copy), ("in place", inPlace)] {
+        guard let roles = FASTQMixedLayoutHint.recordedRoles(of: bundle) else {
+            XCTFail("the \(label) result lost the read roles of its reads", file: file, line: line)
+            continue
+        }
+        XCTAssertEqual(roles.files.map(\.role), expected.files.map(\.role), label, file: file, line: line)
+        XCTAssertEqual(roles.files.map(\.readCount), expected.files.map(\.readCount), label, file: file, line: line)
+        XCTAssertEqual(Set(roles.files.map(\.filename)), ["reads.fastq"], label, file: file, line: line)
     }
 }
 
