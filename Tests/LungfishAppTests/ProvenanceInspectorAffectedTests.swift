@@ -251,15 +251,18 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
 
     // MARK: - Kinds the record names (AFFECTED-KINDS-NOT-MAPPED)
 
-    func testADemultiplexedSampleOfStable20261107ShowsTheGroupedSentenceAndTellsTheStrip() {
+    func testADemultiplexedSampleOfStable20261107ShowsTheGroupedSentenceAndTellsTheStrip() throws {
         // A sample bundle of a demultiplexing run reads the run folder's record, `lungfish fastq demultiplex`.
         let demultiplex = record("lungfish fastq demultiplex", app: "Lungfish 2026.11.7 (12972)")
         let sample = shownAndPosted(item(.fastqBundle), demultiplex)
         // DEMUX-SHARED-NAME-CASE-FOLD holds every demux build up to 15288 too and has its own pins, so these leave it out.
-        XCTAssertEqual(olderRows(sample.shown), [groupedDemultiplexWords], "the sentence then what to do, under Warnings")
-        XCTAssertEqual(sample.posted.map { olderRows($0.map(\.words)) }, [groupedDemultiplexWords],
-                       "the viewer's strip is told the row")
-        XCTAssertEqual(olderRows(shownAndPosted(item(.folder), demultiplex).shown), [groupedDemultiplexWords], "the run's folder")
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so it comes last, after the grouped row.
+        let moved = try words("FASTQ-MOVED-ROOT-OTHER-SAMPLE")
+        let expected = [groupedDemultiplexWords, moved]
+        XCTAssertEqual(olderRows(sample.shown), expected, "the sentence then what to do, under Warnings")
+        XCTAssertEqual(sample.posted.map { olderRows($0.map(\.words)) }, expected, "the viewer's strip is told the rows")
+        XCTAssertEqual(olderRows(shownAndPosted(item(.folder), demultiplex).shown), expected, "the run's folder")
     }
 
     func testATrimRecordShowsBothTrimRowsForEitherTrimCommand() throws {
@@ -284,7 +287,8 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
 
     /// Cutadapt finds the bare barcodes of the built-in Fluidigm kit anywhere in a read, so a Cutadapt run of that kit is the
     /// saturated-kit kind. A sample bundle reads its run folder's record, so the bundle and the folder both show the row
-    /// under Warnings and tell the viewer's strip the same row, and no other row.
+    /// under Warnings and tell the viewer's strip the same row, and no other row but FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8,
+    /// F4), which every demultiplexing record from build 409 to 18407 shows after the row of its kind.
     func testASaturatedKitRunShowsItsRowAndTellsTheStripOnASampleBundleAndTheRunFolder() throws {
         let fluidigm = BarcodeKitRegistry.fluidigmAccessArray.id
         let run = previewDemultiplexRecord([
@@ -292,10 +296,12 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
             "location": .string("bothends"), "errorRate": .number(0.15),
         ])
         let row = try words("DEMUX-FLOOR-SATURATED-KIT")
+        let moved = try words("FASTQ-MOVED-ROOT-OTHER-SAMPLE")
         for type in [SidebarItemType.fastqBundle, .folder] {
             let lookup = shownAndPosted(item(type), run)
-            XCTAssertEqual(lookup.shown, [row], "the Warnings of a \(type)")
-            XCTAssertEqual(lookup.posted?.map(\.backlogID), ["DEMUX-FLOOR-SATURATED-KIT"], "the strip of a \(type)")
+            XCTAssertEqual(lookup.shown, [row, moved], "the Warnings of a \(type)")
+            XCTAssertEqual(lookup.posted?.map(\.backlogID), ["DEMUX-FLOOR-SATURATED-KIT", "FASTQ-MOVED-ROOT-OTHER-SAMPLE"],
+                           "the strip of a \(type)")
         }
         // Another built-in kit is not searched anywhere in the read, so its run is no such kind.
         let other = previewDemultiplexRecord(["kit": .string("ont-nbd114"), "engine": .string("cutadapt"), "errorRate": .number(0.15)])
@@ -303,7 +309,8 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
     }
 
     /// An Exact Bare Barcode run on reads whose names carry two or more of the kit's barcodes is the read-names kind. The
-    /// kind is read from the input and the kit the record names, so the test writes both, as the run kept them.
+    /// kind is read from the input and the kit the record names, so the test writes both, as the run kept them. The record is
+    /// of build 13672, so FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) shows after the row of the kind.
     func testAnExactBareRunOnReadNameBarcodesShowsItsRowAndTellsTheStripOnASampleBundleAndTheRunFolder() throws {
         let folder = try TestTempDirectory.make(prefix: "affected-inspector-exactbare")
         addTeardownBlock { TestTempDirectory.cleanup(folder) }
@@ -328,10 +335,12 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         let indexed = try reads("indexed.fastq") { "1:N:0:\(barcodes[$0 % 2])" }
         let plain = try reads("plain.fastq") { _ in nil }
         let row = try words("DEMUX-EXACT-BARE-NO-FLOOR")
+        let moved = try words("FASTQ-MOVED-ROOT-OTHER-SAMPLE")
         for type in [SidebarItemType.fastqBundle, .folder] {
             let lookup = shownAndPosted(item(type), run(on: indexed))
-            XCTAssertEqual(lookup.shown, [row], "the Warnings of a \(type)")
-            XCTAssertEqual(lookup.posted?.map(\.backlogID), ["DEMUX-EXACT-BARE-NO-FLOOR"], "the strip of a \(type)")
+            XCTAssertEqual(lookup.shown, [row, moved], "the Warnings of a \(type)")
+            XCTAssertEqual(lookup.posted?.map(\.backlogID), ["DEMUX-EXACT-BARE-NO-FLOOR", "FASTQ-MOVED-ROOT-OTHER-SAMPLE"],
+                           "the strip of a \(type)")
         }
         // Names that carry no index are not read-name barcodes, so the same engine and kit make no such kind.
         XCTAssertFalse(shownAndPosted(item(.fastqBundle), run(on: plain)).shown.contains(row), "names with no index")
@@ -427,10 +436,15 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         }
     }
 
-    func testARecordOfABuildAfterTheLastAffectedOneShowsNothing() {
-        for root in ["lungfish fastq demultiplex", "lungfish fastq trim"] {
+    func testARecordOfABuildAfterTheLastAffectedOneShowsNothing() throws {
+        // Build 13300 is after the last build of every older row. FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind
+        // of a demultiplexing record up to 18407, so a demultiplexing record of 13300 shows it and no older row, and a trim
+        // record shows nothing.
+        let moved = try words("FASTQ-MOVED-ROOT-OTHER-SAMPLE")
+        let expected: [(root: String, rows: [String])] = [("lungfish fastq demultiplex", [moved]), ("lungfish fastq trim", [])]
+        for (root, rows) in expected {
             let fixed = record(root, app: "Lungfish 2026.11.9 (13300)")
-            XCTAssertEqual(olderRows(shownAndPosted(item(.fastqBundle), fixed).shown), [], root)
+            XCTAssertEqual(olderRows(shownAndPosted(item(.fastqBundle), fixed).shown), rows, root)
         }
     }
 
