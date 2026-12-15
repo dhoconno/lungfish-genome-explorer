@@ -264,7 +264,8 @@ extension InspectorViewController {
             do {
                 let scheme = try PrimerSchemeBundle.load(from: url)
                 // The picker lists only schemes BAM trim can use, so a scheme chosen here is checked the same way (L7).
-                Task { @MainActor [weak self, weak state] in
+                // The sheet's handler runs on the main actor, so the task inherits it and needs no explicit hop.
+                Task { [weak self, weak state] in
                     if let refusal = await PrimerSchemePickerListing.chosenSchemeRefusal(scheme, for: .bamTrim) {
                         self?.presentSimpleAlert(title: "Primer Scheme Not Usable", message: refusal)
                     } else {
