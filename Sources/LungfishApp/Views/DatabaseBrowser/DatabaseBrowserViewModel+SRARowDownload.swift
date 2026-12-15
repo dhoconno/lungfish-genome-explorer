@@ -32,6 +32,25 @@ extension DatabaseBrowserViewModel {
             + (preferNCBI ? ["--prefer-source", "ncbi"] : []) + ["--format", "json"]
     }
 
+    /// The refusal of a tiled download of one SRA run with Downsample per Amplicon on, asked when Import is pressed and
+    /// before anything downloads (lane L4 fix round, BIO F1). nil when the run may start. It asks only when the archive
+    /// stated the run's size, which it states for one run, and a project is named. A batch or a run of unknown size is
+    /// asked by its follow-up, which refuses before it writes. The volume is read through
+    /// ``ClumpifyDiskNeed/freeSpaceReader``, the reader the import consults, on the main actor as the sheet's Import is.
+    static func sraTiledFreeSpaceRefusal(
+        importConfig: FASTQImportConfiguration, downloadBytes: Int64?, project: URL?
+    ) -> (any Error)? {
+        guard importConfig.asksTiledFreeSpaceUpFront, let downloadBytes, let project else { return nil }
+        do {
+            try RecipeRegistryV2.ImportProtocol.requireFreeSpaceForTiledDownload(
+                downloadBytes: downloadBytes, optimizesStorage: !importConfig.skipClumpify, destination: project,
+                freeSpace: ClumpifyDiskNeed.freeSpaceReader)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     /// The command the SRA row records: one `fetch sra download` line for each run, in run order,
     /// because the command takes one run (`SRADownloadSubcommand`).
     nonisolated static func sraRowCLICommand(arguments: [[String]]) -> String {

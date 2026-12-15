@@ -292,21 +292,53 @@ extension RecipeRegistryV2 {
         public static func tiledImportNeedBytes(inputFiles: [URL], optimizesStorage: Bool) -> Int64 {
             let inputBytes = ClumpifyDiskNeed.inputBytes(of: inputFiles)
             let importNeed = optimizesStorage ? ClumpifyDiskNeed.needBytes(inputBytes: inputBytes) : inputBytes
-            let followUp = StagingScratchNeed.needBytes(inputFiles: inputFiles, route: .ampliconDownsample)
-            let (sum, overflow) = importNeed.addingReportingOverflow(followUp)
-            return overflow ? Int64.max : sum
+            return sum(importNeed, StagingScratchNeed.needBytes(inputFiles: inputFiles, route: .ampliconDownsample))
+        }
+
+        /// The free bytes a tiled download of one SRA run and its Downsample per Amplicon need together, asked once
+        /// before the download starts (lane L4 fix round, BIO F1). `downloadBytes` is the size the archive states for the
+        /// run's reads, counted as ``tiledImportNeedBytes(inputFiles:optimizesStorage:)`` counts read files of that size
+        /// in gzip that state no text: the import's part on the bytes, the follow-up's on
+        /// ``StagingScratchNeed/gzipExpansion`` times them. The sum stops at `Int64.max`.
+        public static func tiledDownloadNeedBytes(downloadBytes: Int64, optimizesStorage: Bool) -> Int64 {
+            let bytes = max(0, downloadBytes)
+            let importNeed = optimizesStorage ? ClumpifyDiskNeed.needBytes(inputBytes: bytes) : bytes
+            let (text, overflow) = bytes.multipliedReportingOverflow(by: StagingScratchNeed.gzipExpansion)
+            return sum(importNeed, StagingScratchNeed.needBytes(textBytes: overflow ? Int64.max : text, route: .ampliconDownsample))
         }
 
         /// Refuses a tiled import with downsampling on when the disk that holds `destination` has less free space than
-        /// ``tiledImportNeedBytes(inputFiles:optimizesStorage:)``. It throws the follow-up's own refusal, with its words,
-        /// and it writes nothing. A volume that does not answer lets the import go ahead with one log line.
+        /// ``tiledImportNeedBytes(inputFiles:optimizesStorage:)``. It throws ``TiledImportRefusal`` and writes nothing. A
+        /// volume that does not answer lets the import go ahead with one log line.
         public static func requireFreeSpaceForTiledImport(
             inputFiles: [URL],
             optimizesStorage: Bool,
             destination: URL,
             freeSpace: ClumpifyDiskNeed.FreeSpaceReader = ClumpifyDiskNeed.volumeFreeSpace
         ) throws {
-            let need = tiledImportNeedBytes(inputFiles: inputFiles, optimizesStorage: optimizesStorage)
+            try require(
+                tiledImportNeedBytes(inputFiles: inputFiles, optimizesStorage: optimizesStorage),
+                destination: destination, downloads: false, freeSpace: freeSpace)
+        }
+
+        /// Refuses a tiled download of one SRA run with downsampling on when the disk that holds `destination` has less
+        /// free space than ``tiledDownloadNeedBytes(downloadBytes:optimizesStorage:)``, before anything downloads. It
+        /// throws ``TiledImportRefusal`` in the words of a download. A volume that does not answer lets the run go ahead
+        /// with one log line.
+        public static func requireFreeSpaceForTiledDownload(
+            downloadBytes: Int64,
+            optimizesStorage: Bool,
+            destination: URL,
+            freeSpace: ClumpifyDiskNeed.FreeSpaceReader = ClumpifyDiskNeed.volumeFreeSpace
+        ) throws {
+            try require(
+                tiledDownloadNeedBytes(downloadBytes: downloadBytes, optimizesStorage: optimizesStorage),
+                destination: destination, downloads: true, freeSpace: freeSpace)
+        }
+
+        private static func require(
+            _ need: Int64, destination: URL, downloads: Bool, freeSpace: ClumpifyDiskNeed.FreeSpaceReader
+        ) throws {
             guard let free = freeSpace(StagingScratchNeed.existingFolder(for: destination)) else {
                 importProtocolLogger.warning(
                     "Could not read the free space of the disk that holds \(destination.path, privacy: .public), so the free-disk check before a tiled import is skipped."
@@ -314,7 +346,37 @@ extension RecipeRegistryV2 {
                 return
             }
             if free < need {
-                throw StagingScratchNeed.Refusal(route: .ampliconDownsample, needBytes: need, freeBytes: free, folder: destination)
+                throw TiledImportRefusal(needBytes: need, freeBytes: free, folder: destination, downloads: downloads)
+            }
+        }
+
+        private static func sum(_ first: Int64, _ second: Int64) -> Int64 {
+            let (total, overflow) = first.addingReportingOverflow(second)
+            return overflow ? Int64.max : total
+        }
+
+        /// The refusal of a tiled import whose disk has too little room. Its words name the import and the follow-up
+        /// together, since the need counts both, and the way out of an import: a project on a disk with more room (lane
+        /// L4, UX review SF3). A download of an SRA run says so, since nothing downloads.
+        public struct TiledImportRefusal: Error, LocalizedError, Equatable {
+            public let needBytes: Int64
+            public let freeBytes: Int64
+            public let folder: URL
+            /// True for an SRA run refused before its download.
+            public let downloads: Bool
+
+            public var errorDescription: String? {
+                let need = ByteCountFormatter.string(fromByteCount: needBytes, countStyle: .file)
+                var free = ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file)
+                if free == need { free = "just under " + free }
+                if downloads {
+                    return "Downloading this run, importing it and downsampling it per amplicon needs about \(need) free, "
+                        + "and the disk that holds \(folder.path) has \(free) free, so nothing was downloaded. Free up space "
+                        + "on that disk or keep the project on a disk with more room, then download it again."
+                }
+                return "Importing these reads and downsampling them per amplicon needs about \(need) free, and the disk that "
+                    + "holds \(folder.path) has \(free) free, so nothing was imported. Free up space on that disk or keep the "
+                    + "project on a disk with more room, then import again."
             }
         }
     }

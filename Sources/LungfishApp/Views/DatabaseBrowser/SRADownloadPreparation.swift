@@ -148,13 +148,21 @@ private final class SRADownloadPreparation {
                           r2: paired ? URL(fileURLWithPath: "/\($0.accession)_2.fastq.gz") : nil)
         }
         let detectedPlatform = platform
+        let knownDownloadBytes = records.count == 1 ? bytes : nil
         let controller = FASTQImportConfigSheet(
             pairs: pairs, detectedPlatform: platform,
-            summaryOverride: FASTQImportConfigSheet.downloadSummary(
-                pairs: pairs, knownDownloadBytes: records.count == 1 ? bytes : nil),
+            summaryOverride: FASTQImportConfigSheet.downloadSummary(pairs: pairs, knownDownloadBytes: knownDownloadBytes),
             projectURL: model.routeContext?.projectURL,
             onImport: { [self] config in
                 guard canContinue else { cancel(); return }
+                // A tiled run with downsampling on asks for its room before it downloads (lane L4 fix round, BIO F1).
+                if let refusal = DatabaseBrowserViewModel.sraTiledFreeSpaceRefusal(
+                    importConfig: config, downloadBytes: knownDownloadBytes, project: model.routeContext?.projectURL
+                ) {
+                    finish()
+                    OperationCenter.shared.fail(id: operationID, detail: refusal.localizedDescription)
+                    return
+                }
                 finish()
                 DatabaseBrowserViewModel.sraHandOff(
                     model, records, config.namingArchivePlatform(detectedPlatform), operationID, records.count)

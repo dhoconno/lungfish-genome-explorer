@@ -259,7 +259,7 @@ public enum FASTQIngestionService {
         }
         // The tiled protocol with downsampling on asks once for the free space of the import and the follow-up
         // together, off the main actor, before the import begins or writes anything (lane L4). A refusal reaches the
-        // caller in the follow-up's own words.
+        // caller as `TiledImportRefusal`, whose words name the import and the follow-up.
         guard importConfig.asksTiledFreeSpaceUpFront else { return begin() }
         let files = pair.inputFiles
         let optimizesStorage = !importConfig.skipClumpify
