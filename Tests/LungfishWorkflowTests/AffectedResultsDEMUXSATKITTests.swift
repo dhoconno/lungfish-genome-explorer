@@ -36,10 +36,15 @@ final class AffectedResultsDEMUXSATKITTests: XCTestCase {
         XCTAssertEqual(row.sentence, "This run used a kit whose barcodes match about half of all reads or more by chance, "
                        + "so its sample files may hold chance matches.")
         let saturated = AffectedResultKind.fastqDemultiplexSaturatedKit
-        XCTAssertEqual(ids(4192, saturated), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-FLOOR-SATURATED-KIT"], "2026.8.1")
-        XCTAssertEqual(ids(12972, saturated), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-FLOOR-SATURATED-KIT"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(13672, saturated), ["DEMUX-FLOOR-SATURATED-KIT"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13673, saturated), [])
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so a record of those builds shows it last, after the rows of its kind.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        XCTAssertEqual(ids(4192, saturated), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-FLOOR-SATURATED-KIT", moved],
+                       "2026.8.1")
+        XCTAssertEqual(ids(12972, saturated), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-FLOOR-SATURATED-KIT", moved],
+                       "Stable 2026.11.7")
+        XCTAssertEqual(ids(13672, saturated), ["DEMUX-FLOOR-SATURATED-KIT", moved], "Preview 2026.11.11")
+        XCTAssertEqual(ids(13673, saturated), [moved])
         for kind in AffectedResultKind.allCases where kind != saturated {
             XCTAssertFalse(ids(13672, kind).contains(row.backlogID), "\(kind)")
         }

@@ -330,9 +330,12 @@ final class AffectedResultsTests: XCTestCase {
                        + "only the first dataset, so the reads of the others are in none of the samples.")
         XCTAssertEqual(row.whatToDo, "If you did, run Demultiplex Barcodes again on all the datasets with this version, "
                        + "then delete this result.")
-        XCTAssertEqual(ids(4192, demultiplex), ["DEMUX-GROUPED-DROPS-INPUTS"], "2026.8.1, the first published build")
-        XCTAssertEqual(ids(12972, demultiplex), ["DEMUX-GROUPED-DROPS-INPUTS"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(12973, demultiplex), [])
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so it shows after this row, and alone from 12973.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        XCTAssertEqual(ids(4192, demultiplex), ["DEMUX-GROUPED-DROPS-INPUTS", moved], "2026.8.1, the first published build")
+        XCTAssertEqual(ids(12972, demultiplex), ["DEMUX-GROUPED-DROPS-INPUTS", moved], "Stable 2026.11.7")
+        XCTAssertEqual(ids(12973, demultiplex), [moved])
         for kind in AffectedResultKind.allCases where !row.kinds.contains(kind) {
             XCTAssertFalse(ids(12972, kind).contains(row.backlogID), "\(kind)")
         }

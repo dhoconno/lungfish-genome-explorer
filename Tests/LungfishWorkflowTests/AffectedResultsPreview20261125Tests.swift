@@ -50,8 +50,8 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
     /// The release's own build holds the fix of both rows of the export (Variants and Annotations), which show nothing on a
     /// record of 18076. Only the rows of lanes C-TOPO-AFF and C-CLIP-AFF, the ClinVar and ANIMAL rows of lane AFF1 and the
     /// variant alias row of lane AFF2, the three Variants filter rows of lane AFF3 and the two Fluidigm chimera rows and the
-    /// auto mode row of lane AFF4 (bio-s1-2026-12-11), the trim row of lane F12 and the command Viral Recon row of the L6 fix
-    /// round have a fault open in that build, since their fixes came after it.
+    /// auto mode row of lane AFF4 (bio-s1-2026-12-11), the trim row of lane F12, the command Viral Recon rows of the L6 fix
+    /// round and the moved-source row of lane L8 have a fault open in that build, since their fixes came after it.
     func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
         let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
@@ -70,10 +70,11 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
              "FLD-CHIMERA-HIGH-ERROR-ONE-READ-CALL", "FLD-AUTO-MODE-ONT-TAKES-ILLUMINA-ROUTE",
              "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN", "GFF3-EXPORT-NON-CDS-ACROSS-ORIGIN-ONE-LINE",
              "GFF3-MERGE-SPLICED-MRNA-KEEPS-INTRON", "GFF3-MERGE-MULTIBLOCK-ROW-ONE-PART",
-             "BAM-PRIMER-TRIM-SEVERAL-SEQUENCES", "PRIMER-BED-NO-STRAND-CLI", "VIRALRECON-PRIMER-BED-CR-CLI"],
+             "BAM-PRIMER-TRIM-SEVERAL-SEQUENCES", "PRIMER-BED-NO-STRAND-CLI", "VIRALRECON-PRIMER-BED-CR-CLI",
+             "FASTQ-MOVED-ROOT-OTHER-SAMPLE"],
             "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b, 451e75617, 48beba0f1, 50596be36, "
                 + "7bf49e7fa, 5457ddd4b, 939fa4741, 425da7ea8, 48d149990, 997e6b9f5, 70bb27822, 1ade284e8, d4311e339, "
-                + "a92400996, 7b0aee9cd, f7550048c and d1909560f) are open in 18076"
+                + "a92400996, 7b0aee9cd, f7550048c, d1909560f and 6c1b1a378) are open in 18076"
         )
     }
 

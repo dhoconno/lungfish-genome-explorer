@@ -52,13 +52,16 @@ final class AffectedResultsDEMUXDUALFORMTests: XCTestCase {
                        + "way your reads carry it or stops and says why.")
         // The kind is a narrower `fastqDemultiplexDualSearchedAnywhere`, so a record up to 13672 keeps the sentences of the
         // rows of that kind beside this one (manager ruling on BIO-DUAL-FORM item 5, as BIO-DUAL-ANCHOR item 12).
-        let all = ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"]
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so a record of those builds shows it last, after the rows of its kind.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        let all = ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM", moved]
         XCTAssertEqual(ids(4192, swap), all, "2026.8.1")
         XCTAssertEqual(ids(12972, swap), all, "Stable 2026.11.7")
-        XCTAssertEqual(ids(13672, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"],
+        XCTAssertEqual(ids(13672, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM", moved], "Preview 2026.11.11")
+        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM", moved],
                        "Preview 2026.11.12, which kept a run searched anywhere (DEMUX-DUAL-KEPT-NO-WARNING)")
-        XCTAssertEqual(ids(13765, swap), [])
+        XCTAssertEqual(ids(13765, swap), [moved])
         for kind in AffectedResultKind.allCases where kind != swap {
             XCTAssertFalse(ids(13764, kind).contains(row.backlogID), "\(kind)")
         }

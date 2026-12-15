@@ -49,11 +49,15 @@ final class AffectedResultsDEMUXDUALBAREREVERSETests: XCTestCase {
         XCTAssertEqual(row.whatToDo, "Run Demultiplex Barcodes again with this version and choose Both Ends, and if your "
                        + "barcodes sit some bases in from the read ends, also set 5' Distance and 3' Distance to that many "
                        + "bases (on the command line, --location bothends, --max-distance-5prime and --max-distance-3prime).")
-        XCTAssertEqual(ids(4192, oneEnd), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-BARE-REVERSE"], "2026.8.1")
-        XCTAssertEqual(ids(12972, oneEnd), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-BARE-REVERSE"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(13672, oneEnd), ["DEMUX-DUAL-BARE-REVERSE"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13764, oneEnd), ["DEMUX-DUAL-BARE-REVERSE"], "Preview 2026.11.12")
-        XCTAssertEqual(ids(13765, oneEnd), [])
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so a record of those builds shows it last, after the rows of its kind.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        XCTAssertEqual(ids(4192, oneEnd), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-BARE-REVERSE", moved], "2026.8.1")
+        XCTAssertEqual(ids(12972, oneEnd), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-BARE-REVERSE", moved],
+                       "Stable 2026.11.7")
+        XCTAssertEqual(ids(13672, oneEnd), ["DEMUX-DUAL-BARE-REVERSE", moved], "Preview 2026.11.11")
+        XCTAssertEqual(ids(13764, oneEnd), ["DEMUX-DUAL-BARE-REVERSE", moved], "Preview 2026.11.12")
+        XCTAssertEqual(ids(13765, oneEnd), [moved])
         for kind in AffectedResultKind.allCases where kind != oneEnd {
             XCTAssertFalse(ids(13764, kind).contains(row.backlogID), "\(kind)")
         }

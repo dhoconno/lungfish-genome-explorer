@@ -38,11 +38,15 @@ final class AffectedResultsDEMUXEXACTBARENAMESTests: XCTestCase {
         XCTAssertEqual(row.whatToDo, "Run Demultiplex Barcodes again with the engine Read Names, which reads the barcodes "
                        + "from the read names.")
         let names = AffectedResultKind.fastqDemultiplexExactBareNames
-        XCTAssertEqual(ids(2134, names), ["DEMUX-GROUPED-DROPS-INPUTS"], "the build before the engine")
-        XCTAssertEqual(ids(2135, names), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-EXACT-BARE-NO-FLOOR"])
-        XCTAssertEqual(ids(12972, names), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-EXACT-BARE-NO-FLOOR"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(13672, names), ["DEMUX-EXACT-BARE-NO-FLOOR"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13673, names), [])
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so a record of those builds shows it last, after the rows of its kind.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        XCTAssertEqual(ids(2134, names), ["DEMUX-GROUPED-DROPS-INPUTS", moved], "the build before the engine")
+        XCTAssertEqual(ids(2135, names), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-EXACT-BARE-NO-FLOOR", moved])
+        XCTAssertEqual(ids(12972, names), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-EXACT-BARE-NO-FLOOR", moved],
+                       "Stable 2026.11.7")
+        XCTAssertEqual(ids(13672, names), ["DEMUX-EXACT-BARE-NO-FLOOR", moved], "Preview 2026.11.11")
+        XCTAssertEqual(ids(13673, names), [moved])
         for kind in AffectedResultKind.allCases where kind != names {
             XCTAssertFalse(ids(13672, kind).contains(row.backlogID), "\(kind)")
         }

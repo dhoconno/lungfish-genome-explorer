@@ -48,12 +48,15 @@ final class AffectedResultsDEMUXDUALANCHORTests: XCTestCase {
                        + "which looks for each pair only at the two read ends, and if your barcodes sit some bases in from the "
                        + "ends, set 5' Distance and 3' Distance to that many bases (on the command line, --max-distance-5prime "
                        + "and --max-distance-3prime).")
-        XCTAssertEqual(ids(4192, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED"], "2026.8.1")
-        XCTAssertEqual(ids(12972, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(13672, dual), ["DEMUX-DUAL-UNANCHORED"], "Preview 2026.11.11")
-        XCTAssertEqual(ids(13764, dual), ["DEMUX-DUAL-UNANCHORED"], "Preview 2026.11.12")
-        XCTAssertEqual(ids(13765, dual), [])
-        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM"], "Preview 2026.11.12")
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so a record of those builds shows it last, after the rows of its kind.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        XCTAssertEqual(ids(4192, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED", moved], "2026.8.1")
+        XCTAssertEqual(ids(12972, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED", moved], "Stable 2026.11.7")
+        XCTAssertEqual(ids(13672, dual), ["DEMUX-DUAL-UNANCHORED", moved], "Preview 2026.11.11")
+        XCTAssertEqual(ids(13764, dual), ["DEMUX-DUAL-UNANCHORED", moved], "Preview 2026.11.12")
+        XCTAssertEqual(ids(13765, dual), [moved])
+        XCTAssertEqual(ids(13764, swap), ["DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM", moved], "Preview 2026.11.12")
         for kind in AffectedResultKind.allCases where !row.kinds.contains(kind) {
             XCTAssertFalse(ids(13764, kind).contains(row.backlogID), "\(kind)")
         }

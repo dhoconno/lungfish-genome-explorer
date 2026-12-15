@@ -54,11 +54,15 @@ final class AffectedResultsDEMUXSINGLEOFFSETSHIFTTests: XCTestCase {
                        + "as mappings, assemblies and counts.")
         // The kind is a narrower `fastqDemultiplex`, so a record up to Stable 2026.11.7 keeps the sentence of
         // DEMUX-GROUPED-DROPS-INPUTS beside this one.
-        XCTAssertEqual(ids(4191, single), ["DEMUX-GROUPED-DROPS-INPUTS"], "a build before 2026.8.1")
-        XCTAssertEqual(ids(4192, single), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-SINGLE-OFFSET-SHIFT"], "2026.8.1")
-        XCTAssertEqual(ids(12972, single), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-SINGLE-OFFSET-SHIFT"], "Stable 2026.11.7")
-        XCTAssertEqual(ids(13764, single), ["DEMUX-SINGLE-OFFSET-SHIFT"], "Preview 2026.11.12")
-        XCTAssertEqual(ids(13765, single), [])
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // so a record of those builds shows it last, after the rows of its kind.
+        let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
+        XCTAssertEqual(ids(4191, single), ["DEMUX-GROUPED-DROPS-INPUTS", moved], "a build before 2026.8.1")
+        XCTAssertEqual(ids(4192, single), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-SINGLE-OFFSET-SHIFT", moved], "2026.8.1")
+        XCTAssertEqual(ids(12972, single), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-SINGLE-OFFSET-SHIFT", moved],
+                       "Stable 2026.11.7")
+        XCTAssertEqual(ids(13764, single), ["DEMUX-SINGLE-OFFSET-SHIFT", moved], "Preview 2026.11.12")
+        XCTAssertEqual(ids(13765, single), [moved])
         for kind in AffectedResultKind.allCases where kind != single {
             XCTAssertFalse(ids(13764, kind).contains(row.backlogID), "\(kind)")
         }
