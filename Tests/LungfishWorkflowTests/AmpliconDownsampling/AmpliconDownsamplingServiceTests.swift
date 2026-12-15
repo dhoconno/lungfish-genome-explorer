@@ -307,7 +307,7 @@ final class AmpliconDownsamplingServiceTests: XCTestCase {
     /// B1 of reviews/L1b.md (a) named the derived parent's real root. Since lane L5 the child roots at itself (`"."`, its
     /// own first member) under the one root rule, so the parent's `@/` root is no longer copied, and the lineage still
     /// continues the parent's.
-    func testAChildOfADerivedParentInAProjectNamesTheRealRoot() async throws {
+    func testAChildOfADerivedParentInAProjectRootsAtItselfNotTheRealRoot() async throws {
         let set = "set1a_ill2x150"
         let (root, _) = try projectBundle("root", set: set)
         let (parent, copies) = try projectBundle("parent", set: set)
