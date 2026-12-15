@@ -514,6 +514,7 @@ public enum AffectedResults {
         + gff3ExportRows + clinvarChipConflictingRows
         + featureNamedLikeASequenceRows
         + bamTrimSeveralSequencesRows
+        + movedRootRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
