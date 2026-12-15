@@ -90,10 +90,11 @@ extension SidebarViewController {
             }
             beginIndependentCopy(of: source, to: destination)
         }
+        // A sheet on the sidebar's window, or a panel of its own when the sidebar has none. Neither blocks the main thread.
         if let window = view.window {
             panel.beginSheetModal(for: window, completionHandler: finish)
         } else {
-            finish(panel.runModal())
+            panel.begin(completionHandler: finish)
         }
     }
 
@@ -203,10 +204,7 @@ extension SidebarViewController {
         alert.messageText = "\(title) Did Not Finish"
         alert.informativeText = words
         alert.addButton(withTitle: "OK")
-        if let window = NSApp.keyWindow {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        // The shared presentation path: a sheet on the key window, so the App has no `runModal` of its own (X1-9F).
+        FailurePresenter.show(alert, in: nil, completion: nil)
     }
 }
