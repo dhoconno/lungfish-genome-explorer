@@ -127,9 +127,14 @@ final class PrimerSchemePickerCapabilityTests: XCTestCase {
         XCTAssertTrue(trim.leftOut.allSatisfy { $0.reason.hasPrefix("It covers ") && $0.reason.hasSuffix(" sequences.") },
                       "each of the ten says how many sequences it covers")
         XCTAssertEqual(trim.leftOutProjectCount, 0)
+        XCTAssertEqual(trim.leftOutWords, "10 built-in schemes are left out.")
 
         let search = await PrimerSchemePickerListing.load(consumer: .downsample, builtIn: Self.builtIn, project: [])
         XCTAssertTrue(search.leftOut.isEmpty, "every built-in scheme reads with the downsampler's reader")
+        XCTAssertNil(search.leftOutWords)
+        let several = try severalSequenceScheme()
+        let mixed = await PrimerSchemePickerListing.load(consumer: .bamTrim, builtIn: missing, project: [several])
+        XCTAssertEqual(mixed.leftOutWords, "10 built-in schemes and 1 project scheme are left out.")
     }
 
     // MARK: - Status labels and order
@@ -187,6 +192,7 @@ final class PrimerSchemePickerCapabilityTests: XCTestCase {
         XCTAssertEqual(trim.leftOut.map(\.name), ["Two Genomes Test"])
         XCTAssertEqual(trim.leftOut.map(\.reason), ["It covers 2 sequences."])
         XCTAssertEqual(trim.leftOutProjectCount, 1)
+        XCTAssertEqual(trim.leftOutWords, "1 project scheme is left out.")
 
         let unreadable = try unreadableScheme()
         let search = await PrimerSchemePickerListing.load(consumer: .downsample, builtIn: [], project: [unreadable, fine])
