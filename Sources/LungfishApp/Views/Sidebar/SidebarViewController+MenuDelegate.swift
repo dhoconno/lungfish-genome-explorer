@@ -67,13 +67,7 @@ extension SidebarViewController: NSMenuDelegate {
     /// also built from, so the three surfaces offer the same commands under
     /// the same titles. "Move to" stays a submenu of destinations.
     private func populateContextMenu(_ menu: NSMenu, for items: [SidebarItem]) {
-        var sections = availableSidebarItemActions(for: items)
-        // Save Independent Copy and Materialize in Place read the bundle's manifest and join the context menu only.
-        let storage = Self.independentCopyActions(for: items)
-        if !storage.isEmpty {
-            let trash = sections.firstIndex { $0.contains(.moveToTrash) } ?? sections.endIndex
-            sections.insert(storage, at: trash)
-        }
+        let sections = contextMenuSections(for: items)
         for (sectionIndex, section) in sections.enumerated() {
             if sectionIndex > 0, !menu.items.isEmpty, !(menu.items.last?.isSeparatorItem ?? true) {
                 menu.addItem(.separator())

@@ -36,6 +36,19 @@ extension SidebarViewController {
         }
         return actions
     }
+
+    /// The sections the context menu lists for `items`: those of ``availableSidebarItemActions(for:includingManifestChecks:)``,
+    /// with the storage commands in a section of their own before Move to Trash. They read the bundle's manifest and join
+    /// the context menu only.
+    func contextMenuSections(for items: [SidebarItem]) -> [[SidebarItemAction]] {
+        var sections = availableSidebarItemActions(for: items)
+        let storage = Self.independentCopyActions(for: items)
+        if !storage.isEmpty {
+            let trash = sections.firstIndex { $0.contains(.moveToTrash) } ?? sections.endIndex
+            sections.insert(storage, at: trash)
+        }
+        return sections
+    }
 }
 
 // MARK: - The two launches
