@@ -28,7 +28,7 @@ extension AffectedResults {
         ),
         // L6 review BIO backlog 5. The row above ends at 15288, but `lungfish workflow run nf-core/viralrecon` kept giving
         // iVar the caller's `primer_bed` as it was, though the wizard's staging took strands from names from 81d4034d5,
-        // until the L6 fix round's 5f55be65a (18542). Its record names the caller's file (`viralReconInputRecords`), so
+        // until the L6 fix round's f7550048c (18576). Its record names the caller's file (`viralReconInputRecords`), so
         // ``stagedAStrandlessPrimerBED(_:)`` reads any primer BED input. The row ends at Preview 2026.12.2 (18532), the
         // newest published build that lacks the fix.
         AffectedResultRow(
@@ -37,7 +37,7 @@ extension AffectedResults {
             sentence: "This run's primer BED file has no strand column, and the lungfish command that ran it gave the file "
                 + "to iVar as it was, so iVar cut real bases from some reads near primer sites, with no warning.",
             whatToDo: "Run Viral Recon again with this version.",
-            fixCommit: "5f55be65a"
+            fixCommit: "f7550048c"
         ),
     ]
 

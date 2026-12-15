@@ -390,14 +390,14 @@ extension AffectedResults {
         ),
         // L6 fix review BIO SF2 (PRIMER-BED-CR-IVAR on the command path). The row above ends at 15288, but `lungfish
         // workflow run nf-core/viralrecon` gave iVar a caller's BED with lone CR ends as it was until the L6 second fix
-        // round's 3b37b3756 (18547). Its record names the caller's file, so ``stagedAPrimerBEDWithACarriageReturn(_:)``
+        // round's d1909560f (18581). Its record names the caller's file, so ``stagedAPrimerBEDWithACarriageReturn(_:)``
         // reads any primer BED input for a lone CR, and the row keeps to such a record (``isRuledOut(_:by:)``).
         AffectedResultRow(
             backlogID: "VIRALRECON-PRIMER-BED-CR-CLI", kinds: [.viralReconPrimerBEDWithCR], firstBuild: 15289, lastBuild: 18532,
             sentence: "This run's primer BED file has old Mac line ends, and the lungfish command that ran it gave the file to "
                 + "iVar as it was, so iVar trimmed only the first primer and left the others on the reads, with no warning.",
             whatToDo: "Run Viral Recon again with this version.",
-            fixCommit: "3b37b3756"
+            fixCommit: "d1909560f"
         ),
         // Lane AFF7 row B, lane EMS row 1 (ruling BIO-D Q3, narrowed by review EMS section 6). From bb4d1bba8 (121) a feature
         // whose parts lie on both strands took its flanks at the edges of its box, until lane EMS's d7489ea65. The record names
