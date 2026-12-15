@@ -349,6 +349,8 @@ features:
       - Sources/LungfishApp/Views/BAM/BAMPrimerTrimCatalog.swift
       - Sources/LungfishApp/Views/BAM/BAMPrimerTrimToolPanes.swift
       - Sources/LungfishApp/Views/BAM/PrimerSchemePickerView.swift
+      - Sources/LungfishApp/Views/BAM/PrimerSchemePickerListing.swift
+      - Sources/LungfishApp/Views/BAM/PrimerSchemeLeftOutNote.swift
       - Sources/LungfishApp/Views/Inspector/InspectorViewController.swift
       - Sources/LungfishApp/Views/Inspector/InspectorViewController+OperationBegin.swift
       - Sources/LungfishApp/Services/CLIPrimerTrimRunner.swift
@@ -357,6 +359,7 @@ features:
       - Sources/LungfishWorkflow/Primers/BAMPrimerTrimResult.swift
       - Sources/LungfishWorkflow/Primers/BAMPrimerTrimProvenance.swift
       - Sources/LungfishWorkflow/Primers/PrimerSchemeResolver.swift
+      - Sources/LungfishWorkflow/Primers/PrimerSchemeCapabilities.swift
       - Sources/LungfishWorkflow/Primers/PrimerTrimProvenanceLoader.swift
       - Sources/LungfishIO/Bundles/PrimerSchemeBundle.swift
       - Sources/LungfishIO/Bundles/PrimerSchemesFolder.swift
@@ -372,6 +375,8 @@ features:
       - Tests/LungfishWorkflowTests/Primers/BAMPrimerTrimProvenanceTests.swift
       - Tests/LungfishCLITests/BAMPrimerTrimSubcommandTests.swift
       - Tests/LungfishAppTests/PrimerTrim/BAMPrimerTrimDialogStateTests.swift
+      - Tests/LungfishAppTests/PrimerSchemePickerCapabilityTests.swift
+      - Tests/LungfishWorkflowTests/Primers/PrimerSchemeCapabilityTableTests.swift
     notes: >-
       Runs `ivar trim` against a bundle-owned BAM alignment track using a
       .lungfishprimers scheme bundle, sorts and indexes the result, and
@@ -384,8 +389,9 @@ features:
       The Primer Scheme menu lists only the schemes primer trim can use, 86 of the
       96 built-in ones, each with its amplicon size and upstream status. A caption
       and the link Why isn't my scheme listed? say which schemes are left out and
-      why, and Choose Scheme refuses a folder trim cannot use with the reason and
-      Choose another scheme.
+      why. A count beside the link reads 10 built-in schemes are left out., and
+      adds the project's schemes when one is left out too. Choose Scheme refuses a
+      folder trim cannot use with the reason and Choose another scheme.
 
   # --- Sequences (sequence viewport) ---
   import.sequence:
@@ -832,6 +838,7 @@ features:
       - Sources/LungfishCLI/Commands/FastqImportONTSubcommand+Events.swift
       - Sources/LungfishApp/Services/FASTQIngestionService+CLIRoute.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQImportProtocolControls.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQImportSchemeNote.swift
       - Sources/LungfishWorkflow/Resources/Recipes/import.protocols.json
     module: [LungfishApp, LungfishCLI, LungfishIO, LungfishWorkflow]
     cli:
@@ -897,7 +904,11 @@ features:
       import, which runs lungfish-cli fastq amplicon-downsample once the import
       ends. A tiled import with the box on checks the free space of the import and
       the downsample together before it starts. An ONT run folder offers only
-      Standard import.
+      Standard import. The Primer Scheme popup of the box lists every built-in
+      scheme, each with its amplicon size and upstream status, and a line under it,
+      Why isn't my scheme listed?, names each project scheme the downsampler
+      cannot read. Opening the line grows the sheet, and VoiceOver reads Expanded
+      or Collapsed.
   viewport.fastq-dataset:
     title: FASTQ dataset dashboard
     entry_points:
@@ -997,7 +1008,12 @@ features:
       - Sources/LungfishCLI/Commands/FastqEntropyFilterSubcommand.swift
       - Sources/LungfishCLI/Commands/FastqDeduplicateSubcommand.swift
       - Sources/LungfishIO/Formats/FASTQ/FASTQEntropyFilter.swift
+      - Sources/LungfishApp/Services/FASTQOperationPlanner+NestedResult.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState+NestedResult.swift
     module: [LungfishCLI, LungfishApp, LungfishIO]
+    tests:
+      - Tests/LungfishAppTests/FASTQNestedResultRouteTests.swift
+      - Tests/LungfishAppTests/FASTQChildPlacementTests.swift
     notes: >-
       Trims adapters and low-quality bases with fastp, trims fixed base counts,
       filters by read length, removes low-complexity reads (homopolymers and
@@ -1009,7 +1025,7 @@ features:
       A result made from one sample is nested inside that sample, in
       derivatives/<operation>.lungfishfastq, and the dialog says where it appears
       in place of Output Strategy. Decontamination and Read Processing results
-      stay under Analyses.
+      stay under Analyses, and so do results an earlier version made.
   fastq.decontaminate:
     title: Decontaminate reads
     entry_points:
@@ -1081,7 +1097,12 @@ features:
       - Sources/LungfishApp/Services/FASTQAmpliconDownsampleRequest.swift
       - Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState+AmpliconDownsample.swift
       - Sources/LungfishApp/Views/Viewer/FASTQAmpliconsTabView.swift
+      - Sources/LungfishApp/Services/FASTQOperationPlanner+NestedResult.swift
+      - Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState+NestedResult.swift
     module: [LungfishCLI]
+    tests:
+      - Tests/LungfishAppTests/FASTQNestedResultRouteTests.swift
+      - Tests/LungfishAppTests/FASTQChildPlacementTests.swift
     notes: >-
       Searches reads by motif or text, selects reads by sequence presence, and
       extracts reads by identifier into a fresh FASTQ dataset. Downsample per
@@ -1089,7 +1110,8 @@ features:
       child's Amplicons tab shows the counts.
       A result made from one sample is nested inside that sample, in
       derivatives/<operation>.lungfishfastq, and the dialog says where it appears
-      in place of Output Strategy. Results of several samples stay under Analyses.
+      in place of Output Strategy. Results of several samples, and results an
+      earlier version made, stay under Analyses.
       The primer scheme list of Downsample per Amplicon shows all 96 built-in
       schemes with amplicon size and upstream status, and the link Why isn't my
       scheme listed? names each project scheme it cannot read.
