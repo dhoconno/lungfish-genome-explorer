@@ -256,6 +256,7 @@ extension RunSubcommand {
         // reading running. The record is the one the Docker catch above writes, and the words say where the run stopped
         // and what to do next (NFCORE-LATE-ERRORS-NO-FAILED-RECORD).
         var effectiveSamplesheetURL: URL?
+        var stagedPrimerBED: ViralReconStagedPrimerBED?
         func failRun(_ error: Error) throws -> CLIError {
             try Self.writePortableLog(error.localizedDescription, to: runBundleURL.appendingPathComponent("logs/stderr.log"))
             try NFCoreRunBundleStore.write(
@@ -279,7 +280,8 @@ extension RunSubcommand {
                 stderr: error.localizedDescription,
                 readPairing: pairingDecisions,
                 effectiveSamplesheetURL: effectiveSamplesheetURL,
-                stagedAnnotation: stagedAnnotation
+                stagedAnnotation: stagedAnnotation,
+                stagedPrimerBED: stagedPrimerBED
             )
             return CLIError.workflowFailed(
                 reason: "The run stopped while it was being set up, before Nextflow started, so nothing was launched. "
@@ -336,18 +338,23 @@ extension RunSubcommand {
         // with it. The samplesheet viralrecon reads is kept in the bundle.
         // Nextflow also reads the staged annotation in place of the caller's.
         var launchRequest = request.replacing(params: ViralReconAnnotationStaging.launchParams(request.params, using: stagedAnnotation))
-        // PRIMER-BED-NO-STRAND-WRONG-TRIM on this command's path (L6 review BIO backlog 5). iVar matches a primer of no
-        // strand at either end of a read, so a primer BED with such a line reaches the engine as a copy with the strand
-        // each primer's name gives, as the wizard stages a scheme. A line whose name gives none was refused before anything
-        // was written (`requireViralReconPrimerBED`). The records keep the caller's file.
+        // PRIMER-BED-NO-STRAND-WRONG-TRIM and PRIMER-BED-CR-IVAR on this command's path (L6 review BIO backlog 5, L6 fix
+        // review BIO SF2). iVar matches a primer of no strand at either end of a read, and reads a BED with lone "\r" ends
+        // as one primer, so such a BED reaches the engine as a copy with the strand each primer's name gives and "\n" ends,
+        // as the wizard stages a scheme. A line whose name gives none was refused before anything was written
+        // (`requireViralReconPrimerBED`). The copy sits where the wizard stages its own, in the run bundle, and the record
+        // names it beside the caller's file (L6 fix review BIO SF1).
         if let given = launchRequest.params["primer_bed"], !given.isEmpty, !given.contains("://"),
-           let withStrands = try recordingFailure({
-               try ViralReconPrimerStager.primerBEDWithStrandsFromNames(at: URL(fileURLWithPath: given), in: stagingRoot.root)
+           let copy = try recordingFailure({
+               try ViralReconPrimerStager.primerBEDWithStrandsFromNames(
+                   at: URL(fileURLWithPath: given), in: runBundleURL.appendingPathComponent("inputs/primers", isDirectory: true))
            }) {
             var params = launchRequest.params
-            params["primer_bed"] = withStrands.path
+            params["primer_bed"] = copy.path
             launchRequest = launchRequest.replacing(params: params)
-            output.info(PrimerSchemeResolver.strandsFromNamesNote)
+            let strandsFromNames = PrimerSchemeResolver.bedLacksStrand(URL(fileURLWithPath: given))
+            stagedPrimerBED = ViralReconStagedPrimerBED(url: copy, strandsFromNames: strandsFromNames)
+            if strandsFromNames { output.info(PrimerSchemeResolver.strandsFromNamesNote) }
         }
         if let samples = resolvedInputs.illuminaSamples, pairingDecisions.contains(where: \.needsSplit) {
             let splitRoot = stagingRoot.root.appendingPathComponent(
@@ -382,7 +389,8 @@ extension RunSubcommand {
                     stderr: error.localizedDescription,
                     readPairing: pairingDecisions,
                     effectiveSamplesheetURL: nil,
-                    stagedAnnotation: stagedAnnotation
+                    stagedAnnotation: stagedAnnotation,
+                    stagedPrimerBED: stagedPrimerBED
                 )
                 throw CLIError.workflowFailed(reason: error.localizedDescription)
             } catch is CancellationError {
@@ -395,7 +403,8 @@ extension RunSubcommand {
                     endedAt: processClock.now,
                     readPairing: pairingDecisions,
                     effectiveSamplesheetURL: nil,
-                    stagedAnnotation: stagedAnnotation
+                    stagedAnnotation: stagedAnnotation,
+                    stagedPrimerBED: stagedPrimerBED
                 )
                 throw CancellationError()
             } catch {
@@ -460,7 +469,8 @@ extension RunSubcommand {
                 stderr: error.localizedDescription,
                 readPairing: pairingDecisions,
                 effectiveSamplesheetURL: effectiveSamplesheetURL,
-                stagedAnnotation: stagedAnnotation
+                stagedAnnotation: stagedAnnotation,
+                stagedPrimerBED: stagedPrimerBED
             )
             throw CLIError.workflowFailed(reason: error.localizedDescription)
         }
@@ -507,6 +517,7 @@ extension RunSubcommand {
                 readPairing: pairingDecisions,
                 effectiveSamplesheetURL: effectiveSamplesheetURL,
                 stagedAnnotation: stagedAnnotation,
+                stagedPrimerBED: stagedPrimerBED,
                 launchCommand: launchCommand,
                 engine: ViralReconEngineFacts.read(launchFolder: launchScratch, consoleLog: logFile, probe: versionProbe),
                 fastpAdapters: fastpConfig?.adapters
@@ -541,6 +552,7 @@ extension RunSubcommand {
             readPairing: pairingDecisions,
             effectiveSamplesheetURL: effectiveSamplesheetURL,
             stagedAnnotation: stagedAnnotation,
+            stagedPrimerBED: stagedPrimerBED,
             engine: ViralReconEngineFacts.read(launchFolder: launchScratch, consoleLog: logFile, probe: versionProbe),
             fastpAdapters: fastpConfig?.adapters
         )
@@ -647,6 +659,7 @@ extension RunSubcommand {
         readPairing: [ViralReconReadPairingDecision],
         effectiveSamplesheetURL: URL?,
         stagedAnnotation: ViralReconStagedAnnotation?,
+        stagedPrimerBED: ViralReconStagedPrimerBED? = nil,
         launchCommand: String? = nil,
         engine: ViralReconEngineFacts? = nil,
         fastpAdapters: FastpPairedRunner.SingleReadAdapters? = nil
@@ -685,6 +698,7 @@ extension RunSubcommand {
                 readPairing: readPairing,
                 effectiveSamplesheetURL: effectiveSamplesheetURL,
                 stagedAnnotation: stagedAnnotation,
+                stagedPrimerBED: stagedPrimerBED,
                 engine: engine,
                 fastpAdapters: fastpAdapters
             )
@@ -710,6 +724,7 @@ extension RunSubcommand {
         readPairing: [ViralReconReadPairingDecision] = [],
         effectiveSamplesheetURL: URL? = nil,
         stagedAnnotation: ViralReconStagedAnnotation? = nil,
+        stagedPrimerBED: ViralReconStagedPrimerBED? = nil,
         engine: ViralReconEngineFacts? = nil,
         fastpAdapters: FastpPairedRunner.SingleReadAdapters? = nil
     ) throws {
@@ -718,7 +733,8 @@ extension RunSubcommand {
             prepareOnly: prepareOnly
         ) + (globalOptions.quiet ? ["--quiet"] : [])
         let inputs = Self.viralReconInputRecords(
-            request: request, readPairing: readPairing, stagedAnnotation: stagedAnnotation, hashesReads: status != .cancelled)
+            request: request, readPairing: readPairing, stagedAnnotation: stagedAnnotation, stagedPrimerBED: stagedPrimerBED,
+            hashesReads: status != .cancelled)
         let outputs = [
             ProvenanceRecorder.fileOrDirectoryRecord(url: bundleURL, role: .output),
             ProvenanceRecorder.fileOrDirectoryRecord(url: request.outputDirectory, role: .output),
@@ -732,6 +748,9 @@ extension RunSubcommand {
         // is the run's argv. The options split by 2.7 E12.
         let facts = Self.viralReconStepFacts(for: request)
         let options = viralReconRunOptions(request: request, prepareOnly: prepareOnly, releaseVersion: facts.githubReleaseVersion)
+        let resolvedDefaults = options.resolvedDefaults.merging(Self.viralReconPrimerResolvedDefaults(stagedPrimerBED)) { current, _ in
+            current
+        }
         var parameters = options.explicit
         if !request.expectedOutputURLs.isEmpty {
             parameters["expectedOutputs"] = .array(request.expectedOutputURLs.map { .file($0) })
@@ -781,9 +800,9 @@ extension RunSubcommand {
             steps: [step],
             parameters: parameters
         )
-        try ProvenanceWriter().write(run.canonicalEnvelope(resolvedDefaults: options.resolvedDefaults), to: bundleURL)
+        try ProvenanceWriter().write(run.canonicalEnvelope(resolvedDefaults: resolvedDefaults), to: bundleURL)
         if !prepareOnly, status == .completed {
-            try writeExpectedOutputProvenance(run, to: request.expectedOutputURLs, resolvedDefaults: options.resolvedDefaults)
+            try writeExpectedOutputProvenance(run, to: request.expectedOutputURLs, resolvedDefaults: resolvedDefaults)
         }
     }
 }

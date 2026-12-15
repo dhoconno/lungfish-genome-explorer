@@ -6,6 +6,13 @@ import Foundation
 import LungfishCore
 import LungfishWorkflow
 
+/// The copy of a caller's primer BED that a Viral Recon run wrote at `inputs/primers/primers.bed` of its bundle and handed
+/// the engine (``ViralReconPrimerStager/primerBEDWithStrandsFromNames(at:in:)``), and whether its strands came from names.
+struct ViralReconStagedPrimerBED: Sendable {
+    let url: URL
+    let strandsFromNames: Bool
+}
+
 extension RunSubcommand {
     /// The Nextflow facts of a Viral Recon step on the record shape of 2.9 R1 (Phase 2.10 lane B31).
     ///
@@ -122,10 +129,15 @@ extension RunSubcommand {
     /// Its bytes set SnpEff's gene names, so the export is an input in the `gff` slot, with the digest that
     /// `stagedAnnotation.sha256` holds (Phase 2.10, V3-BIO 2.2). A GFF3 the caller names stays listed as the caller gave
     /// it, and its renamed copy is not a second input.
+    ///
+    /// A primer BED the run copied with strands from names or `\n` line ends (``ViralReconStagedPrimerBED``) is the file
+    /// iVar read, so the copy in the run bundle is an input right after the caller's file, with its own digest. The
+    /// `primer_bed` option stays the caller's (L6 fix review BIO SF1).
     static func viralReconInputRecords(
         request: NFCoreRunRequest,
         readPairing: [ViralReconReadPairingDecision],
         stagedAnnotation: ViralReconStagedAnnotation?,
+        stagedPrimerBED: ViralReconStagedPrimerBED? = nil,
         hashesReads: Bool
     ) -> [FileRecord] {
         func record(_ url: URL, _ format: FileFormat) -> FileRecord {
@@ -135,15 +147,24 @@ extension RunSubcommand {
         }
         let samplesheets = request.inputURLs.map { ProvenanceRecorder.fileRecord(url: $0, format: .text, role: .input) }
         let reads = readPairing.flatMap(\.sourceFASTQURLs).map { record($0, .fastq) }
-        let references = viralReconInputParameters.compactMap { parameter -> FileRecord? in
+        let references = viralReconInputParameters.flatMap { parameter -> [FileRecord] in
             if parameter.name == ViralReconAnnotationStaging.parameterName,
                let exported = stagedAnnotation, exported.exportedFromDatabase {
-                return record(exported.stagedURL, parameter.format)
+                return [record(exported.stagedURL, parameter.format)]
             }
-            return request.params[parameter.name].flatMap { $0.isEmpty ? nil : record(URL(fileURLWithPath: $0), parameter.format) }
+            let given = request.params[parameter.name].flatMap { $0.isEmpty ? nil : record(URL(fileURLWithPath: $0), parameter.format) }
+            let copy = parameter.name == "primer_bed" ? stagedPrimerBED.map { record($0.url, parameter.format) } : nil
+            return [given, copy].compactMap { $0 }
         }
         var seen = Set<String>()
         return (samplesheets + reads + references).filter { seen.insert($0.path).inserted }
+    }
+
+    /// The record's facts of the primer BED the run copied into its bundle in place of the caller's: the record names the
+    /// copy as an input, and when the copy took strands from names, `primer_directions` holds the note the run printed,
+    /// as a primer trim's record does (`BAMPrimerTrimPipeline.swift:255`).
+    static func viralReconPrimerResolvedDefaults(_ staged: ViralReconStagedPrimerBED?) -> [String: ParameterValue] {
+        staged?.strandsFromNames == true ? ["primer_directions": .string(PrimerSchemeResolver.strandsFromNamesNote)] : [:]
     }
 
     /// When the run started and ended, as its manifest records them: the engine's launch and end for a run that got that

@@ -288,8 +288,9 @@ public enum PrimerSchemeResolver {
 
     /// `true` when the file holds a `\r` byte that no `\n` byte follows. A file
     /// that cannot be read returns `false`, so the caller passes it on as before
-    /// and the tool that reads it reports the problem.
-    private static func hasLoneCarriageReturn(_ url: URL) -> Bool {
+    /// and the tool that reads it reports the problem. The command's staging of a caller's BED reads it too
+    /// (``ViralReconPrimerStager/primerBEDWithStrandsFromNames(at:in:)``).
+    static func hasLoneCarriageReturn(_ url: URL) -> Bool {
         guard let bytes = try? [UInt8](Data(contentsOf: url)) else { return false }
         return bytes.indices.contains { bytes[$0] == 0x0D && ($0 + 1 == bytes.count || bytes[$0 + 1] != 0x0A) }
     }
