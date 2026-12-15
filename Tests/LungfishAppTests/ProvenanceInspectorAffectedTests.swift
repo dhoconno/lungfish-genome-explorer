@@ -256,7 +256,7 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         let demultiplex = record("lungfish fastq demultiplex", app: "Lungfish 2026.11.7 (12972)")
         let sample = shownAndPosted(item(.fastqBundle), demultiplex)
         // DEMUX-SHARED-NAME-CASE-FOLD holds every demux build up to 15288 too and has its own pins, so these leave it out.
-        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18532,
         // so it comes last, after the grouped row.
         let moved = try words("FASTQ-MOVED-ROOT-OTHER-SAMPLE")
         let expected = [groupedDemultiplexWords, moved]
@@ -288,7 +288,7 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
     /// Cutadapt finds the bare barcodes of the built-in Fluidigm kit anywhere in a read, so a Cutadapt run of that kit is the
     /// saturated-kit kind. A sample bundle reads its run folder's record, so the bundle and the folder both show the row
     /// under Warnings and tell the viewer's strip the same row, and no other row but FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8,
-    /// F4), which every demultiplexing record from build 409 to 18407 shows after the row of its kind.
+    /// F4), which every demultiplexing record from build 409 to 18532 shows after the row of its kind.
     func testASaturatedKitRunShowsItsRowAndTellsTheStripOnASampleBundleAndTheRunFolder() throws {
         let fluidigm = BarcodeKitRegistry.fluidigmAccessArray.id
         let run = previewDemultiplexRecord([
@@ -438,7 +438,7 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
 
     func testARecordOfABuildAfterTheLastAffectedOneShowsNothing() throws {
         // Build 13300 is after the last build of every older row. FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind
-        // of a demultiplexing record up to 18407, so a demultiplexing record of 13300 shows it and no older row, and a trim
+        // of a demultiplexing record up to 18532, so a demultiplexing record of 13300 shows it and no older row, and a trim
         // record shows nothing.
         let moved = try words("FASTQ-MOVED-ROOT-OTHER-SAMPLE")
         let expected: [(root: String, rows: [String])] = [("lungfish fastq demultiplex", [moved]), ("lungfish fastq trim", [])]

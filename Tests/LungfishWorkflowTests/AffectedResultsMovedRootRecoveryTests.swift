@@ -11,7 +11,8 @@ import LungfishIO
 /// child whose recorded source no longer resolved was rebuilt from the first top-level bundle of the project that held a
 /// file of the source's name, with no check of its reads, and that bundle was saved as the child's source. Two chunked ONT
 /// runs both hold `chunks/run_0.fastq`, so a demultiplexed sample could be rebuilt empty or from another run's reads, for
-/// good. L8's 6c1b1a378e takes a candidate only when it is the one such bundle and holds the child's reads.
+/// good. L8's fix, 3f91ed5cb0 here and 6c1b1a378e on the lane's branch, takes a candidate only when it is the one such
+/// bundle and holds the child's reads.
 ///
 /// The row is read by its backlog id, so the tests build where the row does not exist yet. A demultiplexing run of an
 /// affected build shows it whatever it searched, so its sentence carries the condition.

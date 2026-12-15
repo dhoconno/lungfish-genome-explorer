@@ -54,7 +54,7 @@ final class AffectedResultsDEMUXLINKEDOFFSETSHIFTTests: XCTestCase {
                        + "as mappings, assemblies and counts.")
         // The kind is a narrower `fastqDemultiplex`, so a record up to Stable 2026.11.7 keeps the sentence of
         // DEMUX-GROUPED-DROPS-INPUTS beside this one.
-        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18532,
         // so a record of those builds shows it last, after the rows of its kind.
         let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
         XCTAssertEqual(ids(4191, linked), ["DEMUX-GROUPED-DROPS-INPUTS", moved], "a build before 2026.8.1")

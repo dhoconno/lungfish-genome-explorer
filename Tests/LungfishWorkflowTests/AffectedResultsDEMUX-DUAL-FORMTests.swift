@@ -52,7 +52,7 @@ final class AffectedResultsDEMUXDUALFORMTests: XCTestCase {
                        + "way your reads carry it or stops and says why.")
         // The kind is a narrower `fastqDemultiplexDualSearchedAnywhere`, so a record up to 13672 keeps the sentences of the
         // rows of that kind beside this one (manager ruling on BIO-DUAL-FORM item 5, as BIO-DUAL-ANCHOR item 12).
-        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18532,
         // so a record of those builds shows it last, after the rows of its kind.
         let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
         let all = ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED", "DEMUX-DUAL-FORM", moved]

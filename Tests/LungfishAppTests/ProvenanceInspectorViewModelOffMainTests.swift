@@ -151,7 +151,7 @@ final class ProvenanceInspectorViewModelOffMainTests: XCTestCase {
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "DEMUX-GROUPED-DROPS-INPUTS" })
         // DEMUX-SHARED-NAME-CASE-FOLD holds every demux build up to 15288, so Stable 2026.11.7 shows it after the older row.
         let caseFold = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "DEMUX-SHARED-NAME-CASE-FOLD" })
-        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407, so
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18532, so
         // Stable 2026.11.7 shows it last.
         let moved = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "FASTQ-MOVED-ROOT-OTHER-SAMPLE" })
         let shown = viewModel.warnings.filter { $0.title == ProvenanceInspectorViewModel.affectedResultsWarningTitle }

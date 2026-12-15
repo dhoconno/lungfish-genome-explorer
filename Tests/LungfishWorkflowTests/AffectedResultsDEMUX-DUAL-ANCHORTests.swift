@@ -48,7 +48,7 @@ final class AffectedResultsDEMUXDUALANCHORTests: XCTestCase {
                        + "which looks for each pair only at the two read ends, and if your barcodes sit some bases in from the "
                        + "ends, set 5' Distance and 3' Distance to that many bases (on the command line, --max-distance-5prime "
                        + "and --max-distance-3prime).")
-        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18532,
         // so a record of those builds shows it last, after the rows of its kind.
         let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
         XCTAssertEqual(ids(4192, dual), ["DEMUX-GROUPED-DROPS-INPUTS", "DEMUX-DUAL-UNANCHORED", moved], "2026.8.1")

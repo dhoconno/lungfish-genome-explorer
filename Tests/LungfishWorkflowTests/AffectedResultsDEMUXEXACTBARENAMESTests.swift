@@ -38,7 +38,7 @@ final class AffectedResultsDEMUXEXACTBARENAMESTests: XCTestCase {
         XCTAssertEqual(row.whatToDo, "Run Demultiplex Barcodes again with the engine Read Names, which reads the barcodes "
                        + "from the read names.")
         let names = AffectedResultKind.fastqDemultiplexExactBareNames
-        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18407,
+        // FASTQ-MOVED-ROOT-OTHER-SAMPLE (lane L8, F4) holds every kind of a demultiplexing record from build 409 to 18532,
         // so a record of those builds shows it last, after the rows of its kind.
         let moved = "FASTQ-MOVED-ROOT-OTHER-SAMPLE"
         XCTAssertEqual(ids(2134, names), ["DEMUX-GROUPED-DROPS-INPUTS", moved], "the build before the engine")
