@@ -345,7 +345,24 @@ final class ViralReconLiveConformanceTests: XCTestCase {
         // every process as in V1b, and the run's effective parameters, the pipeline's own defaults included, are V1b's. A
         // parameter the launch drops, such as `--variant_caller ivar` or `--consensus_caller bcftools`, moves the digest.
         XCTAssertEqual(provenance.options.explicit["github_release_version"], .string("3.0.0"), "N2, the tag beside the commit")
-        let versionsDigest = Self.sha256(try Data(contentsOf: info.appendingPathComponent("nf_core_viralrecon_software_mqc_versions.yml")))
+        let versionsText = try String(contentsOf: info.appendingPathComponent("nf_core_viralrecon_software_mqc_versions.yml"), encoding: .utf8)
+        // A declared move (bundle panel L2, BIO 7). The request names a Nextclade dataset, so the engine names both Nextclade
+        // processes. V1b's bytes are the file without those two entries, and the entries are asserted on their own.
+        var keptLines: [String] = []
+        var nextcladeEntries: [String] = []
+        var inNextclade = false
+        for line in versionsText.components(separatedBy: "\n") {
+            if let first = line.first, first != " " {
+                inNextclade = line.hasPrefix("NEXTCLADE_DATASETGET:") || line.hasPrefix("NEXTCLADE_RUN:")
+            }
+            if inNextclade { nextcladeEntries.append(line) } else { keptLines.append(line) }
+        }
+        note("pipeline_info Nextclade version entries \(nextcladeEntries)")
+        XCTAssertEqual(
+            nextcladeEntries, ["NEXTCLADE_DATASETGET:", "  nextclade: 3.11.0", "NEXTCLADE_RUN:", "  nextclade: 3.11.0"],
+            "BIO 4, the Nextclade that ran is the one the module names"
+        )
+        let versionsDigest = Self.sha256(Data(keptLines.joined(separator: "\n").utf8))
         note("pipeline_info software versions sha256 \(versionsDigest)")
         XCTAssertEqual(versionsDigest, V1b.softwareVersions, "BIO 4, the tool versions the engine recorded differ from V1b's")
         let paramsFile = try XCTUnwrap(
@@ -421,6 +438,18 @@ final class ViralReconLiveConformanceTests: XCTestCase {
                     Self.sha256(try Data(contentsOf: copy)), Self.sha256(try Data(contentsOf: table)),
                     "\(sample): the bundle's \(copy.lastPathComponent) differs from \(table.lastPathComponent)"
                 )
+                if tool == .nextclade {
+                    // L2 review SF2. The ruling's pass test is a clade, so the table must hold one and the sidecar must not call it absent.
+                    XCTAssertEqual(ViralReconLineageTool.fromHeader(table), .nextclade, "\(sample): the header is not Nextclade's (seqName;clade;...)")
+                    let rows = try String(contentsOf: table, encoding: .utf8).split(separator: "\n").map { $0.split(separator: ";", omittingEmptySubsequences: false).map(String.init) }
+                    let column = rows.first?.firstIndex(of: "clade")
+                    let clade = column.flatMap { rows.count > 1 && rows[1].count > $0 ? rows[1][$0] : nil } ?? ""
+                    XCTAssertFalse(clade.isEmpty, "\(sample): Nextclade gave no clade")
+                    note("\(sample): Nextclade clade \(clade)")
+                    let sidecar = try JSONSerialization.jsonObject(with: Data(contentsOf: bundle.appendingPathComponent("viralrecon-result.json"))) as? [String: Any]
+                    let notWritten = "nextcladeNotWritten"
+                    XCTAssertFalse((sidecar?["absentOutputs"] as? [String] ?? []).contains(notWritten), "\(sample): the sidecar still calls the Nextclade table absent")
+                }
             }
         }
     }

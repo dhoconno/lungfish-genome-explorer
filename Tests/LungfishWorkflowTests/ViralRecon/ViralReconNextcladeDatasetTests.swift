@@ -92,13 +92,17 @@ final class ViralReconNextcladeDatasetTests: XCTestCase {
     }
 
     /// A run with no project passes `--genome`, whose entry in nf-core/configs holds a staged archive of the same tag.
-    /// The pair is passed there too, so one request always records the dataset it asked for.
-    func testAGenomeRunCarriesThePinnedDatasetOnBothPlatforms() throws {
+    /// Both prepare_genome copies take that archive before any name and tag, so a pair passed there would do nothing and
+    /// the record would name a dataset that did not select the one that ran (L2 review B1). The request names none.
+    func testAGenomeRunLeavesTheDatasetToItsConfigsEntry() throws {
         for platform in ViralReconPlatform.allCases {
             for genome in ["MN908947.3", "NC_045512.2"] {
                 let params = try request(platform: platform, reference: .genome(genome)).effectiveParams
-                assertNamesThePinnedDataset(params, "\(platform.rawValue) run on \(genome)")
-                XCTAssertEqual(params["genome"], genome)
+                let label = "\(platform.rawValue) run on \(genome)"
+                XCTAssertNil(params["nextclade_dataset_name"], label)
+                XCTAssertNil(params["nextclade_dataset_tag"], label)
+                XCTAssertNil(params["nextclade_dataset"], label)
+                XCTAssertEqual(params["genome"], genome, label)
             }
         }
     }

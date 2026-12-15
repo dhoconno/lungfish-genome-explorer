@@ -70,7 +70,7 @@ public enum ViralReconReferenceCatalog {
     /// leaves the trimming step with nothing to match.
     public static let equivalentAccessions: Set<String> = ["NC_045512.2", "NC_045512"]
 
-    /// The Nextclade dataset every Viral Recon run is given, and the tag of its version.
+    /// The Nextclade dataset a project run is given, and the tag of its version.
     ///
     /// viralrecon 3.0.0 takes its Nextclade dataset only from the `genomes` entry of nf-core/configs for the `--genome`
     /// it is given (`main.nf:48-50`). A project run passes the fetched reference as `--fasta`, so before this pin it

@@ -180,13 +180,14 @@ public struct ViralReconRunRequest: Codable, Sendable, Equatable {
             params["sequencing_summary"] = sequencingSummaryURL.path
         }
 
-        // The Nextclade dataset is named here and never left to the pipeline: viralrecon 3.0.0 finds one only through
-        // a genome's entry in nf-core/configs, and a project run passes the fetched reference as `--fasta`, so it
-        // reached Nextclade with none and ran no clade step (bundle panel L2, BIO faults ruling Q2).
+        // A project run names the Nextclade dataset here and never leaves it to the pipeline. viralrecon 3.0.0 finds
+        // one only through a genome's entry in nf-core/configs, and a project run passes the fetched reference as
+        // `--fasta`, so it reached Nextclade with none and ran no clade step (bundle panel L2, BIO faults ruling Q2).
+        // A `--genome` run takes its dataset from that entry, a staged archive of the same tag that both
+        // prepare_genome copies read before any name and tag, so it names none (L2 review B1).
         switch reference {
         case .genome(let genome):
             params["genome"] = genome
-            params.merge(ViralReconReferenceCatalog.nextcladeDatasetParams(forGenome: genome)) { _, pinned in pinned }
         case .local(let fastaURL, let referenceGFFURL):
             params["fasta"] = fastaURL.path
             if let referenceGFFURL {
