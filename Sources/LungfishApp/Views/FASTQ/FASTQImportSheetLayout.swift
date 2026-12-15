@@ -89,8 +89,10 @@ final class FASTQImportSheetLayout: NSStackView {
     }
 
     /// Puts the stack in `sheet` under `separator`, `margin` points in from each side, with `importButton` under it.
+    /// `importButton` is already a subview of `sheet`.
     func place(in sheet: NSView, below separator: NSView, margin: CGFloat, above importButton: NSView) {
-        sheet.addSubview(self)
+        // Under Import and Cancel in the subview order, which is the order VoiceOver reads, so it reads the rows first.
+        sheet.addSubview(self, positioned: .below, relativeTo: importButton)
         NSLayoutConstraint.activate([
             topAnchor.constraint(equalTo: separator.bottomAnchor, constant: Self.topGap),
             leadingAnchor.constraint(equalTo: sheet.leadingAnchor, constant: margin),
