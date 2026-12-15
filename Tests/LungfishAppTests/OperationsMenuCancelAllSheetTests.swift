@@ -62,4 +62,38 @@ final class OperationsMenuCancelAllSheetTests: XCTestCase {
         XCTAssertEqual(alert.buttons[0].keyEquivalent, "", "Return does not cancel")
         XCTAssertEqual(alert.buttons[1].keyEquivalent, "\r", "Keep Running is the default")
     }
+
+    // MARK: - Whether the menu item is on
+
+    /// The Operations menu's item, after the menu delegate has updated it, and what the app delegate's validation says.
+    private func cancelAllItemState() throws -> (menuIsEnabled: Bool, validates: Bool) {
+        _ = NSApplication.shared
+        let mainMenu = MainMenu.createMainMenu()
+        let operationsMenu = try XCTUnwrap(mainMenu.items.first { $0.title == "Operations" }?.submenu)
+        OperationsMenuDelegate.shared.menuNeedsUpdate(operationsMenu)
+        let item = try XCTUnwrap(
+            operationsMenu.items.first { $0.action == #selector(OperationsMenuActions.cancelAllOperations(_:)) }
+        )
+        return (item.isEnabled, AppDelegate().validateMenuItem(item))
+    }
+
+    /// With only a waiting row, `cancelAll()` leaves it and the sheet counts none, so Cancel All Operations is off in the
+    /// menu's own update and in the app delegate's validation. With a running row that has a Cancel, both are on.
+    func testTheMenuItemIsOffWithOnlyAWaitingRowAndOnWithARunningOne() throws {
+        let center = OperationCenter.shared
+        XCTAssertEqual(
+            AppDelegate.cancelAllOperationsCount(in: center.items), 0,
+            "another test left a running row with a Cancel"
+        )
+        let waiting = begin("menu waiting row", cancellable: true)
+        XCTAssertTrue(center.park(id: waiting, detail: "Waiting at NCBI"))
+        var state = try cancelAllItemState()
+        XCTAssertFalse(state.menuIsEnabled, "a waiting row is not cancelled by Cancel All Operations")
+        XCTAssertFalse(state.validates, "a waiting row is not cancelled by Cancel All Operations")
+
+        _ = begin("menu running row", cancellable: true)
+        state = try cancelAllItemState()
+        XCTAssertTrue(state.menuIsEnabled)
+        XCTAssertTrue(state.validates)
+    }
 }
