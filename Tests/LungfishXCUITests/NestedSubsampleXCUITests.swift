@@ -37,7 +37,14 @@ final class NestedSubsampleXCUITests: XCTestCase {
             robot.failShowingScreen("The \(Self.sampleName) bundle shows no FASTQ dataset view")
             return
         }
-        guard openSubsampleByCount(robot), setCount(robot, to: "\(Self.kept)"), run(robot) else { return }
+        guard openSubsampleByCount(robot) else { return }
+        let note = "The result appears under \(Self.sampleName) in the sidebar."
+        let noteText = app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", note, note)).firstMatch
+        guard noteText.waitForExistence(timeout: 10) else {
+            robot.failShowingScreen("The dialog does not say \"\(note)\" in place of the output choice")
+            return
+        }
+        guard setCount(robot, to: "\(Self.kept)"), run(robot) else { return }
         if !app.descendants(matching: .any)["operations-table"].firstMatch.waitForExistence(timeout: 3) {
             robot.menu("Operations", item: "Show Operations Panel")
         }
@@ -62,11 +69,13 @@ final class NestedSubsampleXCUITests: XCTestCase {
         let sampleRow = outline.staticTexts.matching(
             NSPredicate(format: "label == %@ OR value == %@", Self.sampleName, Self.sampleName)
         ).firstMatch
+        // The row states the count that ran (L10 UX B1), not the bare "Subsample by count".
+        let childTitle = "Subsample \(Self.kept) reads"
         let childRow = outline.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Subsample", "Subsample")
+            NSPredicate(format: "label == %@ OR value == %@", childTitle, childTitle)
         ).firstMatch
         guard sampleRow.waitForExistence(timeout: 15), childRow.waitForExistence(timeout: 30) else {
-            robot.failShowingScreen("The sidebar shows no Subsample row with the \(Self.sampleName) row within 30 s of the run")
+            robot.failShowingScreen("The sidebar shows no \"\(childTitle)\" row with the \(Self.sampleName) row within 30 s of the run")
             return
         }
         XCTAssertGreaterThan(childRow.frame.minY, sampleRow.frame.minY, "The result's row sits below the sample's row")
