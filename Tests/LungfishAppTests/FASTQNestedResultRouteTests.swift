@@ -92,4 +92,36 @@ final class FASTQNestedResultRouteTests: XCTestCase {
         let decontamination = FASTQOperationDialogState(initialCategory: .decontamination, selectedInputURLs: [s1])
         XCTAssertNil(decontamination.nestedResultNote)
     }
+
+    /// A FASTA selection is staged as a bundle in the app's temporary folder, which the app removes at quit and the
+    /// sidebar never lists. A run on it keeps the launch's folder, and the dialog keeps the output choice (L10 BIO B1).
+    func testAFastaInputKeepsItsFolderAndTheDialogShowsTheChoice() throws {
+        let fasta = try FASTAOperationCatalog.createTemporaryInputBundle(
+            fastaRecords: [">s1\nACGTACGT\n"], suggestedName: "selection", projectURL: nil, makeTemporaryRoot: { self.root }
+        )
+        XCTAssertTrue(FASTQBundle.isBundleURL(fasta), "the selection is staged as a reads bundle folder")
+        let request = launch(.subsampleCount(10), [fasta])
+        XCTAssertNil(FASTQOperationPlanner.nestedResultParent(for: request), "a FASTA selection is no parent")
+        XCTAssertNil(FASTQOperationPlanner.nestedResultFolder(for: request))
+        XCTAssertNil(FASTQOperationPlanner.nestedResultBundleURL(for: request), "the result goes to the launch's folder")
+
+        let dialog = FASTQOperationDialogState(initialCategory: .searchSubsetting, selectedInputURLs: [fasta])
+        dialog.selectedToolID = .subsampleByCount
+        XCTAssertNil(dialog.nestedResultNote, "the dialog does not say the result appears under the selection")
+        XCTAssertEqual(dialog.outputStrategyOptions, [.perInput, .groupedResult])
+    }
+
+    /// The footer does not offer to configure an output that the note says is fixed (L10 UX SF1).
+    func testTheFooterSaysTheOutputIsFixedWhenTheResultNestsUnderItsSample() throws {
+        let s1 = try sample("S1")
+        let s2 = try sample("S2")
+        let one = FASTQOperationDialogState(initialCategory: .searchSubsetting, selectedInputURLs: [s1])
+        one.selectedToolID = .subsampleByCount
+        XCTAssertNotNil(one.nestedResultNote)
+        XCTAssertEqual(one.readinessText, "Output is fixed for this tool.")
+
+        let several = FASTQOperationDialogState(initialCategory: .searchSubsetting, selectedInputURLs: [s1, s2])
+        several.selectedToolID = .subsampleByCount
+        XCTAssertEqual(several.readinessText, "Ready to configure output.")
+    }
 }
