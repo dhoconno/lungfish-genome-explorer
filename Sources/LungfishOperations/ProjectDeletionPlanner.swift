@@ -5,13 +5,15 @@
 import Foundation
 import LungfishIO
 
-/// A derived bundle stored inside a selected bundle. It goes to the Trash with that bundle, so it is never a dependent.
+/// A result stored inside a selected bundle: a derived bundle in its `derivatives/` folder or in one of its
+/// demultiplex run folders, or a read bundle at the top of the bundle. It goes to the Trash with that bundle, so it is
+/// never a dependent.
 package struct ProjectDeletionNestedResult: Equatable, Sendable {
     /// The selected bundle that holds the result, at any depth.
     package let containerURL: URL
     /// The name the sidebar shows for that bundle.
     package let containerName: String
-    /// The derived bundle itself.
+    /// The result bundle itself.
     package let url: URL
     /// The title the sidebar shows for the result, such as "Up to 1,000 read pairs per amplicon".
     package let title: String
@@ -28,8 +30,9 @@ package struct ProjectDeletionImpact: Equatable, Sendable {
     let selectedURLs: [URL]
     /// The outside items that point at the selection and would lose their provenance.
     package let dependentURLs: [URL]
-    /// The derived bundles stored inside a selected bundle, in `derivatives/` or a demultiplex run folder at any
-    /// depth. They go to the Trash with the bundle, so none of them is in ``dependentURLs``.
+    /// The results stored inside a selected bundle: the derived bundles in `derivatives/` or a demultiplex run folder at
+    /// any depth, and the read bundles at the top of the bundle, as taxonomy extraction writes them. They go to the
+    /// Trash with the bundle, so none of them is in ``dependentURLs``.
     package let nestedResults: [ProjectDeletionNestedResult]
 
     init(selectedURLs: [URL], dependentURLs: [URL], nestedResults: [ProjectDeletionNestedResult] = []) {
