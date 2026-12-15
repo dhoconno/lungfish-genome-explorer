@@ -7,6 +7,7 @@
 // pipeline stopped after launch in its own words (`checkContigsInBED`). The run now asks `PrimerSchemeCapabilities`
 // about the BED's sequences first and refuses with exit 3, as the file refuses a samplesheet row.
 
+import CryptoKit
 import Foundation
 import LungfishCore
 import LungfishIO
@@ -165,10 +166,9 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
         }
     }
 
-    /// L6 review BIO backlog 5 (PRIMER-BED-NO-STRAND-WRONG-TRIM on this command's path). iVar matches a primer of no
-    /// strand at either end of a read. A BED with no strand column whose primer names end in a direction reaches the
-    /// engine as a copy with the strand each name gives, as the wizard stages it, and the caller's file is left as it was.
-    func testABEDWithNoStrandColumnReachesTheEngineWithTheStrandsItsNamesGive() async throws {
+    /// One paired Illumina amplicon run of `workflow run nf-core/viralrecon` whose `primer_bed` is a file of `text`, on a
+    /// stand-in engine that keeps the primer BED it was handed. Returns the engine, the caller's BED and the run bundle.
+    private func runWithBED(_ text: String) async throws -> (runner: BEDKeepingRunner, primerBED: URL, bundle: URL) {
         let reads = ["S1_R1.fastq.gz", "S1_R2.fastq.gz"].map { root.appendingPathComponent("reads/\($0)") }
         try FileManager.default.createDirectory(at: reads[0].deletingLastPathComponent(), withIntermediateDirectories: true)
         for (index, url) in reads.enumerated() {
@@ -179,26 +179,74 @@ final class ViralReconCLISchemeCheckTests: XCTestCase {
         }
         let primerBED = root.appendingPathComponent("primers/scheme.bed")
         try FileManager.default.createDirectory(at: primerBED.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let given = "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\tnCoV-2019_1\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\tnCoV-2019_1\n"
-        try given.write(to: primerBED, atomically: true, encoding: .utf8)
+        try Data(text.utf8).write(to: primerBED)
         let samplesheet = root.appendingPathComponent("samplesheet.csv")
         try "sample,fastq_1,fastq_2\nS1,\(reads[0].path),\(reads[1].path)\n".write(to: samplesheet, atomically: true, encoding: .utf8)
         let results = root.appendingPathComponent("results", isDirectory: true)
+        let bundle = root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true)
         let runner = BEDKeepingRunner()
 
         try await RunSubcommand.parse([
             "nf-core/viralrecon", "--executor", "docker", "--input", samplesheet.path,
-            "--results-dir", results.path, "--expected-output", results.path,
-            "--bundle-path", root.appendingPathComponent("viralrecon.lungfishrun", isDirectory: true).path,
+            "--results-dir", results.path, "--expected-output", results.path, "--bundle-path", bundle.path,
             "--version", "3.0.0", "--param", "platform=illumina", "--param", "protocol=amplicon",
             "--param", "genome=MN908947.3", "--param", "primer_bed=\(primerBED.path)",
             "--param", "max_cpus=2", "--param", "max_memory=4.GB", "--quiet",
         ]).run(nfCoreRunner: runner)
+        return (runner, primerBED, bundle)
+    }
 
-        XCTAssertEqual(runner.launches, 1)
-        XCTAssertNotEqual(runner.primerBEDPath, primerBED.path, "the engine reads a staged copy")
-        XCTAssertEqual(runner.primerBEDText,
+    private static let strandlessBED =
+        "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\tnCoV-2019_1\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\tnCoV-2019_1\n"
+
+    private func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// L6 review BIO backlog 5 (PRIMER-BED-NO-STRAND-WRONG-TRIM on this command's path). iVar matches a primer of no
+    /// strand at either end of a read. A BED with no strand column whose primer names end in a direction reaches the
+    /// engine as a copy with the strand each name gives, as the wizard stages it, and the caller's file is left as it was.
+    func testABEDWithNoStrandColumnReachesTheEngineWithTheStrandsItsNamesGive() async throws {
+        let run = try await runWithBED(Self.strandlessBED)
+
+        XCTAssertEqual(run.runner.launches, 1)
+        XCTAssertNotEqual(run.runner.primerBEDPath, run.primerBED.path, "the engine reads a staged copy")
+        XCTAssertEqual(run.runner.primerBEDText,
                        "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\n")
-        XCTAssertEqual(try String(contentsOf: primerBED, encoding: .utf8), given, "the caller's file is left as it was")
+        XCTAssertEqual(try String(contentsOf: run.primerBED, encoding: .utf8), Self.strandlessBED,
+                       "the caller's file is left as it was")
+    }
+
+    /// L6 fix review BIO SF2 (PRIMER-BED-CR-IVAR on this command's path). iVar reads a BED with lone carriage returns
+    /// as one primer and trims only that one. Such a BED, with a strand on every line, reaches the engine as a copy
+    /// with newline ends, as the wizard stages it.
+    func testAStrandedBEDWithLoneCarriageReturnsReachesTheEngineWithNewlines() async throws {
+        let run = try await runWithBED(
+            "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\rMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\r")
+
+        XCTAssertEqual(run.runner.launches, 1)
+        XCTAssertEqual(run.runner.primerBEDText,
+                       "MN908947.3\t30\t54\tnCoV-2019_1_LEFT\t1\t+\nMN908947.3\t385\t410\tnCoV-2019_1_RIGHT\t1\t-\n")
+        XCTAssertNotEqual(run.runner.primerBEDPath, run.primerBED.path, "the engine reads a staged copy")
+        let record = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: run.bundle))
+        XCTAssertNil(record.options.resolvedDefaults["primer_directions"], "no strand came from a name")
+    }
+
+    /// L6 fix review BIO SF1. The record names the copy iVar read, with its digest, beside the caller's file, and the
+    /// copy stays in the run bundle at the place the wizard stages its own, so the effective `primer_bed` outlives the run.
+    func testTheRecordNamesTheStagedPrimerBEDWithItsDigest() async throws {
+        let run = try await runWithBED(Self.strandlessBED)
+        let engineText = try XCTUnwrap(run.runner.primerBEDText, "the engine got a primer BED")
+
+        let record = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(from: run.bundle))
+        let beds = record.files.filter { $0.role == .input && $0.format == .bed }
+        let staged = run.bundle.appendingPathComponent("inputs/primers/primers.bed").standardizedFileURL.path
+        XCTAssertEqual(beds.map(\.path), [run.primerBED.standardizedFileURL.path, staged],
+                       "the caller's BED and then the staged copy")
+        XCTAssertEqual(beds.last?.checksumSHA256, sha256(Data(engineText.utf8)), "the digest of the bytes iVar read")
+        XCTAssertEqual(beds.first?.checksumSHA256, sha256(Data(Self.strandlessBED.utf8)), "the caller's own digest")
+        XCTAssertEqual(try String(contentsOfFile: staged, encoding: .utf8), engineText, "the copy outlives the run")
+        XCTAssertEqual(record.options.explicit["primer_bed"], .string(run.primerBED.path), "the option as the caller gave it")
+        XCTAssertEqual(record.options.resolvedDefaults["primer_directions"], .string(PrimerSchemeResolver.strandsFromNamesNote))
     }
 }

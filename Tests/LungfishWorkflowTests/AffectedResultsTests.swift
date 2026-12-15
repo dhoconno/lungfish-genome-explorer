@@ -12,6 +12,7 @@ final class AffectedResultsTests: XCTestCase {
     private let publishedBuilds: Set<Int> = [
         5442, 11609, 11807, 12045, 12518, 12591, 12803, 12818, 12859, 12962, 12972, 13190, 13300, 13603, 13672, 13764,
         13924, 14072, 14223, 14707, 14772, 15171, 15188, 15190, 15276, 15288, 17377, 18076, 18222, 18228, 18372, 18407,
+        18532,
     ]
 
     private func version(_ build: Int) -> String { "Lungfish 2026.10.29 (\(build))" }

@@ -142,13 +142,75 @@ final class AffectedResultsBEDSTests: XCTestCase {
         XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.11.23 (15288)"), [rowID], "the older row holds 15288")
         XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.11.27 (18228)"), [commandRowID])
         XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.12.1 (18407)"), [commandRowID])
+        XCTAssertEqual(try shown(Self.bed5, "Lungfish 2026.12.2 (18532)"), [commandRowID], "Preview 2026.12.2")
         XCTAssertEqual(try shown(Self.bed6, "Lungfish 2026.12.1 (18407)"), [], "a BED with a strand column")
 
         let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == commandRowID }, commandRowID)
         XCTAssertEqual(row.kinds, [.viralReconStrandlessPrimerBED])
         XCTAssertEqual(row.firstBuild, 15289, "the first build after the older row's last, Preview 2026.11.23 (15288)")
         XCTAssertEqual(AffectedResults.fixCommitBuilds[row.fixCommit], 18542, "git rev-list --count 5f55be65a")
-        XCTAssertEqual(row.lastBuild, 18407, "Preview 2026.12.1, the newest published build in the table")
+        XCTAssertEqual(row.lastBuild, 18532, "Preview 2026.12.2, the newest published build, lacks 5f55be65a")
+        XCTAssertEqual(row.whatToDo, "Run Viral Recon again with this version.")
+    }
+
+    /// The command row's options set to `options`, as `viralReconRunOptions` records what the caller passed.
+    private func shownCommandRow(_ bed: String, app: String, options: [String: String]) throws -> Bool {
+        var envelope = try commandRun(bed: bed, app: app)
+        envelope.options = ProvenanceOptions(explicit: options.mapValues { .string($0) }, resolvedDefaults: [:])
+        return AffectedResults.rows(for: envelope, kind: .viralRecon).map(\.backlogID).contains(commandRowID)
+    }
+
+    /// L6 fix review BIO SF3. iVar trims primers only in the Illumina amplicon branch of viralrecon, and not when a skip
+    /// option turns it off (`workflows/viralrecon.nf:387-390`), so a run that never ran iVar's trim keeps no row whose
+    /// words say iVar cut bases.
+    func testTheCommandRowStaysOffARunThatNeverRanIVarTrim() throws {
+        let app = "Lungfish 2026.12.1 (18407)"
+        XCTAssertTrue(try shownCommandRow(Self.bed5, app: app, options: [:]), "no options, as a run with the defaults")
+        XCTAssertTrue(try shownCommandRow(Self.bed5, app: app, options: ["platform": "illumina", "protocol": "amplicon"]))
+        XCTAssertFalse(try shownCommandRow(Self.bed5, app: app, options: ["platform": "nanopore"]), "Nanopore")
+        XCTAssertFalse(try shownCommandRow(Self.bed5, app: app, options: ["skip_ivar_trim": "true"]), "skip_ivar_trim")
+        XCTAssertFalse(try shownCommandRow(Self.bed5, app: app, options: ["skip_variants": "true"]), "skip_variants")
+    }
+
+    // MARK: - Viral Recon from the command, lone carriage returns
+
+    private let carriageReturnRowID = "VIRALRECON-PRIMER-BED-CR"
+    private let commandCarriageReturnRowID = "VIRALRECON-PRIMER-BED-CR-CLI"
+
+    private func twoPrimers(_ end: String) -> String {
+        "MN908947.3\t30\t54\tnCoV_1_LEFT\t1\t+" + end + "MN908947.3\t385\t410\tnCoV_1_RIGHT\t1\t-" + end
+    }
+
+    /// L6 fix review BIO SF2 (PRIMER-BED-CR-IVAR). The command gave iVar the caller's BED as it was, so a BED with lone
+    /// carriage returns had iVar trim only its first primer, up to the build before the fix, though the wizard's staging
+    /// wrote newline ends after 15288. A record that names such a BED wherever it sits shows the row of its build. A
+    /// CRLF BED is read line by line, so it shows neither row.
+    func testACommandRunThatNamedALoneCarriageReturnBEDShowsTheRowOfItsBuild() throws {
+        func shown(_ bed: String, _ app: String) throws -> [String] {
+            AffectedResults.rows(for: try commandRun(bed: bed, app: app), kind: .viralRecon).map(\.backlogID)
+                .filter { [carriageReturnRowID, commandCarriageReturnRowID].contains($0) }
+        }
+        let loneCR = twoPrimers("\r")
+        XCTAssertEqual(try shown(loneCR, "Lungfish 2026.11.23 (15288)"), [carriageReturnRowID], "the older row holds 15288")
+        XCTAssertEqual(try shown(loneCR, "Lungfish 2026.11.27 (18228)"), [commandCarriageReturnRowID])
+        XCTAssertEqual(try shown(loneCR, "Lungfish 2026.12.2 (18532)"), [commandCarriageReturnRowID], "Preview 2026.12.2")
+        XCTAssertEqual(try shown(twoPrimers("\r\n"), "Lungfish 2026.12.2 (18532)"), [], "CRLF ends")
+        XCTAssertEqual(try shown(twoPrimers("\n"), "Lungfish 2026.12.2 (18532)"), [], "LF ends")
+        XCTAssertEqual(try shown(twoPrimers("\r\n"), "Lungfish 2026.11.23 (15288)"), [], "a caller's CRLF BED at 15288")
+
+        var nanopore = try commandRun(bed: loneCR, app: "Lungfish 2026.12.2 (18532)")
+        nanopore.options = ProvenanceOptions(explicit: ["platform": .string("nanopore")], resolvedDefaults: [:])
+        XCTAssertFalse(AffectedResults.rows(for: nanopore, kind: .viralRecon).map(\.backlogID)
+            .contains(commandCarriageReturnRowID), "Nanopore runs no iVar trim")
+
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == commandCarriageReturnRowID }, commandCarriageReturnRowID)
+        XCTAssertEqual(row.kinds, [.viralReconPrimerBEDWithCR])
+        XCTAssertEqual(row.firstBuild, 15289, "the first build after the older row's last, Preview 2026.11.23 (15288)")
+        XCTAssertEqual(row.lastBuild, 18532, "Preview 2026.12.2, the newest published build, lacks the fix")
+        XCTAssertGreaterThan(try XCTUnwrap(AffectedResults.fixCommitBuilds[row.fixCommit]), 18532, "the fix came after 18532")
+        XCTAssertEqual(row.sentence, "This run's primer BED file has old Mac line ends, and the lungfish command that ran it "
+            + "gave the file to iVar as it was, so iVar trimmed only the first primer and left the others on the reads, with "
+            + "no warning.")
         XCTAssertEqual(row.whatToDo, "Run Viral Recon again with this version.")
     }
 }
