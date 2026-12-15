@@ -117,11 +117,13 @@ final class FASTQNestedResultRouteTests: XCTestCase {
         let s2 = try sample("S2")
         let one = FASTQOperationDialogState(initialCategory: .searchSubsetting, selectedInputURLs: [s1])
         one.selectedToolID = .subsampleByCount
+        one.subsampleByCountValue = 10
         XCTAssertNotNil(one.nestedResultNote)
         XCTAssertEqual(one.readinessText, "Output is fixed for this tool.")
 
         let several = FASTQOperationDialogState(initialCategory: .searchSubsetting, selectedInputURLs: [s1, s2])
         several.selectedToolID = .subsampleByCount
+        several.subsampleByCountValue = 10
         XCTAssertEqual(several.readinessText, "Ready to configure output.")
     }
 }
