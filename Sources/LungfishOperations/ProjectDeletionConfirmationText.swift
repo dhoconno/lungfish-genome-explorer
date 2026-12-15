@@ -33,11 +33,17 @@ package struct ProjectDeletionNestedResultsPresentation: Equatable, Sendable {
     /// line, so a selection of several bundles says which one holds which results.
     package var blockText: String? {
         guard !nestedResults.isEmpty else { return nil }
+        let totals = Dictionary(grouping: nestedResults, by: \.containerURL).mapValues(\.count)
         var lines: [String] = []
         var headingContainer: URL?
         for result in nestedResults.prefix(previewLimit) {
             if headingContainer != result.containerURL {
-                lines.append("These results are stored inside “\(result.containerName)” and go to the Trash with it:")
+                let name = result.containerName
+                lines.append(
+                    totals[result.containerURL] == 1
+                        ? "This result is stored inside “\(name)” and goes to the Trash with it:"
+                        : "These results are stored inside “\(name)” and go to the Trash with it:"
+                )
                 headingContainer = result.containerURL
             }
             lines.append(result.title)
