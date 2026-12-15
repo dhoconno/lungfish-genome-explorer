@@ -90,6 +90,19 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
                 XCTAssertEqual(row.control.minX, platform.control.minX, accuracy: 0.5, "\(name): the control of \(row.text)")
             }
         }
+
+        // Choose Reference has no label and starts in the control column, under the primer scheme popup (L3 UX review
+        // SF2). The rows show only under the tiled protocol.
+        let reference = sheet()
+        try reference.chooseProtocol(Self.tiledTitle)
+        reference.controller.ampliconDownsampleControls.checkbox.performClick(nil)
+        reference.controller.ampliconDownsampleControls.chooseBEDFile(URL(fileURLWithPath: "/s/lab.bed"))
+        reference.layout()
+        let referenceButton = reference.controller.ampliconDownsampleControls.referenceButton
+        XCTAssertFalse(referenceButton.isHiddenOrHasHiddenAncestor, "a BED file with no reference asks for one")
+        let schemeRow = try XCTUnwrap(reference.labelledRows().first { $0.text == "Primer Scheme:" }, "the Primer Scheme row")
+        XCTAssertEqual(reference.box(referenceButton).minX, schemeRow.control.minX, accuracy: 0.5,
+                       "Choose Reference starts in the control column")
     }
 
     // MARK: - Import under the last row
@@ -179,6 +192,24 @@ final class FASTQImportSheetLayoutTests: XCTestCase {
             next = view.nextKeyView
         }
         XCTAssertTrue(loop.contains { $0 === folderField }, "loop: \(loop.map { sheet.describe($0) })")
+    }
+
+    /// AppKit reads a view's children in subview order (`ViewportHostAccessibilityOrderTests`), so the rows' stack comes
+    /// before Import and Cancel, as a person sees them from the top. The Import Protocol popup is read before them
+    /// (L3 and L4 UX reviews, SF1).
+    func testVoiceOverReadsTheProtocolAndTheRowsBeforeImportAndCancel() throws {
+        let sheet = sheet()
+        try sheet.chooseProtocol(Self.tiledTitle)
+        let children = sheet.view.subviews
+        func position(of control: NSView) throws -> Int {
+            try XCTUnwrap(children.firstIndex { $0 === control || control.isDescendant(of: $0) }, "no subview holds \(control)")
+        }
+        let popup = try position(of: try sheet.popup(offering: Self.tiledTitle))
+        let downsample = try position(of: sheet.controller.ampliconDownsampleControls.checkbox)
+        let importIndex = try position(of: try sheet.button("Import"))
+        let cancelIndex = try position(of: try sheet.button("Cancel"))
+        XCTAssertLessThan(max(popup, downsample), min(importIndex, cancelIndex),
+                          "the rows are read before Import and Cancel: \(children.map { type(of: $0) })")
     }
 }
 

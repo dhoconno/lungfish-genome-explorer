@@ -5,10 +5,13 @@
 import AppKit
 import CryptoKit
 import XCTest
+import os
 import LungfishIO
+import LungfishKit
 import LungfishTestSupport
 @testable import LungfishApp
 @testable import LungfishCLI
+@testable import LungfishCore
 @testable import LungfishWorkflow
 
 /// Lane L4 TILED-PROTOCOL. The Import FASTQ sheet's first row under the second separator is the Import Protocol popup.
@@ -232,9 +235,80 @@ final class FASTQImportTiledProtocolTests: XCTestCase {
         await fulfillment(of: [done], timeout: WaitBudget.standard.seconds)
         guard case .failure(let error)? = outcome else { return XCTFail("the import was refused, got \(String(describing: outcome))") }
         let words = error.localizedDescription
-        XCTAssertTrue(words.hasPrefix("Downsampling per amplicon needs about"), words)
-        XCTAssertTrue(words.contains("so nothing was written"), words)
+        // The words name the import and the follow-up, whose need they count together, and the way out of an import
+        // (L4 UX review, SF3).
+        XCTAssertTrue(words.hasPrefix("Importing these reads and downsampling them per amplicon needs about"), words)
+        XCTAssertTrue(words.contains("so nothing was imported"), words)
+        XCTAssertTrue(words.hasSuffix("keep the project on a disk with more room, then import again."), words)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: project.path), [], "nothing was written")
+    }
+
+    /// A tiled SRA download of one run whose archive states its size asks, before the download starts, for the room of
+    /// the import and the follow-up together, on the run's stated size (lane L4 fix round, BIO F1). One byte short ends
+    /// the row in the download's words and hands nothing to the download. The exact need hands the run on.
+    func testATiledSRARunOfStatedSizeOneByteShortRefusesBeforeTheDownloadStarts() async throws {
+        let statedBytes: Int64 = 2_000_000
+        let need = ClumpifyDiskNeed.needBytes(inputBytes: statedBytes) + StagingScratchNeed.needBytes(
+            textBytes: StagingScratchNeed.gzipExpansion * statedBytes, route: .ampliconDownsample)
+        let project = folder.appendingPathComponent("P", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let handedOff = OSAllocatedUnfairLock(initialState: [UUID]())
+        let savedLookUp = DatabaseBrowserViewModel.sraRunLookUp
+        let savedHandOff = DatabaseBrowserViewModel.sraHandOff
+        DatabaseBrowserViewModel.sraRunLookUp = { _, accession in Self.statedRun(accession, megabytes: 2) }
+        DatabaseBrowserViewModel.sraHandOff = { _, _, _, id, _ in handedOff.withLock { $0.append(id) } }
+        defer {
+            DatabaseBrowserViewModel.sraRunLookUp = savedLookUp
+            DatabaseBrowserViewModel.sraHandOff = savedHandOff
+        }
+        OperationCenter.useTemporaryFailureReportsForTesting()
+
+        for (free, refuses) in [(need - 1, true), (need, false)] {
+            let (parent, browser) = SRAPreparationFixtures.makeWindows()
+            defer { parent.close() }
+            let model = SRAPreparationFixtures.makeModel(client: SRAPreparationUnavailableClient())
+            model.downloadPresentationWindow = parent
+            model.onDownloadStarted = { parent.endSheet(browser) }
+            let id = try SRAPreparationFixtures.startPreparation(model)
+            defer { SRAPreparationFixtures.end(id) }
+            await waitUntil { parent.attachedSheet?.contentViewController is FASTQImportConfigSheet }
+            let sheet = try XCTUnwrap(parent.attachedSheet?.contentViewController as? FASTQImportConfigSheet)
+            // The download goes to the project the browser names when Import is pressed.
+            model.routeContext = OperationRouteContext(projectURL: project, windowStateScopeID: UUID())
+            try choose(Self.tiledTitle, in: sheet)
+            sheet.ampliconDownsampleControls.checkbox.performClick(nil)
+            sheet.ampliconDownsampleControls.chooseBEDFile(Self.bed)
+            sheet.ampliconDownsampleControls.chooseReference(Self.reference)
+            let importButton = try XCTUnwrap(button("Import", in: sheet.view))
+            XCTAssertTrue(importButton.isEnabled, "the rows are complete")
+            ClumpifyDiskNeed.$freeSpaceReader.withValue({ _ in free }) { importButton.performClick(nil) }
+
+            let row = try XCTUnwrap(SRAPreparationFixtures.row(id))
+            if refuses {
+                XCTAssertEqual(row.state, .failed, "one byte short refuses the run")
+                XCTAssertTrue(row.detail.hasPrefix("Downloading this run, importing it and downsampling it per amplicon needs about"),
+                              row.detail)
+                XCTAssertTrue(row.detail.contains("so nothing was downloaded"), row.detail)
+                XCTAssertTrue(row.detail.hasSuffix("keep the project on a disk with more room, then download it again."), row.detail)
+                XCTAssertEqual(handedOff.withLock { $0 }, [], "nothing reaches the download")
+            } else {
+                XCTAssertEqual(handedOff.withLock { $0 }, [id], "the exact need hands the run to the download")
+            }
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: project.path), [], "nothing was written")
+        }
+    }
+
+    /// The lookup of one paired Illumina run whose NCBI record states `megabytes` of reads.
+    private static func statedRun(_ accession: String, megabytes: Int) -> SRARunMetadataLookup.Outcome {
+        let run = SRARunInfo(
+            accession: accession, experiment: nil, sample: nil, study: nil, bioproject: nil, biosample: nil,
+            organism: nil, platform: "ILLUMINA", libraryStrategy: "AMPLICON", librarySource: "VIRAL RNA",
+            libraryLayout: "PAIRED", spots: nil, bases: nil, avgLength: nil, size: megabytes, releaseDate: nil
+        )
+        return SRARunMetadataLookup.Outcome(
+            runs: [SRARunMetadataLookup.Run(accession: accession, enaRecord: nil, ncbiRun: run)],
+            enaFailure: nil, enaFailedCount: 0, enaLookupCount: 1, ncbiFailure: nil
+        )
     }
 
     // MARK: - 5. The GUI child equals the CLI child
