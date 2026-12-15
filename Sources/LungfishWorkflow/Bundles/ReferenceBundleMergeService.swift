@@ -248,12 +248,10 @@ package enum ReferenceBundleMergeService {
         let stageDirectory = tempDirectory.appendingPathComponent("stage", isDirectory: true)
         try FileManager.default.createDirectory(at: stageDirectory, withIntermediateDirectories: true)
 
-        // Crash-recovery sentinel. The previous implementation got this for free by routing
-        // through `ReferenceBundleImportService.importAsReferenceBundle`; building through
-        // `NativeBundleBuilder` directly means we own it. Without the marker, a crash or
-        // force-quit mid-merge leaves the output directory looking complete.
-        OperationMarker.markInProgress(outputDirectory, detail: "Merging reference bundles\u{2026}")
-        defer { OperationMarker.clearInProgress(outputDirectory) }
+        // No `.processing` marker goes on `outputDirectory`. The sidebar merges into the folder that holds the
+        // source bundles, Reference Sequences for references, and it hides every finished bundle in a folder
+        // that holds the marker. The bundle is built in the stage above and published by one rename, so a crash
+        // or force-quit mid-merge leaves only the hidden temporary folder and never a partial bundle (F-REFMARK).
 
         var createdBundleURL: URL?
         do {

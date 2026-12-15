@@ -145,8 +145,11 @@ public final class ReferenceBundleImportService: @unchecked Sendable {
         }
 
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-        OperationMarker.markInProgress(outputDirectory, detail: "Importing reference bundle\u{2026}")
-        defer { OperationMarker.clearInProgress(outputDirectory) }
+        // No `.processing` marker goes on `outputDirectory`. It is a shared folder, most often a project's
+        // Reference Sequences folder, and the sidebar hides every finished reference in a folder that holds
+        // the marker. The bundle is built in hidden staging (the `.tmp` folder below and the builder's
+        // `.<name>.building-<id>` folder) and published by one rename, so no part of it is ever listed
+        // (F-REFMARK).
 
         let baseName = sanitizedBaseName(preferredBundleName ?? Self.defaultBundleName(for: sourceURL))
         let bundleName = makeUniqueBundleName(base: baseName, in: outputDirectory)

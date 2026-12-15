@@ -13,8 +13,15 @@ import Foundation
 /// ## Convention
 ///
 /// **Every operation that creates a user-visible directory** (result folders, FASTQ bundles,
-/// reference bundles, derivative outputs) **MUST** call ``markInProgress(_:detail:)``
+/// derivative outputs) **MUST** call ``markInProgress(_:detail:)``
 /// immediately after directory creation and ``clearInProgress(_:)`` on successful completion.
+///
+/// Mark only the directory the operation itself creates and owns. **Never mark a shared folder
+/// that holds other, finished items**, such as a project's `Reference Sequences` folder or the
+/// folder a merge writes into: the sidebar hides the folder and everything in it for as long as
+/// the marker is there, and for good after a crash. An operation that builds its output in hidden
+/// staging and publishes it by one rename, as the reference import and merge do, needs no marker
+/// (F-REFMARK).
 ///
 /// The recommended pattern uses `defer` to ensure cleanup:
 ///

@@ -162,6 +162,23 @@ final class ReferenceSharedFolderMarkerTests: XCTestCase {
         XCTAssertNil(sidebarListing(of: "Building output", in: project), "a live operation's marker still hides its folder")
     }
 
+    /// Audit of the other markers (F-REFMARK). `BAMImportService` marks a bundle's `alignments` folder, which
+    /// holds the bundle's earlier tracks. The sidebar lists a reference bundle as one row and never opens it,
+    /// and the viewer lists tracks from the manifest, so that marker hides no finished item and stays.
+    func testABAMImportMarkerInsideAReferenceBundleHidesNoSidebarRow() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        let fasta = root.appendingPathComponent("tracked.fa")
+        try ">chrT\nACGT\n".write(to: fasta, atomically: true, encoding: .utf8)
+        let bundle = try ReferenceSequenceFolder.importReference(from: fasta, into: project, displayName: "Tracked")
+        let alignments = bundle.appendingPathComponent("alignments", isDirectory: true)
+        try FileManager.default.createDirectory(at: alignments, withIntermediateDirectories: true)
+        OperationMarker.markInProgress(alignments, detail: "Importing BAM alignment\u{2026}")
+
+        XCTAssertEqual(sidebarListing(of: ReferenceSequenceFolder.folderName, in: project), ["Tracked"])
+    }
+
     private func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("ReferenceSharedFolderMarkerTests-\(UUID().uuidString)", isDirectory: true)

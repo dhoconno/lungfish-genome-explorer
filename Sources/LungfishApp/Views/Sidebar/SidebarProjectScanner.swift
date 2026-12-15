@@ -372,7 +372,7 @@ enum SidebarProjectScanner {
     /// whose run never finished.
     ///
     /// Three signals hide it, the third a BLAST search with no record (``isBlastSearchWithoutRecord``). The `.processing` stage marker (``OperationMarker``)
-    /// covers the short build of a single bundle. An ``AnalysisRunRecord``
+    /// covers the short build of a single output, except one an older build left on a shared folder (``holdsLiveOperationMarker``). An ``AnalysisRunRecord``
     /// covers an analysis result directory for the whole run: it is written
     /// when the directory is created and removed only when the run succeeds
     /// (completed with warnings included). A failed, cancelled or interrupted
@@ -381,7 +381,7 @@ enum SidebarProjectScanner {
     /// instead (``InterruptedAnalysisRunDiscovery``). A directory with neither
     /// signal is complete, including results from builds before the record.
     static func isIncompleteOutput(_ url: URL) -> Bool {
-        OperationMarker.isInProgress(url) || AnalysisRunRecord.isIncomplete(url) || isBlastSearchWithoutRecord(url)
+        holdsLiveOperationMarker(url) || AnalysisRunRecord.isIncomplete(url) || isBlastSearchWithoutRecord(url)
     }
 
     /// Returns true for the pipeline's own working artefacts, which are never

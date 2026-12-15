@@ -701,7 +701,9 @@ final class ReferenceBundleMergeServiceTests: XCTestCase {
         XCTAssertTrue(mergedGenes.contains("geneSlugB"), "Lost the second slug-colliding track's features: \(mergedGenes)")
     }
 
-    func testMergeMarksOutputDirectoryInProgressAndClearsItAfterwards() async throws {
+    /// The merge builds in hidden staging and publishes by one rename, so it never marks the folder it writes
+    /// into, which holds other finished bundles (F-REFMARK). Before, it asserted the marker was there.
+    func testMergeNeverMarksItsOutputDirectoryInProgress() async throws {
         let root = try makeTempDirectory()
         let projectURL = root.appendingPathComponent("Fixture.lungfish", isDirectory: true)
 
@@ -726,8 +728,8 @@ final class ReferenceBundleMergeServiceTests: XCTestCase {
 
         XCTAssertFalse(OperationMarker.isInProgress(projectURL))
 
-        // Observe the marker from inside the merge. The probe fires while the merge body is
-        // running, which is the only window in which the crash-recovery sentinel exists.
+        // Observe the folder from inside the merge. The probe fires while the merge body is
+        // running, which is when the old crash-recovery sentinel was there.
         let markerBox = MarkerObservationBox()
         let observedDirectory = projectURL
         ReferenceBundleMergeService.recordStoreThreadingProbe = {
@@ -744,8 +746,8 @@ final class ReferenceBundleMergeServiceTests: XCTestCase {
         XCTAssertTrue(markerBox.fired, "Probe never fired -- merge body did not run")
         XCTAssertEqual(
             markerBox.wasInProgress,
-            true,
-            "Output directory must carry the .processing marker while the merge runs"
+            false,
+            "The output directory holds other finished bundles, so it must never carry the .processing marker"
         )
         XCTAssertFalse(
             OperationMarker.isInProgress(projectURL),
