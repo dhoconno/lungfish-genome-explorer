@@ -187,12 +187,14 @@ final class ONTImportOwnershipTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.appendingPathComponent("barcode01.lungfishfastq").path))
     }
 
-    // MARK: - C: a final record the writer replaced is this import's
+    // MARK: - C: a final record the writer replaced is removed or named, never left silently
 
     /// Codex RECHECK2 C. The record writer replaces the run record with a new file and can fail after that. The
     /// rollback once read the new file as another import's, put it back and said nothing, so a failed import left a
-    /// finished run record. At d0ea3ae24 this fails with "the failed import left its final run record".
-    func testAFinalRunRecordWrittenBeforeAFailureIsRemoved() async throws {
+    /// finished run record. At d0ea3ae24 this fails with "the failed import left its final run record". Since fix round 4
+    /// (Codex RECHECK3) a record that no longer matches is kept and named as unconfirmed rather than removed, so the
+    /// test accepts either outcome and never a silent one.
+    func testAFinalRunRecordWrittenBeforeAFailureIsRemovedOrNamed() async throws {
         let sourceURL = try makeONTSource(barcodes: ["barcode01"])
         let outputURL = tempDir.appendingPathComponent("Imports/record", isDirectory: true)
         let writer: ONTImportWorkflow.LayoutAwareProvenanceWriterClosure = { envelope, directory, layoutRoot in
