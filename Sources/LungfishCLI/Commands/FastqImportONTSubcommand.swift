@@ -82,12 +82,17 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         let cliArguments = replayArguments(inputURL: inputURL, outputURL: outputURL)
         let argv = [CLICommandIdentity.executableName, "fastq"] + cliArguments
         if FASTQBundle.isBundleURL(inputURL) {
-            // A bundle is copied as it is, so a request to reorder its reads is refused before any copy (fix round 1).
-            if optimizeStorage || storageOptimization.optimizeStorage {
+            // A bundle is copied as it is, so a named tool is refused before any copy (fix round 1). --optimize-storage
+            // alone keeps the meaning a saved command had, a plain copy, and the record says it was not applied
+            // (fix round 2, Codex recheck S2).
+            if let clumpingTool, clumpingTool == .bbtools || clumpingTool == .trimGalore {
                 throw ValidationError(
                     "\(inputURL.lastPathComponent) is an existing FASTQ bundle, which import-ont copies as it is without "
-                        + "reordering its reads. Run the command again without --optimize-storage and --clumping-tool."
+                        + "reordering its reads. Run the command again without --clumping-tool."
                 )
+            }
+            if optimizeStorage {
+                FileHandle.standardError.write(Data("\(Self.bundleCopyIgnoresOptimizeStorage)\n".utf8))
             }
             let destinationBundleURL = FASTQBundleCopyImportWorkflow.resolvedDestinationBundleURL(
                 outputURL: outputURL,
@@ -130,12 +135,14 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                         "includeUnclassified": .boolean(includeUnclassified),
                         "concurrency": .integer(concurrency),
                         "storageMode": .string(storageMode.rawValue),
-                        "optimizeStorage": .boolean(optimizeStorage),
+                        "optimizeStorage": .boolean(false),
                         "qualityBinning": .string(qualityBinning.rawValue),
                         "sourceKind": .string("existing-fastq-bundle"),
                         "copyMode": .string("atomic-bundle-copy"),
                         "caller": .string("cli")
-                    ],
+                    ].merging(
+                        optimizeStorage ? ["storageOptimizationNotApplied": .string(Self.bundleCopyIgnoresOptimizeStorage)] : [:]
+                    ) { _, note in note },
                     runtimeIdentity: ProvenanceRuntimeIdentity(appVersion: LungfishAppVersion.short)
                 )
             )
@@ -276,8 +283,11 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
             cliArguments += ["--storage-mode", storageMode.rawValue]
         }
         // The tool is named whenever the reads are reordered, so the record replays the tool that ran (lane F-TGCLUMP).
+        // A bundle copy reorders nothing, so it replays --optimize-storage alone as it was given (fix round 2).
         let storage = storageOptimization
-        if storage.optimizeStorage {
+        if FASTQBundle.isBundleURL(inputURL) {
+            if optimizeStorage { cliArguments.append("--optimize-storage") }
+        } else if storage.optimizeStorage {
             cliArguments += ["--optimize-storage", "--clumping-tool", storage.clumpingTool.rawValue]
         }
         // The binning is always named, so the record replays the same whatever the default is (lane C2-BINNING).
@@ -289,6 +299,10 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         }
         return cliArguments
     }
+
+    /// What a bundle copy says, and records, when it is given `--optimize-storage` (fix round 2, Codex recheck S2).
+    static let bundleCopyIgnoresOptimizeStorage =
+        "An existing FASTQ bundle is copied as it is, so --optimize-storage reordered no reads."
 
     /// The tool the storage flags ask for. `--optimize-storage` alone keeps its meaning, BBTools clumpify, and
     /// `--clumping-tool` names the tool (lane F-TGCLUMP). `none` when neither asks.

@@ -349,6 +349,10 @@ final class ONTImportWorkflowTests: XCTestCase {
             !!!!
 
             """.write(to: optimizedURL, atomically: true, encoding: .utf8)
+            // The storage step removes the payload it read, as the pipeline does, since a bundle that keeps it beside
+            // the output stops the import (fix round 2 of lane F-TGCLUMP).
+            let input = try ProvenanceFileDescriptor.file(url: inputURL, format: .fastq, role: .input)
+            try FileManager.default.removeItem(at: inputURL)
             return [
                 ProvenanceStep(
                     toolName: "test-optimizer",
@@ -356,9 +360,7 @@ final class ONTImportWorkflowTests: XCTestCase {
                     argv: ["test-optimizer", bundleURL.path],
                     durableReplayArgv: ["test-optimizer", bundleURL.path],
                     reproducibleCommand: "test-optimizer \(bundleURL.path)",
-                    inputs: [
-                        try ProvenanceFileDescriptor.file(url: inputURL, format: .fastq, role: .input),
-                    ],
+                    inputs: [input],
                     outputs: [
                         try ProvenanceFileDescriptor.file(url: optimizedURL, format: .fastq, role: .output),
                     ],

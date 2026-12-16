@@ -112,6 +112,8 @@ public enum FASTQIngestionError: Error, LocalizedError {
     case outOfMemory(String)
     /// The disk that holds clumpify's work folder has less free space than ``ClumpifyDiskNeed`` asks for this sample.
     case insufficientDiskForClumpify(needBytes: Int64, freeBytes: Int64, folder: URL)
+    /// An input the run stored could not be removed (``FASTQIngestionPipeline/removeOriginals(_:keeping:)``).
+    case originalNotRemoved(String, String)
 
     public var errorDescription: String? {
         switch self {
@@ -137,6 +139,9 @@ public enum FASTQIngestionError: Error, LocalizedError {
             return sentence
         case .insufficientDiskForClumpify(let need, let free, let folder):
             return ClumpifyDiskNeed.refusal(needBytes: need, freeBytes: free, folder: folder)
+        case .originalNotRemoved(let name, let reason):
+            return "LGE stored the reads but could not remove the input file \(name) (\(reason)). It was kept, and the run "
+                + "stopped so that no read is stored twice. Check that its folder can be written, then run again."
         }
     }
 }
@@ -381,12 +386,7 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
                     "ingestion produced no output at \(compressedFile.lastPathComponent); originals were kept"
                 )
             }
-            for original in config.inputFiles {
-                if original.standardizedFileURL != compressedFile.standardizedFileURL {
-                    try? FileManager.default.removeItem(at: original)
-                    logger.info("Deleted original: \(original.lastPathComponent)")
-                }
-            }
+            try Self.removeOriginals(config.inputFiles, keeping: compressedFile)
         }
 
         progress(1.0, "Ingestion complete")

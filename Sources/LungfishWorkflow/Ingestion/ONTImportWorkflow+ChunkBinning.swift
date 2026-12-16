@@ -84,9 +84,10 @@ extension ONTImportWorkflow {
 /// Keeps an import's progress in order when a step runs after the importer ends: the binning of a chunked import's
 /// chunks, or Optimize Storage and the recount after it. The importer takes the first 80 percent of the bar and the
 /// later step the rest. The importer's last word, such as "Import complete (5 reads, 0.4s)", is held back and said
-/// once by `finish()` after that step succeeds, so it is the row's last detail and a failed or cancelled step never
-/// says complete (Optimize Storage since fix round 1 of lane F-TGCLUMP, Codex S3). Any other import reports as the
-/// importer says.
+/// once by `finish()`, which the workflow calls once the import is published and its record written, so it is the
+/// row's last detail and an import that fails or is cancelled never says complete (Optimize Storage since fix round
+/// 1 of lane F-TGCLUMP and every import since fix round 2, Codex S3). An import with no later step reports its other
+/// words as the importer says them.
 struct ChunkBinningProgress: Sendable {
     private static let importShare = 0.8
     private let binsChunks: Bool
@@ -104,13 +105,12 @@ struct ChunkBinningProgress: Sendable {
     }
 
     func importer(_ fraction: Double, _ message: String) {
-        guard binsChunks else { return report(fraction, message) }
         if message.hasPrefix(ONTDirectoryImporter.completionPrefix) {
-            // The importer's last word waits for finish(), so a chunked import says it once, after the binning.
+            // The importer's last word waits for finish(), so an import says it once, after it is published.
             lastImportWord.withLock { $0 = message }
             return
         }
-        report(fraction * Self.importShare, message)
+        report(binsChunks ? fraction * Self.importShare : fraction, message)
     }
 
     func binning(_ fraction: Double, _ message: String) {
@@ -119,7 +119,7 @@ struct ChunkBinningProgress: Sendable {
     }
 
     func finish() {
-        guard binsChunks, let word = lastImportWord.withLock({ $0 }) else { return }
+        guard let word = lastImportWord.withLock({ $0 }) else { return }
         report(1.0, word)
     }
 }

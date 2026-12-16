@@ -16,6 +16,14 @@ public struct ONTImportWorkflow: Sendable {
         case optimizationRequiresFlattenedStorage
         case missingFlattenedPayload(String)
         case missingBarcodeFolder(String)
+        /// Fix round 2 of lane F-TGCLUMP (Codex recheck S1): the rollback could not remove or put back these paths.
+        case rollbackIncomplete(original: String, paths: [String])
+        /// A storage step left more than one FASTQ file in a bundle, so its reads would be counted twice.
+        case storageLeftPayloads(bundle: String, files: [String])
+        /// A storage step stored more reads than the barcode was assigned.
+        case storageAddedReads(bundle: String, assigned: Int, stored: Int)
+        /// The reads a bundle stores differ from the reads Trim Galore's report says it wrote.
+        case storageCountDisagrees(bundle: String, reported: Int, stored: Int)
 
         public var errorDescription: String? {
             switch self {
@@ -28,6 +36,18 @@ public struct ONTImportWorkflow: Sendable {
             case .missingBarcodeFolder(let bundle):
                 return "ONT import could not match '\(bundle)' to a barcode folder of the source, "
                     + "so it could not record which files the bundle came from. Import the run folder again."
+            case .rollbackIncomplete(let original, let paths):
+                return "The ONT import failed, and LGE could not remove what it had written. Remove "
+                    + "\(paths.joined(separator: ", ")) before importing again. The import itself failed with this error. \(original)"
+            case .storageLeftPayloads(let bundle, let files):
+                return "\(bundle) holds \(files.joined(separator: ", ")) after storage optimization, so its reads would be "
+                    + "counted twice. The import stopped and published nothing. Check that the project folder can be written, then import again."
+            case .storageAddedReads(let bundle, let assigned, let stored):
+                return "\(bundle) stores \(stored) reads after storage optimization, more than the \(assigned) reads its "
+                    + "barcode was assigned, so the import stopped and published nothing. Import the run folder again."
+            case .storageCountDisagrees(let bundle, let reported, let stored):
+                return "\(bundle) stores \(stored) reads after Trim Galore, but Trim Galore's report says it wrote "
+                    + "\(reported), so the import stopped and published nothing. Import the run folder again."
             }
         }
     }
@@ -212,8 +232,9 @@ public struct ONTImportWorkflow: Sendable {
         let stagedImportResult: ONTImportResult
         let stagedOptimizationStepsByBundle: [String: [ProvenanceStep]]
         let storage: StorageAccounting?
+        // The importer's "Import complete" waits for finish(), after the import is published (fix round 2, Codex S3).
+        let ordered = ChunkBinningProgress(storageMode: config.storageMode, optimization: optimization, report: progress)
         do {
-            let ordered = ChunkBinningProgress(storageMode: config.storageMode, optimization: optimization, report: progress)
             stagedImportResult = try await importer.importDirectory(config: stagingConfig, progress: { ordered.importer($0, $1) })
             stagedOptimizationStepsByBundle = try await optimizeImportedBundlesIfNeeded(
                 bundleURLs: stagedImportResult.bundleURLs,
@@ -222,16 +243,19 @@ public struct ONTImportWorkflow: Sendable {
                 progress: { ordered.binning($0, $1) }
             )
             // Trim Galore removes reads. The manifest keeps the reads each barcode was assigned, and the record names
-            // the reads each bundle stores, measured again and stored before anything is published (fix round 1).
-            storage = optimization.clumpingTool == .trimGalore ? try await Self.storageAccounting(of: stagedImportResult) : nil
-            ordered.finish()
+            // the reads each bundle stores, measured again, checked against Trim Galore's report and stored before
+            // anything is published (fix rounds 1 and 2).
+            storage = optimization.clumpingTool == .trimGalore
+                ? try await Self.storageAccounting(
+                    of: stagedImportResult, reportedWritten: Self.reportedReadsWritten(stagedOptimizationStepsByBundle)
+                )
+                : nil
         } catch {
-            rollback(rollbackPlan)
-            throw error
+            throw rolledBack(rollbackPlan, after: error)
         }
         let completedAt = runClock.now
 
-        var published: [URL] = []
+        var publication = Publication()
         do {
             _ = try writeImportProvenance(
                 storage: storage,
@@ -247,7 +271,7 @@ public struct ONTImportWorkflow: Sendable {
                 completedAt: completedAt
             )
 
-            try publishStagedOutputs(rollbackPlan, published: &published)
+            try publishStagedOutputs(rollbackPlan, publication: &publication)
 
             let finalImportResult = finalImportResult(
                 from: stagedImportResult,
@@ -272,6 +296,7 @@ public struct ONTImportWorkflow: Sendable {
                 completedAt: completedAt
             )
 
+            ordered.finish()
             return Result(
                 importResult: finalImportResult,
                 provenanceEnvelope: finalProvenance.envelope,
@@ -279,8 +304,7 @@ public struct ONTImportWorkflow: Sendable {
                 readsRemovedByStorage: storage?.totalRemoved
             )
         } catch {
-            rollback(rollbackPlan, published: published)
-            throw error
+            throw rolledBack(rollbackPlan, publication: publication, after: error)
         }
     }
 
@@ -556,6 +580,7 @@ public struct ONTImportWorkflow: Sendable {
                     progress(bundleProgress, "\(bundleURL.deletingPathExtension().lastPathComponent): \(message)")
                 }
             )
+            try Self.requireOnePayload(in: bundleURL)
             // Binning rewrites the scores, so they are measured again. Trim Galore's bundles are measured by
             // `storageAccounting(of:)`, which stores what it measures or fails.
             if Self.appliesQualityBinning(storageMode: config.storageMode, optimization: optimization) {
