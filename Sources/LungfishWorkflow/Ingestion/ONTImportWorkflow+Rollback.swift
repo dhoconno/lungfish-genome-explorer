@@ -41,6 +41,18 @@ extension ONTImportWorkflow {
         var createdOutputDirectory = false
     }
 
+    /// Calls at the moments another import can race this one: just after an output moves in, and just after the
+    /// rollback sets an output aside. Tests use them to stand in for that other import. Every import passes none.
+    struct PublicationProbes {
+        var afterMove: ((URL) throws -> Void)?
+        var afterSetAside: ((URL) throws -> Void)?
+
+        init(afterMove: ((URL) throws -> Void)? = nil, afterSetAside: ((URL) throws -> Void)? = nil) {
+            self.afterMove = afterMove
+            self.afterSetAside = afterSetAside
+        }
+    }
+
     func makeRollbackPlan(outputDirectory: URL, plannedBundleURLs: [URL]) -> RollbackPlan {
         let fm = FileManager.default
         let manifestURL = outputDirectory.appendingPathComponent(DemultiplexManifest.filename)
@@ -77,7 +89,9 @@ extension ONTImportWorkflow {
     /// Moves each staged output into the output folder with one exclusive rename, so an output another import put
     /// there first stops the publish and is never replaced, and adds it to `publication` with its identity once it is
     /// there. The output folder counts as this import's only when this import made it (fix round 2, Codex S1).
-    func publishStagedOutputs(_ plan: RollbackPlan, publication: inout Publication) throws {
+    func publishStagedOutputs(
+        _ plan: RollbackPlan, publication: inout Publication, probes: PublicationProbes = PublicationProbes()
+    ) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: plan.outputDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {
@@ -101,6 +115,7 @@ extension ONTImportWorkflow {
             } catch let error as POSIXError where error.code == .EEXIST {
                 throw ImportError.outputAlreadyExists([finalURL.path])
             }
+            try probes.afterMove?(finalURL)
             publication.moved.append((finalURL, FileIdentity(of: finalURL)))
         }
         try? fm.removeItem(at: plan.stagingOutputDirectory)
@@ -108,8 +123,11 @@ extension ONTImportWorkflow {
 
     /// Rolls back and gives the error the import throws: `error` itself when everything this import owns is gone, and
     /// otherwise ``ImportError/rollbackIncomplete(original:paths:)``, which names what is left (fix round 2, Codex S1).
-    func rolledBack(_ plan: RollbackPlan, publication: Publication = Publication(), after error: Error) -> Error {
-        let left = rollback(plan, publication: publication)
+    func rolledBack(
+        _ plan: RollbackPlan, publication: Publication = Publication(), after error: Error,
+        probes: PublicationProbes = PublicationProbes()
+    ) -> Error {
+        let left = rollback(plan, publication: publication, probes: probes)
         guard !left.isEmpty else { return error }
         return ImportError.rollbackIncomplete(original: error.localizedDescription, paths: left.sorted())
     }
@@ -122,7 +140,9 @@ extension ONTImportWorkflow {
     /// every planned output absent at preflight, another import's included. Fix round 2 (Codex recheck S1) checks the
     /// identity, since a Replace or another import can put a new bundle under a published name, reports a removal that
     /// fails, and keeps an output folder another import made after this import began.
-    func rollback(_ plan: RollbackPlan, publication: Publication = Publication()) -> [String] {
+    func rollback(
+        _ plan: RollbackPlan, publication: Publication = Publication(), probes: PublicationProbes = PublicationProbes()
+    ) -> [String] {
         let fm = FileManager.default
         var left: [String] = []
         if !publication.moved.isEmpty {
@@ -130,7 +150,7 @@ extension ONTImportWorkflow {
             try? fm.createDirectory(at: plan.stagingOutputDirectory, withIntermediateDirectories: true)
         }
         for (url, identity) in publication.moved.reversed() {
-            if let path = removeIfOwned(url, identity: identity, asideIn: plan.stagingOutputDirectory) {
+            if let path = removeIfOwned(url, identity: identity, asideIn: plan.stagingOutputDirectory, probes: probes) {
                 left.append(path)
             }
         }
@@ -148,7 +168,9 @@ extension ONTImportWorkflow {
 
     /// Moves `url` aside with one exclusive rename, removes it there when it has `identity`, and otherwise moves it
     /// back, so the name holds another import's output again. Returns the path of anything left, or nil.
-    private func removeIfOwned(_ url: URL, identity: FileIdentity?, asideIn folder: URL) -> String? {
+    private func removeIfOwned(
+        _ url: URL, identity: FileIdentity?, asideIn folder: URL, probes: PublicationProbes
+    ) -> String? {
         let fm = FileManager.default
         let aside = folder.appendingPathComponent("rollback-\(UUID().uuidString)-\(url.lastPathComponent)")
         do {
@@ -157,6 +179,7 @@ extension ONTImportWorkflow {
             // Nothing there means nothing of this import's is left under the name.
             return fm.fileExists(atPath: url.path) ? url.path : nil
         }
+        try? probes.afterSetAside?(url)
         guard let identity, FileIdentity(of: aside) == identity else {
             do {
                 _ = try PortableRename.exclusive(aside, to: url)

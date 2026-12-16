@@ -70,12 +70,18 @@ extension FastqImportONTSubcommand {
             try await importONT(events: events)
         } catch {
             if error is CancellationError || Task.isCancelled || cancelRequested() {
-                events.emitFailed(Self.cancelledMessage)
-                FileHandle.standardError.write(Data("\(Self.cancelledMessage)\n".utf8))
+                let words = Self.failureWords(for: error, cancelled: true)
+                events.emitFailed(words)
+                FileHandle.standardError.write(Data("\(words)\n".utf8))
                 throw CLIExitCode.cancelled.exitCode
             }
-            events.emitFailed(CLIFailureWords.describe(error))
+            events.emitFailed(Self.failureWords(for: error, cancelled: false))
             throw error
         }
+    }
+
+    /// The words of the stream's `failed` event: the cancel sentence for a cancelled import, and otherwise the error.
+    static func failureWords(for error: Error, cancelled: Bool) -> String {
+        cancelled ? cancelledMessage : CLIFailureWords.describe(error)
     }
 }
