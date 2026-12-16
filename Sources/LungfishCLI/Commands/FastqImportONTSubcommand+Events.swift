@@ -81,7 +81,12 @@ extension FastqImportONTSubcommand {
     }
 
     /// The words of the stream's `failed` event: the cancel sentence for a cancelled import, and otherwise the error.
+    /// A cancel whose rollback left files also says what it left and whose they are (fix round 3, Codex RECHECK2 B).
     static func failureWords(for error: Error, cancelled: Bool) -> String {
-        cancelled ? cancelledMessage : CLIFailureWords.describe(error)
+        guard cancelled else { return CLIFailureWords.describe(error) }
+        if case .rollbackIncomplete? = error as? ONTImportWorkflow.ImportError {
+            return "\(cancelledMessage). \(CLIFailureWords.describe(error))"
+        }
+        return cancelledMessage
     }
 }

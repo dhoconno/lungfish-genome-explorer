@@ -16,8 +16,12 @@ public struct ONTImportWorkflow: Sendable {
         case optimizationRequiresFlattenedStorage
         case missingFlattenedPayload(String)
         case missingBarcodeFolder(String)
-        /// Fix round 2 of lane F-TGCLUMP (Codex recheck S1): the rollback could not remove or put back these paths.
-        case rollbackIncomplete(original: String, paths: [String])
+        /// Fix rounds 2 and 3 of lane F-TGCLUMP (Codex S1, RECHECK2 B): what the rollback could not undo. `paths` are
+        /// this import's and safe to remove, `unconfirmed` stay where they are, and `setAside` maps another import's
+        /// output the rollback kept to the place it belongs.
+        case rollbackIncomplete(original: String, paths: [String], unconfirmed: [String] = [], setAside: [String: String] = [:])
+        /// Another import or a Replace put a new output under this import's name while it was publishing.
+        case outputReplaced(String)
         /// A storage step left more than one FASTQ file in a bundle, so its reads would be counted twice.
         case storageLeftPayloads(bundle: String, files: [String])
         /// A storage step stored more reads than the barcode was assigned.
@@ -36,9 +40,24 @@ public struct ONTImportWorkflow: Sendable {
             case .missingBarcodeFolder(let bundle):
                 return "ONT import could not match '\(bundle)' to a barcode folder of the source, "
                     + "so it could not record which files the bundle came from. Import the run folder again."
-            case .rollbackIncomplete(let original, let paths):
-                return "The ONT import failed, and LGE could not remove what it had written. Remove "
-                    + "\(paths.joined(separator: ", ")) before importing again. The import itself failed with this error. \(original)"
+            case .rollbackIncomplete(let original, let paths, let unconfirmed, let setAside):
+                var words = "The ONT import failed, and LGE could not undo all of it."
+                if !paths.isEmpty {
+                    words += " Remove \(paths.joined(separator: ", ")), which this import wrote, before importing again."
+                }
+                for (kept, home) in setAside.sorted(by: { $0.key < $1.key }) {
+                    words += " Another import's \(URL(fileURLWithPath: home).lastPathComponent) was set aside at \(kept) "
+                        + "and could not be put back. Move it back to \(home) and keep it."
+                }
+                if !unconfirmed.isEmpty {
+                    words += " LGE kept \(unconfirmed.joined(separator: ", ")) because it could not confirm this import "
+                        + "wrote them, so check them before removing anything."
+                }
+                return words + " The import itself failed with this error. \(original)"
+            case .outputReplaced(let path):
+                return "Another import or a Replace put a new \(URL(fileURLWithPath: path).lastPathComponent) in "
+                    + "\(URL(fileURLWithPath: path).deletingLastPathComponent().path) while this import was publishing, so this "
+                    + "import stopped and left it as it is. Import the run folder again into a new folder."
             case .storageLeftPayloads(let bundle, let files):
                 return "\(bundle) holds \(files.joined(separator: ", ")) after storage optimization, so its reads would be "
                     + "counted twice. The import stopped and published nothing. Check that the project folder can be written, then import again."
@@ -293,7 +312,11 @@ public struct ONTImportWorkflow: Sendable {
                 importResult: finalImportResult,
                 optimizationStepsByBundle: finalOptimizationStepsByBundle,
                 startedAt: runClock.startedAt,
-                completedAt: completedAt
+                completedAt: completedAt,
+                // Each bundle must still be the one this import moved, and the run record the writer leaves is this
+                // import's, also when the writer fails after replacing it (fix round 3, Codex RECHECK2 A and C).
+                beforeWritingInto: { try publication.requireOwned($0) },
+                afterWritingRunRecord: { publication.adoptRewritten($0) }
             )
 
             ordered.finish()
@@ -319,7 +342,9 @@ public struct ONTImportWorkflow: Sendable {
         importResult: ONTImportResult,
         optimizationStepsByBundle: [String: [ProvenanceStep]],
         startedAt: Date,
-        completedAt: Date
+        completedAt: Date,
+        beforeWritingInto: (URL) throws -> Void = { _ in },
+        afterWritingRunRecord: (URL) -> Void = { _ in }
     ) throws -> (envelope: ProvenanceEnvelope, urls: [URL]) {
         let inputDescriptors = try inputChunkURLs.map {
             try ProvenanceFileDescriptor.file(url: $0, format: .fastq, role: .input)
@@ -371,12 +396,16 @@ public struct ONTImportWorkflow: Sendable {
                 bundleURL: bundleURL,
                 extraSteps: optimizationStepsByBundle[bundleKey] ?? []
             )
+            try beforeWritingInto(bundleURL)
             provenanceURLs.append(try provenanceWriter(
                 childEnvelope,
                 canonicalURL(bundleURL),
                 canonicalURL(bundleURL)
             ))
         }
+        let runRecordURL = config.outputDirectory.appendingPathComponent(ProvenanceWriter.provenanceFilename)
+        try beforeWritingInto(runRecordURL)
+        defer { afterWritingRunRecord(runRecordURL) }
         provenanceURLs.append(try provenanceWriter(
             parentEnvelope,
             canonicalURL(config.outputDirectory),

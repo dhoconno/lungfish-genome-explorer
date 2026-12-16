@@ -34,11 +34,42 @@ extension ONTImportWorkflow {
         }
     }
 
-    /// What this import put into its output folder: each output it moved there, with the identity it had there, and
-    /// whether this import made the folder.
+    /// What this import put into its output folder: each output it moved there, with the identity it had before the
+    /// move exposed it (nil when the moved output no longer had it), and the identity of the output folder when this
+    /// import made it (fix round 3, Codex RECHECK2 A and F).
     struct Publication {
         var moved: [(url: URL, identity: FileIdentity?)] = []
-        var createdOutputDirectory = false
+        var createdOutputDirectory: FileIdentity?
+
+        /// Throws when `url`, an output this import moved, no longer holds what it moved, so the final records are
+        /// never written into a bundle another import or a Replace put there (fix round 3, Codex RECHECK2 A).
+        func requireOwned(_ url: URL) throws {
+            let key = ONTImportWorkflow.outputPathKey(url)
+            guard let entry = moved.first(where: { ONTImportWorkflow.outputPathKey($0.url) == key }) else { return }
+            guard let identity = entry.identity, FileIdentity(of: url) == identity else {
+                throw ImportError.outputReplaced(url.path)
+            }
+        }
+
+        /// Takes what this import's record writer left at `url`, an output this import moved, as this import's. The
+        /// writer replaces a record with a new file and can fail after that (fix round 3, Codex RECHECK2 C).
+        mutating func adoptRewritten(_ url: URL) {
+            let key = ONTImportWorkflow.outputPathKey(url)
+            guard let index = moved.firstIndex(where: { ONTImportWorkflow.outputPathKey($0.url) == key }) else { return }
+            moved[index].identity = FileIdentity(of: url)
+        }
+    }
+
+    /// What a rollback could not undo, by whose it is (fix round 3, Codex RECHECK2 B).
+    struct RollbackLeftovers: Equatable {
+        /// This import's outputs it could not remove, which are safe to remove.
+        var owned: [String] = []
+        /// Outputs this import could not confirm are its own, kept where they are.
+        var unconfirmed: [String] = []
+        /// Another import's outputs set aside and not put back: where each is kept, and where it belongs.
+        var setAside: [String: String] = [:]
+
+        var isEmpty: Bool { owned.isEmpty && unconfirmed.isEmpty && setAside.isEmpty }
     }
 
     /// Calls at the moments another import can race this one: just after an output moves in, and just after the
@@ -96,7 +127,7 @@ extension ONTImportWorkflow {
         try fm.createDirectory(at: plan.outputDirectory.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {
             try fm.createDirectory(at: plan.outputDirectory, withIntermediateDirectories: false)
-            publication.createdOutputDirectory = true
+            publication.createdOutputDirectory = FileIdentity(of: plan.outputDirectory)
         } catch let error as CocoaError where error.code == .fileWriteFileExists {
             var isDirectory: ObjCBool = false
             guard fm.fileExists(atPath: plan.outputDirectory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -110,90 +141,110 @@ extension ONTImportWorkflow {
         )
         for stagedURL in stagedArtifacts {
             let finalURL = plan.outputDirectory.appendingPathComponent(stagedURL.lastPathComponent)
+            // The identity is read while only this import can see the output, since a rename within a volume keeps
+            // it (EXTERNAL-VOLUMES.md, ExFAT included for written files), and checked once the output is exposed.
+            let identity = FileIdentity(of: stagedURL)
             do {
                 _ = try PortableRename.exclusive(stagedURL, to: finalURL)
             } catch let error as POSIXError where error.code == .EEXIST {
                 throw ImportError.outputAlreadyExists([finalURL.path])
             }
             try probes.afterMove?(finalURL)
-            publication.moved.append((finalURL, FileIdentity(of: finalURL)))
+            let exposed = FileIdentity(of: finalURL)
+            publication.moved.append((finalURL, identity != nil && exposed == identity ? identity : nil))
         }
         try? fm.removeItem(at: plan.stagingOutputDirectory)
     }
 
     /// Rolls back and gives the error the import throws: `error` itself when everything this import owns is gone, and
-    /// otherwise ``ImportError/rollbackIncomplete(original:paths:)``, which names what is left (fix round 2, Codex S1).
+    /// otherwise ``ImportError/rollbackIncomplete(original:paths:unconfirmed:setAside:)``, which names what is left by
+    /// whose it is (fix round 2, Codex S1, and fix round 3, Codex RECHECK2 B).
     func rolledBack(
         _ plan: RollbackPlan, publication: Publication = Publication(), after error: Error,
         probes: PublicationProbes = PublicationProbes()
     ) -> Error {
         let left = rollback(plan, publication: publication, probes: probes)
         guard !left.isEmpty else { return error }
-        return ImportError.rollbackIncomplete(original: error.localizedDescription, paths: left.sorted())
+        let original = error is CancellationError ? "The import was cancelled." : error.localizedDescription
+        return ImportError.rollbackIncomplete(
+            original: original, paths: left.owned.sorted(), unconfirmed: left.unconfirmed.sorted(), setAside: left.setAside
+        )
     }
 
     /// Removes what this import owns: each output it moved into the output folder that still has the identity it had
-    /// there, its staging folder, and the output folder when this import made it and it is empty. Returns the paths it
-    /// could not remove or put back.
+    /// before the move exposed it, its staging folder, and the output folder while it is the empty folder this import
+    /// made. Returns what it could not remove or put back, by whose it is.
     ///
     /// Fix round 1 of lane F-TGCLUMP (Codex S1) removed only what this import moved, where the rollback once removed
     /// every planned output absent at preflight, another import's included. Fix round 2 (Codex recheck S1) checks the
     /// identity, since a Replace or another import can put a new bundle under a published name, reports a removal that
-    /// fails, and keeps an output folder another import made after this import began.
+    /// fails, and keeps an output folder another import made after this import began. Fix round 3 (Codex RECHECK2)
+    /// takes each identity before the output is exposed, sorts what is left by whose it is, and keeps an output folder
+    /// that is no longer the one this import made.
     func rollback(
         _ plan: RollbackPlan, publication: Publication = Publication(), probes: PublicationProbes = PublicationProbes()
-    ) -> [String] {
+    ) -> RollbackLeftovers {
         let fm = FileManager.default
-        var left: [String] = []
+        var left = RollbackLeftovers()
         if !publication.moved.isEmpty {
             // Each output is moved aside into the staging folder before its identity is read there.
             try? fm.createDirectory(at: plan.stagingOutputDirectory, withIntermediateDirectories: true)
         }
         for (url, identity) in publication.moved.reversed() {
-            if let path = removeIfOwned(url, identity: identity, asideIn: plan.stagingOutputDirectory, probes: probes) {
-                left.append(path)
+            switch removeIfOwned(url, identity: identity, asideIn: plan.stagingOutputDirectory, probes: probes) {
+            case .done: break
+            case .owned(let path): left.owned.append(path)
+            case .unconfirmed(let path): left.unconfirmed.append(path)
+            case .setAside(let kept, let home): left.setAside[kept] = home
             }
         }
         // A staging folder that holds another import's output, which could not be put back, stays.
-        let holdsAnother = left.contains { $0.hasPrefix(plan.stagingOutputDirectory.path + "/") }
-        if !holdsAnother, fm.fileExists(atPath: plan.stagingOutputDirectory.path) {
-            do { try fm.removeItem(at: plan.stagingOutputDirectory) } catch { left.append(plan.stagingOutputDirectory.path) }
+        if left.setAside.isEmpty, fm.fileExists(atPath: plan.stagingOutputDirectory.path) {
+            do { try fm.removeItem(at: plan.stagingOutputDirectory) } catch { left.owned.append(plan.stagingOutputDirectory.path) }
         }
-        if publication.createdOutputDirectory {
+        if let made = publication.createdOutputDirectory, FileIdentity(of: plan.outputDirectory) == made {
             // rmdir removes the folder only while it is empty, so a folder another import has published into stays.
             _ = plan.outputDirectory.withUnsafeFileSystemRepresentation { path in path.map { rmdir($0) } }
         }
         return left
     }
 
+    /// What became of one output in a rollback.
+    private enum Undo {
+        case done
+        case owned(String)
+        case unconfirmed(String)
+        case setAside(kept: String, home: String)
+    }
+
     /// Moves `url` aside with one exclusive rename, removes it there when it has `identity`, and otherwise moves it
-    /// back, so the name holds another import's output again. Returns the path of anything left, or nil.
+    /// back, so the name holds another import's output again. An output whose identity is unknown stays untouched.
     private func removeIfOwned(
         _ url: URL, identity: FileIdentity?, asideIn folder: URL, probes: PublicationProbes
-    ) -> String? {
+    ) -> Undo {
         let fm = FileManager.default
+        guard let identity else { return fm.fileExists(atPath: url.path) ? .unconfirmed(url.path) : .done }
         let aside = folder.appendingPathComponent("rollback-\(UUID().uuidString)-\(url.lastPathComponent)")
         do {
             _ = try PortableRename.exclusive(url, to: aside)
         } catch {
-            // Nothing there means nothing of this import's is left under the name.
-            return fm.fileExists(atPath: url.path) ? url.path : nil
+            // What cannot be moved is this import's when it still has its identity, and otherwise not this import's.
+            return FileIdentity(of: url) == identity ? .owned(url.path) : .done
         }
         try? probes.afterSetAside?(url)
-        guard let identity, FileIdentity(of: aside) == identity else {
+        guard FileIdentity(of: aside) == identity else {
             do {
                 _ = try PortableRename.exclusive(aside, to: url)
-                // An output whose identity this import could not read stays, and the error names it.
-                return identity == nil ? url.path : nil
+                return .done
             } catch {
-                return aside.path
+                return .setAside(kept: aside.path, home: url.path)
             }
         }
         do {
             try fm.removeItem(at: aside)
-            return nil
+            return .done
         } catch {
-            return aside.path
+            return .owned(aside.path)
         }
     }
 

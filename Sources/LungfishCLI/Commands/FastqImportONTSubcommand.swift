@@ -287,6 +287,8 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         let storage = storageOptimization
         if FASTQBundle.isBundleURL(inputURL) {
             if optimizeStorage { cliArguments.append("--optimize-storage") }
+            // A tool the copy accepted, auto or none, is kept, so the replay passes the same checks (fix round 3).
+            if let clumpingTool { cliArguments += ["--clumping-tool", clumpingTool.rawValue] }
         } else if storage.optimizeStorage {
             cliArguments += ["--optimize-storage", "--clumping-tool", storage.clumpingTool.rawValue]
         }
