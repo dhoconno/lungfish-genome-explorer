@@ -119,6 +119,72 @@ final class ONTImportOwnershipTests: XCTestCase {
         let words = (error as? LocalizedError)?.errorDescription ?? ""
         XCTAssertFalse(words.contains("Remove \(kept.path)"), "the words tell the person to remove another import's bundle: \(words)")
         XCTAssertTrue(words.contains("Move it back to \(bundle.path)"), "the words say where the bundle belongs: \(words)")
+        // Fix round 4 (Codex RECHECK3 S3). Something else holds that name now, so the words say not to overwrite it.
+        XCTAssertTrue(words.contains("do not overwrite"), "the words warn against overwriting what holds the name now: \(words)")
+    }
+
+    // MARK: - Fix round 4 (Codex RECHECK3)
+
+    /// RECHECK3 S1. When another writer's run record takes the name and the record writer fails, as DurableReplace
+    /// does when it restores another writer's file, the record at the name is not this import's. Round 3 took whatever
+    /// the name held after the write as this import's, so the rollback removed the other writer's record. At
+    /// c566f80ba this fails with "another writer's run record was removed".
+    func testARunRecordAnotherWriterPutInPlaceBeforeTheWriteFailedIsKept() async throws {
+        let sourceURL = try makeONTSource(barcodes: ["barcode01"])
+        let outputURL = tempDir.appendingPathComponent("Imports/foreign-record", isDirectory: true)
+        let record = outputURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
+        let writer: ONTImportWorkflow.LayoutAwareProvenanceWriterClosure = { envelope, directory, layoutRoot in
+            if !directory.path.contains(".ont-import-staging-"), directory.lastPathComponent == "foreign-record" {
+                try Data("another writer".utf8).write(
+                    to: directory.appendingPathComponent(ProvenanceWriter.provenanceFilename), options: .atomic
+                )
+                throw Planted.failure
+            }
+            return try ProvenanceWriter().write(envelope, to: directory, bundleLayoutRoot: layoutRoot)
+        }
+
+        var words = ""
+        do {
+            _ = try await ONTImportWorkflow(layoutAwareProvenanceWriter: writer)
+                .importDirectory(config: flattened(sourceURL, outputURL), context: makeContext(sourceURL, outputURL)) { _, _ in }
+            XCTFail("the planted failure must fail the import")
+        } catch {
+            words = (error as? LocalizedError)?.errorDescription ?? ""
+        }
+        XCTAssertEqual(try? String(contentsOf: record, encoding: .utf8), "another writer", "another writer's run record was removed")
+        XCTAssertTrue(words.contains(record.path), "the words name the record the import kept: \(words)")
+        XCTAssertTrue(words.contains("could not confirm this import wrote them"), "the unconfirmed wording: \(words)")
+        XCTAssertTrue(words.contains("check them before removing anything"), "the unconfirmed wording: \(words)")
+    }
+
+    /// RECHECK3 S2. An output the rollback can neither move nor inspect, because its folder denies traversal, is
+    /// named as kept and unconfirmed. Round 3 read the failed inspection as "gone" and said nothing. At c566f80ba this
+    /// fails with "the error names no output left behind".
+    func testOutputsTheRollbackCannotInspectAreNamed() async throws {
+        let sourceURL = try makeONTSource(barcodes: ["barcode01"])
+        let outputURL = tempDir.appendingPathComponent("Imports/sealed", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: outputURL.path) }
+        let fired = LockedFlag()
+        let writer: ONTImportWorkflow.LayoutAwareProvenanceWriterClosure = { envelope, directory, layoutRoot in
+            if !directory.path.contains(".ont-import-staging-"), fired.setOnce() {
+                try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: outputURL.path)
+                throw Planted.failure
+            }
+            return try ProvenanceWriter().write(envelope, to: directory, bundleLayoutRoot: layoutRoot)
+        }
+
+        var words = ""
+        do {
+            _ = try await ONTImportWorkflow(layoutAwareProvenanceWriter: writer)
+                .importDirectory(config: flattened(sourceURL, outputURL), context: makeContext(sourceURL, outputURL)) { _, _ in }
+            XCTFail("the planted failure must fail the import")
+        } catch {
+            words = (error as? LocalizedError)?.errorDescription ?? ""
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: outputURL.path)
+        XCTAssertTrue(words.contains("barcode01.lungfishfastq"), "the error names no output left behind: \(words)")
+        XCTAssertTrue(words.contains("could not confirm this import wrote them"), "the unconfirmed wording: \(words)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.appendingPathComponent("barcode01.lungfishfastq").path))
     }
 
     // MARK: - C: a final record the writer replaced is this import's
