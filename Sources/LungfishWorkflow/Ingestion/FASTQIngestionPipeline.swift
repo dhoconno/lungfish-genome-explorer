@@ -160,8 +160,12 @@ public enum FASTQIngestionError: Error, LocalizedError {
 public final class FASTQIngestionPipeline: @unchecked Sendable {
 
     let runner = NativeToolRunner.shared
+    /// Where the heap policy reads its debug pin: this process's environment, or the one a test hands in.
+    let heapPolicyEnvironment: [String: String]
 
-    public init() {}
+    public convenience init() { self.init(heapPolicyEnvironment: ProcessInfo.processInfo.environment) }
+
+    init(heapPolicyEnvironment: [String: String]) { self.heapPolicyEnvironment = heapPolicyEnvironment }
 
     /// Runs the ingestion pipeline.
     ///
@@ -280,7 +284,7 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
             progress(0.0, "Sorting reads by k-mer similarity...")
             // Heap sizing lives in ManagedJavaHeapPolicy so an import never plans to use memory a
             // concurrently running classifier already holds, unless --clumpify-heap-gb pins it.
-            let heapGB = Self.storageHeapGB(pinned: config.clumpifyHeapGB)
+            let heapGB = Self.storageHeapGB(pinned: config.clumpifyHeapGB, environment: heapPolicyEnvironment)
             clumpifyHeapGB = heapGB
             do {
                 let record = try await clumpify(
@@ -304,7 +308,7 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
         case .trimGalore:
             progress(0.0, "Optimizing reads with Trim Galore...")
             // Trim Galore's --memory is sized as the clumpify heap is, and the record names it (lane F-TGCLUMP).
-            let heapGB = Self.storageHeapGB(pinned: config.clumpifyHeapGB)
+            let heapGB = Self.storageHeapGB(pinned: config.clumpifyHeapGB, environment: heapPolicyEnvironment)
             clumpifyHeapGB = heapGB
             do {
                 let record = try await trimGaloreClumpify(
@@ -321,7 +325,7 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
                 readsRemovedByStorage = record.readsRemovedByStorage
                 wasClumpified = true
             } catch {
-                throw (error as? FASTQIngestionError) ?? FASTQIngestionError.trimGaloreFailed(error.localizedDescription)
+                throw Self.trimGaloreRunError(error)
             }
         case .auto:
             preconditionFailure("ClumpingTool.auto must resolve to a concrete tool")

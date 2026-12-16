@@ -31,10 +31,12 @@ OPTIONS:
                           --clumping-tool names another tool
   --clumping-tool <clumping-tool>
                           Storage optimization tool for flattened per-barcode
-                          payloads: bbtools, trim-galore, auto or none. Any but
-                          none reorders the reads as --optimize-storage does.
-                          auto follows the platform rule, which reorders no ONT
-                          reads. trim-galore also performs adapter/quality
+                          payloads: bbtools, trim-galore, auto or none. bbtools
+                          and trim-galore reorder the reads as
+                          --optimize-storage does and need --storage-mode
+                          flattened. auto follows the platform rule, which
+                          reorders no ONT reads, so it stores the reads as none
+                          does. trim-galore also performs adapter/quality
                           filtering, removes short reads and bins no quality
                           scores
   --quality-binning <quality-binning>

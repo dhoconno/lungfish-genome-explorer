@@ -611,7 +611,9 @@ public final class FASTQImportConfigSheet: NSViewController {
 
     private func updateClumpingToolDisclosure() {
         let selectedTool = selectedClumpingTool()
-        clumpingToolDisclosureLabel.stringValue = selectedTool.importSheetDisclosure ?? ""
+        let binningNote = selectedTool == .trimGalore ? " It bins no quality scores, so Quality Binning is off." : ""
+        clumpingToolDisclosureLabel.stringValue = (selectedTool.importSheetDisclosure ?? "") + binningNote
+        updateFixedBinning()
         clumpingToolDisclosureLabel.isHidden = clumpifyCheckbox.state != .on || selectedTool.importSheetDisclosure == nil
         let shown = !clumpingToolDisclosureLabel.isHidden
         NSLayoutConstraint.deactivate([shown ? compressionBelowTool : compressionBelowDisclosure])
@@ -741,6 +743,20 @@ public final class FASTQImportConfigSheet: NSViewController {
         }
     }
 
+    /// A barcode recipe, the tiled protocol and Trim Galore keep every score, so the popup reads None and is off, and
+    /// the recipe's description or the Trim Galore note says so. Leaving them gives back the item it held (lane C2-ONTBIN,
+    /// lane L4, fix round 1 of lane F-TGCLUMP).
+    private func updateFixedBinning() {
+        let barcodeRecipe = recipeCheckbox.state == .on && selectedRecipeOption?.requiresBarcodeDefinition == true
+        let trimGalore = clumpifyCheckbox.state == .on && selectedClumpingTool() == .trimGalore
+        let fixedBinning = barcodeRecipe || trimGalore ? QualityBinningScheme.none : protocolControls.selected.qualityBinning
+        if (fixedBinning != nil) == binningPopup.isEnabled {
+            if fixedBinning != nil { binningIndexBeforeBarcodeRecipe = binningPopup.indexOfSelectedItem }
+            binningPopup.selectItem(at: fixedBinning.flatMap { Self.binningChoices.firstIndex(of: $0) } ?? binningIndexBeforeBarcodeRecipe)
+            binningPopup.isEnabled = fixedBinning == nil
+        }
+    }
+
     private func updateRecipeControls() {
         let showRecipe = recipeCheckbox.state == .on && !recipeOptions.isEmpty
         recipePopup.isHidden = !showRecipe
@@ -764,14 +780,7 @@ public final class FASTQImportConfigSheet: NSViewController {
             demultiplexFolderField.stringValue = Self.defaultDemultiplexFolderName(for: sourceURL)
         }
 
-        // A barcode recipe and the tiled protocol keep every score, so the popup reads None and is off, and the
-        // recipe's description says so. Leaving them gives back the item it held (lane C2-ONTBIN, lane L4).
-        let fixedBinning = requiresBarcodeDefinition ? QualityBinningScheme.none : protocolControls.selected.qualityBinning
-        if (fixedBinning != nil) == binningPopup.isEnabled {
-            if fixedBinning != nil { binningIndexBeforeBarcodeRecipe = binningPopup.indexOfSelectedItem }
-            binningPopup.selectItem(at: fixedBinning.flatMap { Self.binningChoices.firstIndex(of: $0) } ?? binningIndexBeforeBarcodeRecipe)
-            binningPopup.isEnabled = fixedBinning == nil
-        }
+        updateFixedBinning()
         if requiresBarcodeDefinition {
             barcodeDefinitionPopup.isEnabled = !barcodeDefinitionCandidates.isEmpty
             chooseBarcodeDefinitionButton.isEnabled = true

@@ -53,7 +53,7 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
     var optimizeStorage: Bool = false
 
     @Option(name: .customLong("clumping-tool"),
-            help: "Storage optimization tool for flattened per-barcode payloads: bbtools, trim-galore, auto or none. Any but none reorders the reads as --optimize-storage does. auto follows the platform rule, which reorders no ONT reads. trim-galore also performs adapter/quality filtering, removes short reads and bins no quality scores",
+            help: "Storage optimization tool for flattened per-barcode payloads: bbtools, trim-galore, auto or none. bbtools and trim-galore reorder the reads as --optimize-storage does and need --storage-mode flattened. auto follows the platform rule, which reorders no ONT reads, so it stores the reads as none does. trim-galore also performs adapter/quality filtering, removes short reads and bins no quality scores",
             transform: ImportCommand.FastqSubcommand.parseClumpingTool)
     var clumpingTool: ClumpingTool?
 
@@ -79,9 +79,16 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
             throw CLIError.inputFileNotFound(path: input)
         }
 
-        let cliArguments = cliArguments(inputURL: inputURL, outputURL: outputURL)
+        let cliArguments = replayArguments(inputURL: inputURL, outputURL: outputURL)
         let argv = [CLICommandIdentity.executableName, "fastq"] + cliArguments
         if FASTQBundle.isBundleURL(inputURL) {
+            // A bundle is copied as it is, so a request to reorder its reads is refused before any copy (fix round 1).
+            if optimizeStorage || storageOptimization.optimizeStorage {
+                throw ValidationError(
+                    "\(inputURL.lastPathComponent) is an existing FASTQ bundle, which import-ont copies as it is without "
+                        + "reordering its reads. Run the command again without --optimize-storage and --clumping-tool."
+                )
+            }
             let destinationBundleURL = FASTQBundleCopyImportWorkflow.resolvedDestinationBundleURL(
                 outputURL: outputURL,
                 sourceBundleURL: inputURL
@@ -191,7 +198,7 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                     "concurrency": .integer(4),
                     "storageMode": .string(ONTImportStorageMode.chunked.rawValue),
                     "optimizeStorage": .boolean(false),
-                    "clumpingTool": .string(ClumpingTool.bbtools.rawValue),
+                    "clumpingTool": .string(ClumpingTool.none.rawValue),
                     "qualityBinning": .string(IngestionPlatform.ont.defaultQualityBinning.rawValue),
                     "useVirtualConcatenation": .boolean(true)
                 ],
@@ -212,8 +219,8 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                 runtimeIdentity: ProvenanceRuntimeIdentity(appVersion: LungfishAppVersion.short)
             ),
             optimization: ONTImportWorkflow.OptimizationConfig(
-                optimizeStorage: storageOptimization.optimizeStorage,
-                clumpingTool: storageOptimization.clumpingTool,
+                optimizeStorage: requestedClumpingTool != ClumpingTool.none,
+                clumpingTool: requestedClumpingTool,
                 qualityBinning: qualityBinning,
                 threads: concurrency
             )
@@ -238,6 +245,11 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         }
         FileHandle.standardError.write(Data("Barcodes: \(result.bundleURLs.count)\n".utf8))
         FileHandle.standardError.write(Data("Total reads: \(result.totalReadCount)\n".utf8))
+        // Trim Galore removes reads, and the row and the summary say how many apart from the assignment (fix round 1).
+        let removed = workflowResult.readsRemovedByStorage.map { ", \($0) removed by Trim Galore" } ?? ""
+        if let count = workflowResult.readsRemovedByStorage {
+            FileHandle.standardError.write(Data("Reads removed by Trim Galore: \(count)\n".utf8))
+        }
         FileHandle.standardError.write(Data("Output: \(output)\n".utf8))
         FileHandle.standardError.write(Data("Time: \(String(format: "%.1f", result.wallClockSeconds))s\n".utf8))
 
@@ -247,11 +259,12 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         // The bundles in barcode order, so the window opens the first, with the words the row ended on.
         events.emitComplete(
             outputs: result.bundleURLs.map(\.path),
-            message: "\(result.bundleURLs.count) barcode bundles, \(result.totalReadCount) reads"
+            message: "\(result.bundleURLs.count) barcode bundles, \(result.totalReadCount) reads\(removed)"
         )
     }
 
-    private func cliArguments(inputURL: URL, outputURL: URL) -> [String] {
+    /// The command a record replays, with `import-ont` first. It names the storage that ran, so a run replays the same.
+    func replayArguments(inputURL: URL, outputURL: URL) -> [String] {
         var cliArguments = ["import-ont", inputURL.path, "--output", outputURL.path]
         if includeUnclassified {
             cliArguments.append("--include-unclassified")
@@ -277,11 +290,17 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         return cliArguments
     }
 
-    /// What the storage flags ask for. `--optimize-storage` alone keeps its meaning, BBTools clumpify, and
-    /// `--clumping-tool` names the tool, so any tool but `none` reorders the reads (lane F-TGCLUMP).
+    /// The tool the storage flags ask for. `--optimize-storage` alone keeps its meaning, BBTools clumpify, and
+    /// `--clumping-tool` names the tool (lane F-TGCLUMP). `none` when neither asks.
+    var requestedClumpingTool: ClumpingTool {
+        clumpingTool ?? (optimizeStorage ? .bbtools : ClumpingTool.none)
+    }
+
+    /// What the import runs: the requested tool with `auto` resolved for ONT reads, which reorders none, and whether
+    /// any tool reorders the reads (fix round 1, Codex S2). The workflow resolves it the same way.
     var storageOptimization: (optimizeStorage: Bool, clumpingTool: ClumpingTool) {
-        let tool = clumpingTool ?? (optimizeStorage ? .bbtools : ClumpingTool.none)
-        return (tool != ClumpingTool.none, tool)
+        let optimization = ONTImportWorkflow.OptimizationConfig(optimizeStorage: true, clumpingTool: requestedClumpingTool)
+        return (optimization.optimizeStorage, optimization.clumpingTool)
     }
 
     /// A tool that reorders reads needs flattened storage, and `--optimize-storage` cannot name `none`.

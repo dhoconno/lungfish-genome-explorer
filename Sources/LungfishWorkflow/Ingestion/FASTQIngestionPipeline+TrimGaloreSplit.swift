@@ -72,11 +72,22 @@ extension FASTQIngestionPipeline {
     static func trimGaloreIngestionError(_ error: PortableStorageError, heapGB: Int) -> FASTQIngestionError {
         guard case .storageFailed(let text) = error else { return error.ingestionError }
         guard trimGaloreRanOutOfMemory(text) else { return .trimGaloreFailed(text) }
+        // The words fit every route: a run folder rolls back every barcode, and only a FASTQ file import has the heap
+        // option, so the option is named with its route. At 1 GB no smaller value exists (fix round 1, SWIFT and Codex).
+        let advice = heapGB > 1
+            ? " For a FASTQ file import on the command line, import fastq --clumpify-heap-gb \(heapGB / 2) gives Trim Galore less memory."
+            : ""
         return .outOfMemory(
-            "Trim Galore ran out of memory with --memory \(heapGB)G, so this sample was not imported and its original "
-                + "files were kept. Close other apps or import fewer samples at a time, then import again. "
-                + "On the command line, import fastq --clumpify-heap-gb \(max(1, heapGB / 2)) gives Trim Galore less memory."
+            "Trim Galore ran out of memory with --memory \(heapGB)G, so these reads were not imported and the original "
+                + "files were kept. Close other apps or import fewer samples at a time, then import again." + advice
         )
+    }
+
+    /// The error a Trim Galore storage run ends with. A cancel stays a cancel and the import's own errors keep their
+    /// words, and any other error says Trim Galore failed (fix round 1, Codex S3).
+    static func trimGaloreRunError(_ error: Error) -> Error {
+        if error is CancellationError || error is FASTQIngestionError { return error }
+        return FASTQIngestionError.trimGaloreFailed(error.localizedDescription)
     }
 
     /// Whether Trim Galore's last words say it could not get memory: Rust's allocation failure, or the system's.

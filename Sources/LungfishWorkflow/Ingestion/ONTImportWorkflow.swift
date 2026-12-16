@@ -33,9 +33,13 @@ public struct ONTImportWorkflow: Sendable {
     }
 
     public struct OptimizationConfig: Sendable {
+        /// Whether a storage tool runs on each bundle, decided once `auto` is resolved for ONT reads, so `auto` that
+        /// resolves to no tool stores what `none` stores (fix round 1 of lane F-TGCLUMP, Codex S2).
         public let optimizeStorage: Bool
         /// The tool Optimize Storage asks for. BBTools clumpify unless the caller names another, which is what
-        /// `--optimize-storage` alone has always run (lane F-TGCLUMP).
+        /// `--optimize-storage` alone has always run (lane F-TGCLUMP). `none` when nothing is asked.
+        public let requestedClumpingTool: ClumpingTool
+        /// The tool that runs on each bundle. `auto` follows the platform rule for ONT reads, which clumps nothing.
         public let clumpingTool: ClumpingTool
         public let qualityBinning: QualityBinningScheme
         public let threads: Int
@@ -48,15 +52,13 @@ public struct ONTImportWorkflow: Sendable {
             qualityBinning: QualityBinningScheme = IngestionPlatform.ont.defaultQualityBinning,
             threads: Int = 4
         ) {
-            self.optimizeStorage = optimizeStorage
-            self.clumpingTool = optimizeStorage ? clumpingTool : .none
+            let requested = optimizeStorage ? clumpingTool : ClumpingTool.none
+            let resolved = requested == .auto ? ClumpingTool.automaticChoice(for: .oxfordNanopore).tool : requested
+            self.requestedClumpingTool = requested
+            self.clumpingTool = resolved
+            self.optimizeStorage = resolved != ClumpingTool.none
             self.qualityBinning = qualityBinning
             self.threads = threads
-        }
-
-        /// The tool that runs on each bundle. `auto` follows the platform rule for ONT reads, which clumps nothing.
-        public var resolvedClumpingTool: ClumpingTool {
-            clumpingTool == .auto ? ClumpingTool.automaticChoice(for: .oxfordNanopore).tool : clumpingTool
         }
     }
 
@@ -110,12 +112,16 @@ public struct ONTImportWorkflow: Sendable {
         public let importResult: ONTImportResult
         public let provenanceEnvelope: ProvenanceEnvelope
         public let provenanceURLs: [URL]
+        /// The reads the storage tool removed across every bundle, Trim Galore's. Nil when the tool keeps every read.
+        public let readsRemovedByStorage: Int?
 
         public init(
             importResult: ONTImportResult,
             provenanceEnvelope: ProvenanceEnvelope,
-            provenanceURLs: [URL]
+            provenanceURLs: [URL],
+            readsRemovedByStorage: Int? = nil
         ) {
+            self.readsRemovedByStorage = readsRemovedByStorage
             self.importResult = importResult
             self.provenanceEnvelope = provenanceEnvelope
             self.provenanceURLs = provenanceURLs
@@ -135,17 +141,6 @@ public struct ONTImportWorkflow: Sendable {
     private let importer: ONTDirectoryImporter
     private let provenanceWriter: LayoutAwareProvenanceWriterClosure
     private let optimizationRunner: OptimizationRunnerClosure
-
-    private struct RollbackPlan {
-        let outputDirectory: URL
-        let stagingOutputDirectory: URL
-        let outputDirectoryExisted: Bool
-        let bundleURLs: [URL]
-        let metadataURLs: [URL]
-        let preexistingOutputPaths: Set<String>
-        let manifestURL: URL
-        let provenanceURL: URL
-    }
 
     public init(
         importer: ONTDirectoryImporter = ONTDirectoryImporter(),
@@ -216,19 +211,19 @@ public struct ONTImportWorkflow: Sendable {
         let stagingConfig = stagedConfig(from: config, outputDirectory: rollbackPlan.stagingOutputDirectory)
         let stagedImportResult: ONTImportResult
         let stagedOptimizationStepsByBundle: [String: [ProvenanceStep]]
+        let storage: StorageAccounting?
         do {
             let ordered = ChunkBinningProgress(storageMode: config.storageMode, optimization: optimization, report: progress)
-            let importedBeforeStorage = try await importer.importDirectory(config: stagingConfig, progress: { ordered.importer($0, $1) })
+            stagedImportResult = try await importer.importDirectory(config: stagingConfig, progress: { ordered.importer($0, $1) })
             stagedOptimizationStepsByBundle = try await optimizeImportedBundlesIfNeeded(
-                bundleURLs: importedBeforeStorage.bundleURLs,
+                bundleURLs: stagedImportResult.bundleURLs,
                 config: stagingConfig,
                 optimization: optimization,
                 progress: { ordered.binning($0, $1) }
             )
-            // Trim Galore removes reads, so the manifest counts the reads each bundle stores after it ran.
-            stagedImportResult = optimization.resolvedClumpingTool == .trimGalore
-                ? try Self.countingStoredReads(of: importedBeforeStorage, in: stagingConfig.outputDirectory)
-                : importedBeforeStorage
+            // Trim Galore removes reads. The manifest keeps the reads each barcode was assigned, and the record names
+            // the reads each bundle stores, measured again and stored before anything is published (fix round 1).
+            storage = optimization.clumpingTool == .trimGalore ? try await Self.storageAccounting(of: stagedImportResult) : nil
             ordered.finish()
         } catch {
             rollback(rollbackPlan)
@@ -236,8 +231,10 @@ public struct ONTImportWorkflow: Sendable {
         }
         let completedAt = runClock.now
 
+        var published: [URL] = []
         do {
             _ = try writeImportProvenance(
+                storage: storage,
                 config: stagingConfig,
                 context: context,
                 optimization: optimization,
@@ -250,7 +247,7 @@ public struct ONTImportWorkflow: Sendable {
                 completedAt: completedAt
             )
 
-            try publishStagedOutputs(rollbackPlan)
+            try publishStagedOutputs(rollbackPlan, published: &published)
 
             let finalImportResult = finalImportResult(
                 from: stagedImportResult,
@@ -262,6 +259,7 @@ public struct ONTImportWorkflow: Sendable {
                 to: finalImportResult.bundleURLs
             )
             let finalProvenance = try writeImportProvenance(
+                storage: storage,
                 config: config,
                 context: context,
                 optimization: optimization,
@@ -277,15 +275,17 @@ public struct ONTImportWorkflow: Sendable {
             return Result(
                 importResult: finalImportResult,
                 provenanceEnvelope: finalProvenance.envelope,
-                provenanceURLs: finalProvenance.urls
+                provenanceURLs: finalProvenance.urls,
+                readsRemovedByStorage: storage?.totalRemoved
             )
         } catch {
-            rollback(rollbackPlan)
+            rollback(rollbackPlan, published: published)
             throw error
         }
     }
 
     private func writeImportProvenance(
+        storage: StorageAccounting?,
         config: ONTImportConfig,
         context: CommandContext,
         optimization: OptimizationConfig,
@@ -305,6 +305,7 @@ public struct ONTImportWorkflow: Sendable {
             bundleURLs: importResult.bundleURLs
         )
         let parentEnvelope = try provenanceEnvelope(
+            storage: storage,
             context: context,
             config: config,
             optimization: optimization,
@@ -332,6 +333,7 @@ public struct ONTImportWorkflow: Sendable {
             let bundleKey = canonicalURL(bundleURL).path
             let childOutputDescriptors = importedOutputDescriptorsByBundle[bundleKey] ?? []
             let childEnvelope = try provenanceEnvelope(
+                storage: storage,
                 context: context,
                 config: config,
                 optimization: optimization,
@@ -361,6 +363,7 @@ public struct ONTImportWorkflow: Sendable {
     }
 
     private func provenanceEnvelope(
+        storage: StorageAccounting?,
         context: CommandContext,
         config: ONTImportConfig,
         optimization: OptimizationConfig,
@@ -391,8 +394,9 @@ public struct ONTImportWorkflow: Sendable {
         resolved["concurrency"] = .integer(config.maxConcurrentBarcodes)
         resolved["storageMode"] = .string(config.storageMode.rawValue)
         resolved["optimizeStorage"] = .boolean(optimization.optimizeStorage)
-        resolved["clumpingTool"] = .string(optimization.clumpingTool.rawValue)
-        resolved["resolvedClumpingTool"] = .string(optimization.resolvedClumpingTool.rawValue)
+        resolved["clumpingTool"] = .string(optimization.requestedClumpingTool.rawValue)
+        resolved["resolvedClumpingTool"] = .string(optimization.clumpingTool.rawValue)
+        storage?.record(into: &resolved, bundleName: bundleURL?.lastPathComponent)
         resolved["qualityBinning"] = .string(optimization.qualityBinning.rawValue)
         resolved["qualityBinningApplied"] = .boolean(Self.appliesQualityBinning(storageMode: config.storageMode, optimization: optimization))
         resolved["useVirtualConcatenation"] = .boolean(config.useVirtualConcatenation)
@@ -516,26 +520,6 @@ public struct ONTImportWorkflow: Sendable {
         )
     }
 
-    private func publishStagedOutputs(_ plan: RollbackPlan) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: plan.outputDirectory, withIntermediateDirectories: true)
-        let stagedArtifacts = try fm.contentsOfDirectory(
-            at: plan.stagingOutputDirectory,
-            includingPropertiesForKeys: nil,
-            options: []
-        )
-
-        for stagedURL in stagedArtifacts {
-            let finalURL = plan.outputDirectory.appendingPathComponent(stagedURL.lastPathComponent)
-            if fm.fileExists(atPath: finalURL.path) {
-                throw ImportError.outputAlreadyExists([finalURL.path])
-            }
-            try fm.moveItem(at: stagedURL, to: finalURL)
-        }
-
-        try? fm.removeItem(at: plan.stagingOutputDirectory)
-    }
-
     private func optimizeImportedBundlesIfNeeded(
         bundleURLs: [URL],
         config: ONTImportConfig,
@@ -572,9 +556,9 @@ public struct ONTImportWorkflow: Sendable {
                     progress(bundleProgress, "\(bundleURL.deletingPathExtension().lastPathComponent): \(message)")
                 }
             )
-            // Binning rewrites the scores and Trim Galore trims and removes reads, so either is measured again.
-            if Self.appliesQualityBinning(storageMode: config.storageMode, optimization: optimization)
-                || optimization.resolvedClumpingTool == .trimGalore {
+            // Binning rewrites the scores, so they are measured again. Trim Galore's bundles are measured by
+            // `storageAccounting(of:)`, which stores what it measures or fails.
+            if Self.appliesQualityBinning(storageMode: config.storageMode, optimization: optimization) {
                 progress(
                     (Double(index) + 1.0) / Double(max(1, bundleURLs.count)),
                     "\(bundleURL.deletingPathExtension().lastPathComponent): measuring reads"
@@ -707,76 +691,4 @@ public struct ONTImportWorkflow: Sendable {
         return .unknown
     }
 
-    private func makeRollbackPlan(outputDirectory: URL, plannedBundleURLs: [URL]) -> RollbackPlan {
-        let fm = FileManager.default
-        let stagingOutputDirectory = stagingOutputDirectory(for: outputDirectory)
-        let manifestURL = outputDirectory.appendingPathComponent(DemultiplexManifest.filename)
-        let provenanceURL = outputDirectory.appendingPathComponent(ProvenanceWriter.provenanceFilename)
-        let metadataURLs = plannedBundleURLs.map(FASTQMetadataStore.metadataURL(for:))
-        let outputDirectoryExisted = fm.fileExists(atPath: outputDirectory.path)
-        var preexistingOutputPaths = Set<String>()
-        for url in plannedBundleURLs + metadataURLs + [manifestURL, provenanceURL]
-            where fm.fileExists(atPath: url.path) {
-            preexistingOutputPaths.insert(outputPathKey(url))
-        }
-
-        return RollbackPlan(
-            outputDirectory: outputDirectory,
-            stagingOutputDirectory: stagingOutputDirectory,
-            outputDirectoryExisted: outputDirectoryExisted,
-            bundleURLs: plannedBundleURLs,
-            metadataURLs: metadataURLs,
-            preexistingOutputPaths: preexistingOutputPaths,
-            manifestURL: manifestURL,
-            provenanceURL: provenanceURL
-        )
-    }
-
-    private func stagingOutputDirectory(for outputDirectory: URL) -> URL {
-        outputDirectory
-            .deletingLastPathComponent()
-            .appendingPathComponent(
-                ".\(outputDirectory.lastPathComponent).ont-import-staging-\(UUID().uuidString)",
-                isDirectory: true
-            )
-    }
-
-    private func preflightOutputs(_ plan: RollbackPlan) throws {
-        let conflicts = (plan.bundleURLs + plan.metadataURLs + [plan.manifestURL, plan.provenanceURL])
-            .filter { plan.preexistingOutputPaths.contains(outputPathKey($0)) }
-            .map { $0.path }
-            .sorted()
-        guard conflicts.isEmpty else {
-            throw ImportError.outputAlreadyExists(conflicts)
-        }
-    }
-
-    private func rollback(
-        _ plan: RollbackPlan,
-        additionalBundleURLs: [URL] = []
-    ) {
-        let fm = FileManager.default
-        let bundleURLs = (plan.bundleURLs + additionalBundleURLs).reduce(into: [String: URL]()) { result, url in
-            result[outputPathKey(url)] = url
-        }
-
-        for (path, bundleURL) in bundleURLs where !plan.preexistingOutputPaths.contains(path) {
-            try? fm.removeItem(at: bundleURL)
-        }
-        for url in plan.metadataURLs + [plan.manifestURL, plan.provenanceURL]
-            where !plan.preexistingOutputPaths.contains(outputPathKey(url)) {
-            try? fm.removeItem(at: url)
-        }
-        try? fm.removeItem(at: plan.stagingOutputDirectory)
-
-        if !plan.outputDirectoryExisted,
-           let contents = try? fm.contentsOfDirectory(atPath: plan.outputDirectory.path),
-           contents.isEmpty {
-            try? fm.removeItem(at: plan.outputDirectory)
-        }
-    }
-
-    private func outputPathKey(_ url: URL) -> String {
-        url.standardizedFileURL.path
-    }
 }

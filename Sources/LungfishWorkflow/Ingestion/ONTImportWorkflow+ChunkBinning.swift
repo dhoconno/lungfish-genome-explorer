@@ -15,7 +15,7 @@ extension ONTImportWorkflow {
     /// every score, and so does Trim Galore, which bins nothing (lane F-TGCLUMP).
     static func appliesQualityBinning(storageMode: ONTImportStorageMode, optimization: OptimizationConfig) -> Bool {
         guard optimization.qualityBinning != .none else { return false }
-        return optimization.optimizeStorage ? optimization.resolvedClumpingTool != .trimGalore : storageMode == .chunked
+        return optimization.optimizeStorage ? optimization.clumpingTool != .trimGalore : storageMode == .chunked
     }
 
     /// Bins every chunk of each chunked bundle and rebuilds the bundle's preview from the binned chunks.
@@ -81,11 +81,12 @@ extension ONTImportWorkflow {
     }
 }
 
-/// Keeps a chunked import's progress in order when its chunks are binned after the importer ends. The importer takes
-/// the first 80 percent of the bar and the binning the rest. The importer's last word, such as
-/// "Import complete (5 reads, 0.4s)", is held back and said once by `finish()` after the binning succeeds, so it is
-/// the row's last detail and a failed or cancelled binning never says complete. Any other import reports as the
-/// importer and Optimize Storage say.
+/// Keeps an import's progress in order when a step runs after the importer ends: the binning of a chunked import's
+/// chunks, or Optimize Storage and the recount after it. The importer takes the first 80 percent of the bar and the
+/// later step the rest. The importer's last word, such as "Import complete (5 reads, 0.4s)", is held back and said
+/// once by `finish()` after that step succeeds, so it is the row's last detail and a failed or cancelled step never
+/// says complete (Optimize Storage since fix round 1 of lane F-TGCLUMP, Codex S3). Any other import reports as the
+/// importer says.
 struct ChunkBinningProgress: Sendable {
     private static let importShare = 0.8
     private let binsChunks: Bool
@@ -97,8 +98,8 @@ struct ChunkBinningProgress: Sendable {
         optimization: ONTImportWorkflow.OptimizationConfig,
         report: @escaping @Sendable (Double, String) -> Void
     ) {
-        binsChunks = !optimization.optimizeStorage
-            && ONTImportWorkflow.appliesQualityBinning(storageMode: storageMode, optimization: optimization)
+        binsChunks = optimization.optimizeStorage
+            || ONTImportWorkflow.appliesQualityBinning(storageMode: storageMode, optimization: optimization)
         self.report = report
     }
 

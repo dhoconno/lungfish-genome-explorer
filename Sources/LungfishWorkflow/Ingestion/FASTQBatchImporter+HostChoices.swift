@@ -14,7 +14,10 @@ extension FASTQBatchImporter {
     /// `auto` reads no input size and compares no threshold, as a plan has none, so `clumpingEstimatedInputBytes` and
     /// `clumpingThresholdBytes` are null for it, and `clumpingResolutionReason` is the plan's sentence. A named tool keeps
     /// the size measured on this Mac. `qualityBinningSource` says whether the binning came from the option, the recipe or
-    /// the default (lane C2-BINNING).
+    /// the default (lane C2-BINNING). `qualityBinning` keeps the option's value, so the replayed flag and the record
+    /// agree, and `qualityBinningApplied` says whether the stored reads received it, false after Trim Galore, which bins
+    /// nothing, as the ONT record says (fix round 1 of lane F-TGCLUMP, Codex S2). `clumpifyHeapGB` is the heap clumpify
+    /// ran with or Trim Galore's `--memory`, null when neither ran.
     static func hostChoiceParameters(
         config: ImportConfig,
         ingestionResult: FASTQIngestionResult
@@ -31,6 +34,7 @@ extension FASTQBatchImporter {
             "clumpingPlanHeapBytes": .integer(Int(resolution.clumpifyHeapBytes)),
             "resolvedClumpingToolSource": .string(resolution.resolvedSource.rawValue),
             "qualityBinningSource": .string(config.qualityBinningSource.rawValue),
+            "qualityBinningApplied": .boolean(ingestionResult.qualityBinning != .none),
             "clumpingEstimatedInputBytes": resolution.estimatedInputBytes.map { ParameterValue.integer(Int($0)) } ?? .null,
             "clumpingPhysicalMemoryBytes": .integer(Int(resolution.physicalMemoryBytes)),
             "clumpingThresholdBytes": resolution.thresholdBytes.map { ParameterValue.integer(Int($0)) } ?? .null,
