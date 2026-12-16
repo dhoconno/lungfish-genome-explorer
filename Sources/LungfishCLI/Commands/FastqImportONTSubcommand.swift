@@ -49,11 +49,16 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
     var storageMode: ONTImportStorageMode = .chunked
 
     @Flag(name: .customLong("optimize-storage"),
-          help: "Run clumpify on flattened per-barcode FASTQ payloads to improve compression")
+          help: "Reorder flattened per-barcode FASTQ payloads to improve compression, with BBTools clumpify unless --clumping-tool names another tool")
     var optimizeStorage: Bool = false
 
+    @Option(name: .customLong("clumping-tool"),
+            help: "Storage optimization tool for flattened per-barcode payloads: bbtools, trim-galore, auto or none. Any but none reorders the reads as --optimize-storage does. auto follows the platform rule, which reorders no ONT reads. trim-galore also performs adapter/quality filtering, removes short reads and bins no quality scores",
+            transform: ImportCommand.FastqSubcommand.parseClumpingTool)
+    var clumpingTool: ClumpingTool?
+
     @Option(name: .customLong("quality-binning"),
-            help: "Quality binning: fiveStep (8 quality levels, keeps every Q10, Q20 and Q30 count), illumina4 (7 quality levels, to replay older imports), eightLevel (~21 quality levels) or none, which keeps every score. A chunked import bins each chunk with reformat.sh and --optimize-storage bins with clumpify. Binning is lossy.")
+            help: "Quality binning: fiveStep (8 quality levels, keeps every Q10, Q20 and Q30 count), illumina4 (7 quality levels, to replay older imports), eightLevel (~21 quality levels) or none, which keeps every score. A chunked import bins each chunk with reformat.sh and --optimize-storage bins with clumpify, while trim-galore bins nothing. Binning is lossy.")
     var qualityBinning: QualityBinningScheme = IngestionPlatform.ont.defaultQualityBinning
 
     @OptionGroup var globalOptions: GlobalOptions
@@ -65,9 +70,7 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         guard concurrency >= 1 else {
             throw ValidationError("Concurrency must be at least 1 (got \(concurrency))")
         }
-        if optimizeStorage && storageMode != .flattened {
-            throw ValidationError("--optimize-storage requires --storage-mode flattened")
-        }
+        try validateStorageOptions()
 
         let inputURL = URL(fileURLWithPath: input)
         let outputURL = URL(fileURLWithPath: output)
@@ -180,6 +183,7 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                     "concurrency": .integer(concurrency),
                     "storageMode": .string(storageMode.rawValue),
                     "optimizeStorage": .boolean(optimizeStorage),
+                    "clumpingTool": clumpingTool.map { ParameterValue.string($0.rawValue) } ?? .null,
                     "qualityBinning": .string(qualityBinning.rawValue)
                 ],
                 defaultOptions: [
@@ -187,6 +191,7 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                     "concurrency": .integer(4),
                     "storageMode": .string(ONTImportStorageMode.chunked.rawValue),
                     "optimizeStorage": .boolean(false),
+                    "clumpingTool": .string(ClumpingTool.bbtools.rawValue),
                     "qualityBinning": .string(IngestionPlatform.ont.defaultQualityBinning.rawValue),
                     "useVirtualConcatenation": .boolean(true)
                 ],
@@ -196,7 +201,8 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                     "includeUnclassified": .boolean(includeUnclassified),
                     "concurrency": .integer(concurrency),
                     "storageMode": .string(storageMode.rawValue),
-                    "optimizeStorage": .boolean(optimizeStorage),
+                    "optimizeStorage": .boolean(storageOptimization.optimizeStorage),
+                    "clumpingTool": .string(storageOptimization.clumpingTool.rawValue),
                     "qualityBinning": .string(qualityBinning.rawValue),
                     "useVirtualConcatenation": .boolean(storageMode.usesVirtualConcatenation),
                     "caller": .string("cli"),
@@ -206,7 +212,8 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
                 runtimeIdentity: ProvenanceRuntimeIdentity(appVersion: LungfishAppVersion.short)
             ),
             optimization: ONTImportWorkflow.OptimizationConfig(
-                optimizeStorage: optimizeStorage,
+                optimizeStorage: storageOptimization.optimizeStorage,
+                clumpingTool: storageOptimization.clumpingTool,
                 qualityBinning: qualityBinning,
                 threads: concurrency
             )
@@ -255,8 +262,10 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
         if storageMode != .chunked {
             cliArguments += ["--storage-mode", storageMode.rawValue]
         }
-        if optimizeStorage {
-            cliArguments.append("--optimize-storage")
+        // The tool is named whenever the reads are reordered, so the record replays the tool that ran (lane F-TGCLUMP).
+        let storage = storageOptimization
+        if storage.optimizeStorage {
+            cliArguments += ["--optimize-storage", "--clumping-tool", storage.clumpingTool.rawValue]
         }
         // The binning is always named, so the record replays the same whatever the default is (lane C2-BINNING).
         cliArguments += ["--quality-binning", qualityBinning.rawValue]
@@ -266,5 +275,24 @@ struct FastqImportONTSubcommand: AsyncParsableCommand {
             cliArguments += ["--format", "json"]
         }
         return cliArguments
+    }
+
+    /// What the storage flags ask for. `--optimize-storage` alone keeps its meaning, BBTools clumpify, and
+    /// `--clumping-tool` names the tool, so any tool but `none` reorders the reads (lane F-TGCLUMP).
+    var storageOptimization: (optimizeStorage: Bool, clumpingTool: ClumpingTool) {
+        let tool = clumpingTool ?? (optimizeStorage ? .bbtools : ClumpingTool.none)
+        return (tool != ClumpingTool.none, tool)
+    }
+
+    /// A tool that reorders reads needs flattened storage, and `--optimize-storage` cannot name `none`.
+    private func validateStorageOptions() throws {
+        if optimizeStorage, clumpingTool == ClumpingTool.none {
+            throw ValidationError("--optimize-storage reorders the reads, so it cannot run with --clumping-tool none")
+        }
+        guard storageOptimization.optimizeStorage, storageMode != .flattened else { return }
+        if let clumpingTool {
+            throw ValidationError("--clumping-tool \(clumpingTool.rawValue) requires --storage-mode flattened")
+        }
+        throw ValidationError("--optimize-storage requires --storage-mode flattened")
     }
 }

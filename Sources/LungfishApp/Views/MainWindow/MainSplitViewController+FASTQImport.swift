@@ -597,7 +597,7 @@ extension MainSplitViewController {
                             projectURL: projectURL,
                             includeUnclassified: false,
                             storageMode: optimizeStorage ? .flattened : .chunked,
-                            optimizeStorage: optimizeStorage,
+                            optimizeStorage: optimizeStorage, clumpingTool: config.clumpingTool,
                             qualityBinning: config.qualityBinning,
                             viewerController: viewerController,
                             requestID: requestID
@@ -927,7 +927,7 @@ extension MainSplitViewController {
         sourceURL: URL, projectURL: URL,
         includeUnclassified: Bool,
         storageMode: ONTImportStorageMode,
-        optimizeStorage: Bool,
+        optimizeStorage: Bool, clumpingTool: ClumpingTool = .bbtools,
         qualityBinning: QualityBinningScheme,
         viewerController: ViewerViewController, requestID: String?
     ) {
@@ -944,7 +944,7 @@ extension MainSplitViewController {
                     projectURL: projectURL,
                     includeUnclassified: includeUnclassified,
                     storageMode: storageMode,
-                    optimizeStorage: optimizeStorage,
+                    optimizeStorage: optimizeStorage, clumpingTool: clumpingTool,
                     qualityBinning: qualityBinning,
                     routeContext: routeContext
                 )

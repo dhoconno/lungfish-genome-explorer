@@ -41,7 +41,7 @@ public struct FASTQIngestionResult: Sendable {
     public let processingCommandLine: String?
     /// Provenance records for external tool steps run by this pipeline.
     public let provenanceSteps: [StepExecution]
-    /// The Java heap clumpify ran with, in GB, nil when clumpify did not run.
+    /// The Java heap clumpify ran with, or Trim Galore's `--memory`, in GB. Nil when neither ran.
     public let clumpifyHeapGB: Int?
     /// The reads Trim Galore removed while it stored the file, from its trimming reports. Nil for every other
     /// tool, which keeps every read.
@@ -102,6 +102,8 @@ public enum FASTQIngestionError: Error, LocalizedError {
     case inputFileNotFound(URL)
     case pairedEndRequiresTwoFiles
     case clumpifyFailed(String)
+    /// The Trim Galore storage route failed. Its words name Trim Galore, never Clumpify (lane F-TGCLUMP).
+    case trimGaloreFailed(String)
     case qualityBinningFailed(String)
     case pairedOutputVerificationFailed(String)
     case compressionFailed(String)
@@ -121,6 +123,8 @@ public enum FASTQIngestionError: Error, LocalizedError {
             return "Paired-end mode requires exactly 2 input files (R1 and R2)"
         case .clumpifyFailed(let msg):
             return "Clumpify failed: \(msg)"
+        case .trimGaloreFailed(let msg):
+            return "Trim Galore failed: \(msg)"
         case .qualityBinningFailed(let msg):
             return "Quality binning failed: \(msg)"
         case .pairedOutputVerificationFailed(let msg):
@@ -194,8 +198,9 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
         }
         var clumpifyHeapGB: Int?
         let estimatedInputBytes = Self.estimatedUncompressedInputBytes(for: config.inputFiles)
-        let clumpingResolution = suppliedClumpingResolution
-            ?? config.clumpingTool.resolve(estimatedInputBytes: estimatedInputBytes, pinnedHeapGB: config.clumpifyHeapGB)
+        let clumpingResolution = suppliedClumpingResolution ?? config.clumpingTool.resolve(
+            estimatedInputBytes: estimatedInputBytes, pinnedHeapGB: config.clumpifyHeapGB, platform: config.platform
+        )
         precondition(
             clumpingResolution.requested == config.clumpingTool,
             "Clumping resolution must preserve the requested tool"
@@ -275,7 +280,7 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
             progress(0.0, "Sorting reads by k-mer similarity...")
             // Heap sizing lives in ManagedJavaHeapPolicy so an import never plans to use memory a
             // concurrently running classifier already holds, unless --clumpify-heap-gb pins it.
-            let heapGB = config.clumpifyHeapGB ?? ManagedJavaHeapPolicy.heapGB(minimumGB: 4)
+            let heapGB = Self.storageHeapGB(pinned: config.clumpifyHeapGB)
             clumpifyHeapGB = heapGB
             do {
                 let record = try await clumpify(
@@ -298,9 +303,13 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
             }
         case .trimGalore:
             progress(0.0, "Optimizing reads with Trim Galore...")
+            // Trim Galore's --memory is sized as the clumpify heap is, and the record names it (lane F-TGCLUMP).
+            let heapGB = Self.storageHeapGB(pinned: config.clumpifyHeapGB)
+            clumpifyHeapGB = heapGB
             do {
                 let record = try await trimGaloreClumpify(
                     config: config,
+                    heapGB: heapGB,
                     outputFile: outputFile,
                     progress: { fraction, msg in
                         progress(fraction * 0.5, msg)
@@ -312,7 +321,7 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
                 readsRemovedByStorage = record.readsRemovedByStorage
                 wasClumpified = true
             } catch {
-                throw (error as? FASTQIngestionError) ?? FASTQIngestionError.clumpifyFailed(error.localizedDescription)
+                throw (error as? FASTQIngestionError) ?? FASTQIngestionError.trimGaloreFailed(error.localizedDescription)
             }
         case .auto:
             preconditionFailure("ClumpingTool.auto must resolve to a concrete tool")
@@ -391,7 +400,8 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
         return FASTQIngestionResult(
             outputFile: compressedFile,
             wasClumpified: wasClumpified,
-            qualityBinning: config.qualityBinning,
+            // The binning that ran: Trim Galore bins no score, so its record names none (lane F-TGCLUMP).
+            qualityBinning: clumpingResolution.resolved == .trimGalore ? .none : config.qualityBinning,
             originalFilenames: originalFilenames,
             originalSizeBytes: originalSize,
             finalSizeBytes: finalSize,
@@ -807,26 +817,6 @@ public final class FASTQIngestionPipeline: @unchecked Sendable {
     /// ``PortableStoragePlan/estimatedUncompressedInputBytes(for:)``.
     public static func estimatedUncompressedInputBytes(for urls: [URL]) -> Int64 {
         PortableStoragePlan.estimatedUncompressedInputBytes(for: urls)
-    }
-
-    /// ``PortableStoragePlan/trimGaloreClumpifyArguments(inputFiles:outputDirectory:paired:threads:compressionLevel:memoryBytes:)``
-    /// with `--paired` for a paired-end import.
-    public static func trimGaloreClumpifyArguments(
-        inputFiles: [URL],
-        outputDirectory: URL,
-        pairingMode: FASTQIngestionConfig.PairingMode,
-        threads: Int,
-        compressionLevel: CompressionLevel,
-        memoryBytes: Int64
-    ) -> [String] {
-        PortableStoragePlan.trimGaloreClumpifyArguments(
-            inputFiles: inputFiles,
-            outputDirectory: outputDirectory,
-            paired: pairingMode == .pairedEnd,
-            threads: threads,
-            compressionLevel: compressionLevel.zlValue,
-            memoryBytes: memoryBytes
-        )
     }
 
     /// ``PortableStoragePlan/isGzipCompressed(_:)``.

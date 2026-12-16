@@ -56,6 +56,7 @@ public final class ONTImportOperationCoordinator {
         concurrency: Int = 4,
         storageMode: ONTImportStorageMode = .chunked,
         optimizeStorage: Bool = false,
+        clumpingTool: ClumpingTool = .bbtools,
         qualityBinning: QualityBinningScheme = IngestionPlatform.ont.defaultQualityBinning,
         routeContext: OperationRouteContext?
     ) async throws -> (bundleURLs: [URL], detail: String) {
@@ -72,6 +73,7 @@ public final class ONTImportOperationCoordinator {
             concurrency: concurrency,
             storageMode: storageMode,
             optimizeStorage: optimizeStorage,
+            clumpingTool: clumpingTool,
             qualityBinning: qualityBinning
         ) + ["--format", "json"]
         let cliCommand = OperationCenter.buildCLICommand(
@@ -248,6 +250,7 @@ public final class ONTImportOperationCoordinator {
         concurrency: Int,
         storageMode: ONTImportStorageMode = .chunked,
         optimizeStorage: Bool = false,
+        clumpingTool: ClumpingTool = .bbtools,
         qualityBinning: QualityBinningScheme = IngestionPlatform.ont.defaultQualityBinning
     ) -> [String] {
         var args = [
@@ -263,8 +266,9 @@ public final class ONTImportOperationCoordinator {
         if storageMode != .chunked {
             args += ["--storage-mode", storageMode.rawValue]
         }
+        // The sheet's Compression Tool is named, so the command runs the tool the person chose (lane F-TGCLUMP).
         if optimizeStorage {
-            args.append("--optimize-storage")
+            args += ["--optimize-storage", "--clumping-tool", clumpingTool.rawValue]
         }
         // The binning is always named, as the command records it (lane C2-BINNING).
         args += ["--quality-binning", qualityBinning.rawValue]

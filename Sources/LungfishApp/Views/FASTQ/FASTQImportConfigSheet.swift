@@ -90,6 +90,9 @@ public final class FASTQImportConfigSheet: NSViewController {
     private var pairingProposalTask: Task<Void, Never>?
     /// Set once the user picks a Platform item. Until then the import runs with `--platform auto`.
     private var platformChosenByUser = false
+    /// Set once the user ticks Optimize Storage or picks a Compression Tool. From then on a Platform change keeps
+    /// both, so a tool the person chose survives it (lane F-TGCLUMP). Until then both follow the platform's default.
+    private var storageChosenByUser = false
     /// The binning item a barcode recipe replaced with None, given back when the recipe is left.
     private var binningIndexBeforeBarcodeRecipe = 0
     /// The platform whose default the binning popup was given. A platform change moves only that default (BIO-BIN).
@@ -473,26 +476,6 @@ public final class FASTQImportConfigSheet: NSViewController {
 
     // MARK: - Summary
 
-    /// Summary for runs that are about to be downloaded, whose files do not exist
-    /// locally yet. `knownDownloadBytes` is the size the archive reports, when known.
-    nonisolated static func downloadSummary(pairs: [FASTQFilePair], knownDownloadBytes: Int64?) -> String {
-        let sizeLine = "Download size: " + (knownDownloadBytes.map { LungfishFormatters.formatBytes($0) } ?? "shown when the download starts")
-        if pairs.count == 1 {
-            let pair = pairs[0]
-            if pair.r2 != nil {
-                return "\(pair.summaryFileLines)\n\(sizeLine)"
-            }
-            return "\(pair.r1.lastPathComponent)\n\(sizeLine)"
-        }
-        let pairedCount = pairs.filter(\.isPaired).count
-        let singleCount = pairs.count - pairedCount
-        var lines = ["\(pairs.count) runs selected"]
-        if pairedCount > 0 { lines.append("  \(pairedCount) paired-end") }
-        if singleCount > 0 { lines.append("  \(singleCount) single-end") }
-        lines.append(sizeLine)
-        return lines.joined(separator: "\n")
-    }
-
     private func updateSummary() {
         if let summaryOverride {
             summaryLabel.stringValue = summaryOverride
@@ -585,8 +568,10 @@ public final class FASTQImportConfigSheet: NSViewController {
             binningPopup.selectItem(at: defaultBinningIndex(for: selectedPlatform()))
         }
         binningDefaultPlatform = selectedPlatform()
-        clumpifyCheckbox.state = defaultOptimizeStorage(for: selectedPlatform()) ? .on : .off
-        selectClumpingTool(defaultClumpingTool())
+        if !storageChosenByUser {
+            clumpifyCheckbox.state = defaultOptimizeStorage(for: selectedPlatform()) ? .on : .off
+            selectClumpingTool(defaultClumpingTool())
+        }
         updateClumpingToolControls()
         updatePairingControlsForSelectedPlatform()
     }
@@ -608,10 +593,12 @@ public final class FASTQImportConfigSheet: NSViewController {
     }
 
     @objc private func clumpifyToggled(_ sender: Any) {
+        storageChosenByUser = true
         updateClumpingToolControls()
     }
 
     @objc private func clumpingToolChanged(_ sender: NSPopUpButton) {
+        storageChosenByUser = true
         updateClumpingToolDisclosure()
     }
 

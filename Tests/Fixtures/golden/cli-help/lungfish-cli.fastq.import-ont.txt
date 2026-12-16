@@ -26,17 +26,27 @@ OPTIONS:
   --storage-mode <storage-mode>
                           How to store ONT chunks inside each bundle (values:
                           chunked, flattened; default: chunked)
-  --optimize-storage      Run clumpify on flattened per-barcode FASTQ payloads
-                          to improve compression
+  --optimize-storage      Reorder flattened per-barcode FASTQ payloads to
+                          improve compression, with BBTools clumpify unless
+                          --clumping-tool names another tool
+  --clumping-tool <clumping-tool>
+                          Storage optimization tool for flattened per-barcode
+                          payloads: bbtools, trim-galore, auto or none. Any but
+                          none reorders the reads as --optimize-storage does.
+                          auto follows the platform rule, which reorders no ONT
+                          reads. trim-galore also performs adapter/quality
+                          filtering, removes short reads and bins no quality
+                          scores
   --quality-binning <quality-binning>
                           Quality binning: fiveStep (8 quality levels, keeps
                           every Q10, Q20 and Q30 count), illumina4 (7 quality
                           levels, to replay older imports), eightLevel (~21
                           quality levels) or none, which keeps every score. A
                           chunked import bins each chunk with reformat.sh and
-                          --optimize-storage bins with clumpify. Binning is
-                          lossy. (values: fiveStep, illumina4, eightLevel,
-                          none; default: fiveStep)
+                          --optimize-storage bins with clumpify, while
+                          trim-galore bins nothing. Binning is lossy. (values:
+                          fiveStep, illumina4, eightLevel, none; default:
+                          fiveStep)
   --format <format>       Output format (values: text, json, tsv; default: text)
   -v, --verbose           Increase output verbosity (can be repeated: -v, -vv,
                           -vvv)

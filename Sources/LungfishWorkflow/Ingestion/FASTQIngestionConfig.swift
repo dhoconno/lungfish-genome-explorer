@@ -48,6 +48,10 @@ public struct FASTQIngestionConfig: Sendable {
     /// this host's free memory when clumpify starts, and the automatic tool choice plans with the host's.
     public let clumpifyHeapGB: Int?
 
+    /// The platform of the reads when the caller knows it, so `auto` follows the platform rule of
+    /// ``ClumpingTool/automaticChoice(for:)``. Nil names none, and `auto` then clumps with BBTools.
+    public let platform: LungfishIO.SequencingPlatform?
+
     /// Whether to skip storage optimization. Preserved for older call sites.
     public var skipClumpify: Bool { clumpingTool == .none }
 
@@ -64,8 +68,10 @@ public struct FASTQIngestionConfig: Sendable {
         skipClumpify: Bool = false,
         compressionLevel: CompressionLevel = .balanced,
         clumpingTool: ClumpingTool = .default,
-        clumpifyHeapGB: Int? = nil
+        clumpifyHeapGB: Int? = nil,
+        platform: LungfishIO.SequencingPlatform? = nil
     ) {
+        self.platform = platform
         self.inputFiles = inputFiles
         self.pairingMode = pairingMode
         self.outputDirectory = outputDirectory

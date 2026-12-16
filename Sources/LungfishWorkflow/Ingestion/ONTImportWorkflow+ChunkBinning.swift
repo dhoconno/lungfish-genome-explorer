@@ -12,9 +12,10 @@ extension ONTImportWorkflow {
 
     /// Whether an import's binning reaches the reads it stores. Optimize Storage bins through clumpify, and a chunked
     /// import bins each chunk (lane C2-ONTBIN, owner answer OQ1). A flattened import without Optimize Storage keeps
-    /// every score.
+    /// every score, and so does Trim Galore, which bins nothing (lane F-TGCLUMP).
     static func appliesQualityBinning(storageMode: ONTImportStorageMode, optimization: OptimizationConfig) -> Bool {
-        optimization.qualityBinning != .none && (optimization.optimizeStorage || storageMode == .chunked)
+        guard optimization.qualityBinning != .none else { return false }
+        return optimization.optimizeStorage ? optimization.resolvedClumpingTool != .trimGalore : storageMode == .chunked
     }
 
     /// Bins every chunk of each chunked bundle and rebuilds the bundle's preview from the binned chunks.

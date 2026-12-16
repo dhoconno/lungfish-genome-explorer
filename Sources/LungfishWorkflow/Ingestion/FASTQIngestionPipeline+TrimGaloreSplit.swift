@@ -12,10 +12,12 @@ extension FASTQIngestionPipeline {
     /// step (``PortableStorageStep/trimGalore(_:progress:)``), which runs the scan and split of an interleaved file,
     /// the per-half calls of a file that mixes pairs with unpaired reads, the `reformat.sh` interleave of Trim
     /// Galore's paired outputs, the join, the compressor and the read accounting from each call's trimming report.
-    /// This Mac names the heap of Trim Galore's `--memory`, ``ClumpingTool/clumpifyHeapBytes(physicalMemoryBytes:)``
-    /// of its own memory, and the compressor by what is installed.
+    /// Trim Galore's `--memory` is `heapGB`, which ``storageHeapGB(pinned:environment:)`` sizes as it sizes the
+    /// clumpify heap, and the compressor is the one this Mac has installed. A failure says Trim Galore failed
+    /// (``trimGaloreIngestionError(_:heapGB:)``).
     func trimGaloreClumpify(
         config: FASTQIngestionConfig,
+        heapGB: Int,
         outputFile: URL,
         progress: @escaping @Sendable (Double, String) -> Void
     ) async throws -> FASTQProcessingRecord {
@@ -34,13 +36,16 @@ extension FASTQIngestionPipeline {
             stem: Self.deriveBaseName(from: config.inputFiles[0]),
             threads: config.threads,
             compressionLevel: config.compressionLevel.zlValue,
-            memoryBytes: ClumpingTool.clumpifyHeapBytes(
-                physicalMemoryBytes: Int64(clamping: ProcessInfo.processInfo.physicalMemory)
-            ),
+            memoryBytes: Int64(heapGB) * 1_073_741_824,
             compressor: await resolveCompressor()
         )
         let step = storageStep
-        let outcome = try await Self.mappingStorageErrors { try await step.trimGalore(run, progress: progress) }
+        let outcome: Step.TrimGaloreOutcome
+        do {
+            outcome = try await step.trimGalore(run, progress: progress)
+        } catch let error as PortableStorageError {
+            throw Self.trimGaloreIngestionError(error, heapGB: heapGB)
+        }
         return FASTQProcessingRecord(
             url: outputFile,
             tool: "trim_galore",
@@ -48,6 +53,56 @@ extension FASTQIngestionPipeline {
             commandLine: outcome.records.map(Self.storageCommandLine).joined(separator: " && "),
             steps: outcome.records.map(\.step),
             readsRemovedByStorage: Self.storageReadRemoval(pairs: outcome.pairsReport, unpaired: outcome.unpairedReport)
+        )
+    }
+
+    /// The heap of a storage tool in GB, BBTools clumpify's `-Xmx` and Trim Galore's `--memory` alike: the heap
+    /// `--clumpify-heap-gb` pins, otherwise ``ManagedJavaHeapPolicy`` of this Mac's free memory, so an import never
+    /// plans to use memory a running classifier already holds.
+    static func storageHeapGB(
+        pinned: Int?,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Int {
+        pinned ?? ManagedJavaHeapPolicy.heapGB(minimumGB: 4, environment: environment)
+    }
+
+    /// The import's error for a failure of the Trim Galore storage route. A failure says Trim Galore failed, never
+    /// Clumpify, and a Trim Galore that ran out of memory names the `--memory` it ran with and the option that sets
+    /// it. Every other storage failure keeps the import's words.
+    static func trimGaloreIngestionError(_ error: PortableStorageError, heapGB: Int) -> FASTQIngestionError {
+        guard case .storageFailed(let text) = error else { return error.ingestionError }
+        guard trimGaloreRanOutOfMemory(text) else { return .trimGaloreFailed(text) }
+        return .outOfMemory(
+            "Trim Galore ran out of memory with --memory \(heapGB)G, so this sample was not imported and its original "
+                + "files were kept. Close other apps or import fewer samples at a time, then import again. "
+                + "On the command line, import fastq --clumpify-heap-gb \(max(1, heapGB / 2)) gives Trim Galore less memory."
+        )
+    }
+
+    /// Whether Trim Galore's last words say it could not get memory: Rust's allocation failure, or the system's.
+    static func trimGaloreRanOutOfMemory(_ text: String) -> Bool {
+        let words = text.lowercased()
+        return ["memory allocation of", "out of memory", "cannot allocate memory", "failed to allocate"]
+            .contains { words.contains($0) }
+    }
+
+    /// ``PortableStoragePlan/trimGaloreClumpifyArguments(inputFiles:outputDirectory:paired:threads:compressionLevel:memoryBytes:)``
+    /// with `--paired` for a paired-end import.
+    public static func trimGaloreClumpifyArguments(
+        inputFiles: [URL],
+        outputDirectory: URL,
+        pairingMode: FASTQIngestionConfig.PairingMode,
+        threads: Int,
+        compressionLevel: CompressionLevel,
+        memoryBytes: Int64
+    ) -> [String] {
+        PortableStoragePlan.trimGaloreClumpifyArguments(
+            inputFiles: inputFiles,
+            outputDirectory: outputDirectory,
+            paired: pairingMode == .pairedEnd,
+            threads: threads,
+            compressionLevel: compressionLevel.zlValue,
+            memoryBytes: memoryBytes
         )
     }
 }

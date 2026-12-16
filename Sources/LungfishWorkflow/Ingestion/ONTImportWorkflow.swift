@@ -34,6 +34,9 @@ public struct ONTImportWorkflow: Sendable {
 
     public struct OptimizationConfig: Sendable {
         public let optimizeStorage: Bool
+        /// The tool Optimize Storage asks for. BBTools clumpify unless the caller names another, which is what
+        /// `--optimize-storage` alone has always run (lane F-TGCLUMP).
+        public let clumpingTool: ClumpingTool
         public let qualityBinning: QualityBinningScheme
         public let threads: Int
 
@@ -41,12 +44,19 @@ public struct ONTImportWorkflow: Sendable {
 
         public init(
             optimizeStorage: Bool,
+            clumpingTool: ClumpingTool = .bbtools,
             qualityBinning: QualityBinningScheme = IngestionPlatform.ont.defaultQualityBinning,
             threads: Int = 4
         ) {
             self.optimizeStorage = optimizeStorage
+            self.clumpingTool = optimizeStorage ? clumpingTool : .none
             self.qualityBinning = qualityBinning
             self.threads = threads
+        }
+
+        /// The tool that runs on each bundle. `auto` follows the platform rule for ONT reads, which clumps nothing.
+        public var resolvedClumpingTool: ClumpingTool {
+            clumpingTool == .auto ? ClumpingTool.automaticChoice(for: .oxfordNanopore).tool : clumpingTool
         }
     }
 
@@ -208,13 +218,17 @@ public struct ONTImportWorkflow: Sendable {
         let stagedOptimizationStepsByBundle: [String: [ProvenanceStep]]
         do {
             let ordered = ChunkBinningProgress(storageMode: config.storageMode, optimization: optimization, report: progress)
-            stagedImportResult = try await importer.importDirectory(config: stagingConfig, progress: { ordered.importer($0, $1) })
+            let importedBeforeStorage = try await importer.importDirectory(config: stagingConfig, progress: { ordered.importer($0, $1) })
             stagedOptimizationStepsByBundle = try await optimizeImportedBundlesIfNeeded(
-                bundleURLs: stagedImportResult.bundleURLs,
+                bundleURLs: importedBeforeStorage.bundleURLs,
                 config: stagingConfig,
                 optimization: optimization,
                 progress: { ordered.binning($0, $1) }
             )
+            // Trim Galore removes reads, so the manifest counts the reads each bundle stores after it ran.
+            stagedImportResult = optimization.resolvedClumpingTool == .trimGalore
+                ? try Self.countingStoredReads(of: importedBeforeStorage, in: stagingConfig.outputDirectory)
+                : importedBeforeStorage
             ordered.finish()
         } catch {
             rollback(rollbackPlan)
@@ -377,6 +391,8 @@ public struct ONTImportWorkflow: Sendable {
         resolved["concurrency"] = .integer(config.maxConcurrentBarcodes)
         resolved["storageMode"] = .string(config.storageMode.rawValue)
         resolved["optimizeStorage"] = .boolean(optimization.optimizeStorage)
+        resolved["clumpingTool"] = .string(optimization.clumpingTool.rawValue)
+        resolved["resolvedClumpingTool"] = .string(optimization.resolvedClumpingTool.rawValue)
         resolved["qualityBinning"] = .string(optimization.qualityBinning.rawValue)
         resolved["qualityBinningApplied"] = .boolean(Self.appliesQualityBinning(storageMode: config.storageMode, optimization: optimization))
         resolved["useVirtualConcatenation"] = .boolean(config.useVirtualConcatenation)
@@ -556,7 +572,9 @@ public struct ONTImportWorkflow: Sendable {
                     progress(bundleProgress, "\(bundleURL.deletingPathExtension().lastPathComponent): \(message)")
                 }
             )
-            if optimization.qualityBinning != .none {
+            // Binning rewrites the scores and Trim Galore trims and removes reads, so either is measured again.
+            if Self.appliesQualityBinning(storageMode: config.storageMode, optimization: optimization)
+                || optimization.resolvedClumpingTool == .trimGalore {
                 progress(
                     (Double(index) + 1.0) / Double(max(1, bundleURLs.count)),
                     "\(bundleURL.deletingPathExtension().lastPathComponent): measuring reads"
@@ -579,19 +597,30 @@ public struct ONTImportWorkflow: Sendable {
 
         let pipeline = FASTQIngestionPipeline()
         let result = try await pipeline.run(
-            config: FASTQIngestionConfig(
-                inputFiles: [payloadURL],
-                pairingMode: .singleEnd,
-                outputDirectory: bundleURL,
-                threads: max(1, optimization.threads),
-                deleteOriginals: true,
-                qualityBinning: optimization.qualityBinning,
-                skipClumpify: false
-            ),
+            config: ingestionConfig(payloadURL: payloadURL, bundleURL: bundleURL, optimization: optimization),
             progress: progress
         )
         updateMetadataAfterOptimization(result: result, bundleURL: bundleURL)
         return result.provenanceSteps.map(ProvenanceStep.init(stepExecution:))
+    }
+
+    /// What the default runner asks the pipeline for: the tool Optimize Storage names, run on ONT reads, so a named
+    /// tool runs and `auto` follows the platform rule (lane F-TGCLUMP).
+    static func ingestionConfig(
+        payloadURL: URL,
+        bundleURL: URL,
+        optimization: OptimizationConfig
+    ) -> FASTQIngestionConfig {
+        FASTQIngestionConfig(
+            inputFiles: [payloadURL],
+            pairingMode: .singleEnd,
+            outputDirectory: bundleURL,
+            threads: max(1, optimization.threads),
+            deleteOriginals: true,
+            qualityBinning: optimization.qualityBinning,
+            clumpingTool: optimization.clumpingTool,
+            platform: .oxfordNanopore
+        )
     }
 
     private static func updateMetadataAfterOptimization(
