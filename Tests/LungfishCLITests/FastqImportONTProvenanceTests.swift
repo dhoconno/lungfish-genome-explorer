@@ -245,6 +245,49 @@ final class FastqImportONTProvenanceTests: XCTestCase {
         ))
     }
 
+    /// Fix round 2 (Codex recheck S2). A command saved before lane F-TGCLUMP that copies an existing bundle with
+    /// `--optimize-storage` still copies it as it is, as it did when it was saved, and the record says the request
+    /// was not applied. Only an explicit `--clumping-tool bbtools` or `trim-galore` is refused. The saved argv below is
+    /// the one 07fd279677 recorded for such a copy. At e67de2f41 its replay is refused with "existing FASTQ bundle".
+    func testASavedBundleCopyCommandWithOptimizeStorageStillCopies() async throws {
+        let sourceBundleURL = try makeExistingChunkedFASTQBundle()
+        let outputURL = tempDir.appendingPathComponent("saved-copy-project", isDirectory: true)
+        let saved = [
+            "lungfish-cli", "fastq", "import-ont", sourceBundleURL.path, "--output", outputURL.path,
+            "--storage-mode", "flattened", "--optimize-storage", "--quality-binning", "fiveStep",
+        ]
+
+        try await FastqImportONTSubcommand.parse(Array(saved.dropFirst(3))).run()
+
+        let copied = outputURL.appendingPathComponent(sourceBundleURL.lastPathComponent, isDirectory: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copied.appendingPathComponent("chunks/chunk_1.fastq").path))
+        let envelope = try readEnvelope(copied.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        XCTAssertEqual(envelope.options.explicit["optimizeStorage"], .boolean(true), "the request as given")
+        XCTAssertEqual(envelope.options.resolvedDefaults["optimizeStorage"], .boolean(false), "no read was reordered")
+        XCTAssertNotNil(envelope.options.resolvedDefaults["storageOptimizationNotApplied"])
+        let replay = try XCTUnwrap(envelope.durableReplayArgv)
+        XCTAssertFalse(replay.contains("--clumping-tool"), "the replay names no tool the copy did not run: \(replay)")
+
+        let again = tempDir.appendingPathComponent("saved-copy-again", isDirectory: true)
+        var arguments = Array(replay.drop { $0 != "import-ont" }.dropFirst())
+        let outputIndex = try XCTUnwrap(arguments.firstIndex(of: "--output"))
+        arguments[outputIndex + 1] = again.path
+        try await FastqImportONTSubcommand.parse(arguments).run()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: again.appendingPathComponent(sourceBundleURL.lastPathComponent).path))
+
+        for tool in ["bbtools", "trim-galore"] {
+            let refused = tempDir.appendingPathComponent("refused-\(tool)", isDirectory: true)
+            do {
+                try await FastqImportONTSubcommand.parse([
+                    sourceBundleURL.path, "--output", refused.path, "--storage-mode", "flattened", "--clumping-tool", tool,
+                ]).run()
+                XCTFail("an explicit \(tool) on an existing bundle is refused")
+            } catch let error as ValidationError {
+                XCTAssertTrue(error.message.contains("--clumping-tool"), error.message)
+            }
+        }
+    }
+
     /// Fix round 1 (Codex and SWIFT S3). The replay argv a run records parses back to the storage it ran, for the
     /// old flag alone, Trim Galore, `auto` and `none`. On ONT reads `auto` resolves to no tool, as `none` does, so
     /// neither needs flattened storage and neither replays a reorder.

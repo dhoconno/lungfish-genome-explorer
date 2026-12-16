@@ -114,6 +114,41 @@ final class FastqImportONTOptimizeStorageConformanceTests: XCTestCase {
         }
     }
 
+    /// Fix round 2 (Codex recheck S3). Flattening gzip chunks joins them byte for byte, so Trim Galore reads a payload
+    /// of several gzip members. It reads every member, and the recount counts every read it stored. This is coverage.
+    func testTrimGaloreReadsEveryMemberOfAFlattenedGzipPayload() async throws {
+        _ = try await ToolAvailability.require("trim_galore", environment: "trim_galore")
+        let source = try makeSource(barcodes: ["barcode01": 12], shortReads: ["barcode01": 2])
+        let barcode = source.appendingPathComponent("barcode01", isDirectory: true)
+        let plain = barcode.appendingPathComponent("chunk_0.fastq")
+        let lines = try String(contentsOf: plain, encoding: .utf8).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 56)
+        let parts = root.appendingPathComponent("parts", isDirectory: true)
+        try FileManager.default.createDirectory(at: parts, withIntermediateDirectories: true)
+        for (index, range) in [0..<28, 28..<56].enumerated() {
+            let part = parts.appendingPathComponent("chunk_\(index).fastq")
+            try (lines[range].joined(separator: "\n") + "\n").write(to: part, atomically: true, encoding: .utf8)
+            try await SystemToolProbe.gzip(part, to: barcode.appendingPathComponent("chunk_\(index).fastq.gz"))
+        }
+        try FileManager.default.removeItem(at: plain)
+        let output = root.appendingPathComponent("trimmed-gzip", isDirectory: true)
+
+        try await FastqImportONTSubcommand.parse([
+            source.path, "--output", output.path, "--concurrency", "1",
+            "--storage-mode", "flattened", "--clumping-tool", "trim-galore",
+        ]).run()
+
+        let manifest = try XCTUnwrap(DemultiplexManifest.load(from: output))
+        XCTAssertEqual(manifest.barcodes.map(\.readCount), [14], "both members of the flattened payload")
+        let bundle = output.appendingPathComponent("barcode01.lungfishfastq", isDirectory: true)
+        XCTAssertEqual(FASTQMetadataStore.load(for: bundle)?.computedStatistics?.readCount, 12)
+        let record = try ProvenanceJSON.decoder.decode(
+            ProvenanceEnvelope.self, from: Data(contentsOf: bundle.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        )
+        XCTAssertEqual(record.options.resolvedDefaults["readsRemovedByStorage"], .integer(2))
+        XCTAssertEqual(FASTQBundle.resolveAllFASTQURLs(for: bundle)?.count, 1, "the payload Trim Galore read is gone")
+    }
+
     /// An ONT run folder with `reads` four-line records in each barcode, 60 bases long and different
     /// from each other, followed by `shortReads` records 10 bases long.
     private func makeSource(barcodes: [String: Int], shortReads: [String: Int] = [:]) throws -> URL {
