@@ -2,6 +2,7 @@ import XCTest
 import LungfishCore
 import LungfishIO
 import LungfishPortable
+import LungfishTestSupport
 @testable import LungfishWorkflow
 
 final class FASTQClumpingToolTests: XCTestCase {
@@ -163,6 +164,72 @@ final class FASTQClumpingToolTests: XCTestCase {
         XCTAssertTrue(args.contains("--paired"))
         XCTAssertEqual(args[args.firstIndex(of: "--cores")! + 1], "8")
         XCTAssertEqual(args[args.firstIndex(of: "--compression")! + 1], "9")
+    }
+
+    // MARK: - Lane F-TGCLUMP (owner 2026-12-15): a Trim Galore storage choice stays Trim Galore's
+
+    /// A Trim Galore storage failure reads as Trim Galore's own, never as "Clumpify failed".
+    func testATrimGaloreFailureNamesTrimGaloreAndNotClumpify() {
+        let error = FASTQIngestionPipeline.trimGaloreIngestionError(
+            PortableStorageError.storageFailed("Error: sequence and quality lengths differ"), heapGB: 8
+        )
+        let words = error.localizedDescription
+        XCTAssertTrue(words.hasPrefix("Trim Galore failed"), words)
+        XCTAssertTrue(words.contains("sequence and quality lengths differ"), words)
+        XCTAssertFalse(words.localizedCaseInsensitiveContains("clumpify"), words)
+    }
+
+    /// A Trim Galore run that ran out of memory names the memory setting it ran with and the option that sets it.
+    func testATrimGaloreOutOfMemoryNamesTheMemorySetting() {
+        let error = FASTQIngestionPipeline.trimGaloreIngestionError(
+            PortableStorageError.storageFailed("memory allocation of 4294967296 bytes failed"), heapGB: 8
+        )
+        guard case .outOfMemory(let sentence) = error else { return XCTFail("\(error)") }
+        XCTAssertTrue(sentence.hasPrefix("Trim Galore ran out of memory"), sentence)
+        XCTAssertTrue(sentence.contains("--memory 8G"), sentence)
+        XCTAssertTrue(sentence.contains("--clumpify-heap-gb"), sentence)
+        XCTAssertFalse(sentence.contains("clumpify.sh"), sentence)
+    }
+
+    /// Trim Galore's `--memory` is sized as the clumpify heap is: the heap `--clumpify-heap-gb` pins, otherwise
+    /// `ManagedJavaHeapPolicy` of this Mac's free memory, which the debug pin stands in for here.
+    func testTrimGaloreMemoryFollowsTheOverrideAndTheHeapPolicy() {
+        XCTAssertEqual(FASTQIngestionPipeline.storageHeapGB(pinned: 3, environment: [:]), 3)
+        #if DEBUG
+        XCTAssertEqual(
+            FASTQIngestionPipeline.storageHeapGB(pinned: nil, environment: [ManagedJavaHeapPolicy.pinnedHeapVariable: "5"]),
+            5
+        )
+        #endif
+    }
+
+    /// The pipeline resolves `auto` with the platform its caller names, so `auto` for ONT reads follows the platform
+    /// rule and clumps nothing, where a pipeline that knew no platform ran BBTools clumpify.
+    func testThePipelineResolvesAutoWithThePlatformItIsGiven() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tgclump-auto-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let plain = folder.appendingPathComponent("reads.fastq")
+        try "@r1\nACGTACGTAC\n+\nIIIIIIIIII\n".write(to: plain, atomically: true, encoding: .utf8)
+        let gz = folder.appendingPathComponent("reads.fastq.gz")
+        try await SystemToolProbe.gzip(plain, to: gz)
+
+        let result = try await FASTQIngestionPipeline().run(
+            config: FASTQIngestionConfig(
+                inputFiles: [gz],
+                outputDirectory: folder.appendingPathComponent("out", isDirectory: true),
+                deleteOriginals: false,
+                clumpingTool: .auto,
+                platform: .oxfordNanopore
+            ),
+            progress: { _, _ in }
+        )
+
+        XCTAssertEqual(result.requestedClumpingTool, .auto)
+        XCTAssertEqual(result.resolvedClumpingTool, ClumpingTool.none)
+        XCTAssertEqual(result.clumpingResolution.reason, ClumpingTool.automaticLongReadReason)
+        XCTAssertFalse(result.wasClumpified)
     }
 
     private static let gib: Int64 = 1_073_741_824

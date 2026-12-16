@@ -188,6 +188,41 @@ final class FastqImportONTProvenanceTests: XCTestCase {
         }
     }
 
+    /// Lane F-TGCLUMP. `--clumping-tool` names the storage tool, as `import fastq --clumping-tool` does, and a tool
+    /// that reorders reads needs flattened storage as `--optimize-storage` does.
+    func testCLIImportONTClumpingToolParsesAndRequiresFlattenedStorage() async throws {
+        let command = try FastqImportONTSubcommand.parse([
+            "/tmp/missing-fastq-pass",
+            "--output", tempDir.appendingPathComponent("project").path,
+            "--clumping-tool", "trim-galore",
+        ])
+        XCTAssertEqual(command.clumpingTool, .trimGalore)
+
+        do {
+            try await command.run()
+            XCTFail("Expected validation error")
+        } catch let error as ValidationError {
+            XCTAssertTrue(error.message.contains("--clumping-tool trim-galore"), error.message)
+            XCTAssertTrue(error.message.contains("--storage-mode flattened"), error.message)
+        }
+    }
+
+    /// `--optimize-storage` asks for reordering, so it cannot name `none` as its tool.
+    func testCLIImportONTRefusesOptimizeStorageWithClumpingToolNone() async throws {
+        let command = try FastqImportONTSubcommand.parse([
+            "/tmp/missing-fastq-pass",
+            "--output", tempDir.appendingPathComponent("project").path,
+            "--storage-mode", "flattened", "--optimize-storage", "--clumping-tool", "none",
+        ])
+
+        do {
+            try await command.run()
+            XCTFail("Expected validation error")
+        } catch let error as ValidationError {
+            XCTAssertTrue(error.message.contains("--clumping-tool none"), error.message)
+        }
+    }
+
     private func makeONTSource() throws -> URL {
         let sourceURL = tempDir.appendingPathComponent("fastq_pass", isDirectory: true)
         let barcodeURL = sourceURL.appendingPathComponent("barcode01", isDirectory: true)

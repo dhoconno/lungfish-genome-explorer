@@ -2,6 +2,7 @@ import Foundation
 import LungfishIO
 import LungfishWorkflow
 @testable import LungfishApp
+@testable import LungfishCLI
 import XCTest
 import LungfishKit
 
@@ -251,6 +252,34 @@ final class ONTImportOperationCoordinatorTests: XCTestCase {
         )
         XCTAssertEqual(envelope.options.resolvedDefaults["storageMode"], .string("flattened"))
         XCTAssertEqual(envelope.options.resolvedDefaults["useVirtualConcatenation"], .boolean(false))
+    }
+
+    /// Lane F-TGCLUMP (owner 2026-12-15). The window's Compression Tool reaches the command the row launches and
+    /// records, so a Trim Galore choice runs Trim Galore, and the command parses back to the same tool.
+    func testTheChosenStorageToolReachesTheRecordedCommand() throws {
+        let sourceURL = URL(fileURLWithPath: "/tmp/run/fastq_pass", isDirectory: true)
+        let outputURL = URL(fileURLWithPath: "/tmp/Project.lungfish/Imports/run", isDirectory: true)
+        let arguments = ONTImportOperationCoordinator.cliArgs(
+            sourceURL: sourceURL,
+            outputURL: outputURL,
+            includeUnclassified: false,
+            concurrency: 4,
+            storageMode: .flattened,
+            optimizeStorage: true,
+            clumpingTool: .trimGalore,
+            qualityBinning: .fiveStep
+        )
+
+        XCTAssertEqual(arguments, [
+            sourceURL.path, "--output", outputURL.path, "--storage-mode", "flattened",
+            "--optimize-storage", "--clumping-tool", "trim-galore", "--quality-binning", "fiveStep",
+        ])
+        let command = try RecordedCLICommand.parse(
+            OperationCenter.buildCLICommand(subcommand: "fastq import-ont", args: arguments),
+            as: FastqImportONTSubcommand.self
+        )
+        XCTAssertTrue(command.optimizeStorage)
+        XCTAssertEqual(command.clumpingTool, .trimGalore)
     }
 
     private func makeONTSource() throws -> URL {

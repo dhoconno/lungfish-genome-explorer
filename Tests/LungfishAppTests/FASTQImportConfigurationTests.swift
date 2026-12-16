@@ -268,6 +268,51 @@ struct FASTQImportConfigurationTests {
         #expect(capturedConfig?.clumpingTool == .trimGalore)
     }
 
+    /// Lane F-TGCLUMP (owner 2026-12-15). A tool the person picked survives a Platform change, and the box stays on
+    /// with it, so Trim Galore picked for Illumina reads still runs when the reads are named Oxford Nanopore.
+    @MainActor
+    @Test("A storage tool the user picked survives a Platform change")
+    func pickedStorageToolSurvivesAPlatformChange() throws {
+        let sourceURL = try Self.temporaryFASTQ(named: "sample.fastq.gz", byteCount: 1_048_576)
+        defer { try? FileManager.default.removeItem(at: sourceURL.deletingLastPathComponent()) }
+        var captured: FASTQImportConfiguration?
+        let sheet = FASTQImportConfigSheet(
+            pairs: [FASTQFilePair(r1: sourceURL, r2: nil)], detectedPlatform: .illumina, onImport: { captured = $0 }
+        )
+        sheet.loadViewIfNeeded()
+        let popup = try #require(sheet.view.fastqImportStorageToolPopup())
+        popup.selectClumpingTool(.trimGalore)
+
+        try Self.pick("Oxford Nanopore", in: sheet.view)
+        #expect(popup.selectedClumpingTool == .trimGalore)
+        try Self.pick("Illumina", in: sheet.view)
+        #expect(popup.selectedClumpingTool == .trimGalore)
+        try Self.pick("Oxford Nanopore", in: sheet.view)
+        sheet.view.fastqImportDescendants(of: NSButton.self).first { $0.title == "Import" }?.performClick(nil)
+
+        #expect(captured?.skipClumpify == false)
+        #expect(captured?.clumpingTool == .trimGalore)
+    }
+
+    /// Until the person picks a tool, the box and the tool follow the platform's default.
+    @MainActor
+    @Test("The storage default follows a Platform change until the user picks a tool")
+    func storageDefaultFollowsAPlatformChangeUntilAToolIsPicked() throws {
+        let sourceURL = try Self.temporaryFASTQ(named: "sample.fastq.gz", byteCount: 1_048_576)
+        defer { try? FileManager.default.removeItem(at: sourceURL.deletingLastPathComponent()) }
+        var captured: FASTQImportConfiguration?
+        let sheet = FASTQImportConfigSheet(
+            pairs: [FASTQFilePair(r1: sourceURL, r2: nil)], detectedPlatform: .illumina, onImport: { captured = $0 }
+        )
+        sheet.loadViewIfNeeded()
+
+        try Self.pick("Oxford Nanopore", in: sheet.view)
+        sheet.view.fastqImportDescendants(of: NSButton.self).first { $0.title == "Import" }?.performClick(nil)
+
+        #expect(captured?.skipClumpify == true, "ONT reads store unclumped by default")
+        #expect(sheet.view.fastqImportStorageToolPopup()?.selectedClumpingTool == .bbtools)
+    }
+
     @MainActor
     @Test("FASTQ import sheet updates the Trim Galore disclosure when the selection changes")
     func importSheetUpdatesTrimGaloreDisclosure() throws {

@@ -556,6 +556,88 @@ final class ONTImportWorkflowTests: XCTestCase {
         XCTAssertEqual(calls.calls.map(\.binning), [.illumina4, .illumina4])
     }
 
+    // MARK: - Lane F-TGCLUMP (owner 2026-12-15): the storage tool chosen for a run folder reaches each bundle
+
+    private final class ToolCalls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var recorded: [ClumpingTool] = []
+        func append(_ tool: ClumpingTool) { lock.lock(); recorded.append(tool); lock.unlock() }
+        var values: [ClumpingTool] { lock.lock(); defer { lock.unlock() }; return recorded }
+    }
+
+    func testOptimizeStorageHandsEachBundleTheChosenToolAndRecordsIt() async throws {
+        let tools = ToolCalls()
+        let sourceURL = try makeONTSource(barcodeChunks: ["barcode01": ["chunk_0.fastq"], "barcode02": ["chunk_0.fastq"]])
+        let outputURL = tempDir.appendingPathComponent("trim-galore", isDirectory: true)
+
+        let result = try await ONTImportWorkflow(optimizationRunner: { _, config, _ in
+            tools.append(config.clumpingTool)
+            return []
+        }).importDirectory(
+            config: ONTImportConfig(
+                sourceDirectory: sourceURL, outputDirectory: outputURL, maxConcurrentBarcodes: 1, storageMode: .flattened
+            ),
+            context: makeContext(sourceURL: sourceURL, outputURL: outputURL),
+            optimization: ONTImportWorkflow.OptimizationConfig(optimizeStorage: true, clumpingTool: .trimGalore)
+        ) { _, _ in }
+
+        XCTAssertEqual(tools.values, [.trimGalore, .trimGalore])
+        let options = result.provenanceEnvelope.options.resolvedDefaults
+        XCTAssertEqual(options["clumpingTool"], .string("trim-galore"))
+        XCTAssertEqual(options["resolvedClumpingTool"], .string("trim-galore"))
+        XCTAssertEqual(options["qualityBinningApplied"], .boolean(false), "Trim Galore bins nothing")
+    }
+
+    /// The default runner asks the pipeline for the chosen tool and names the reads ONT reads, so a named tool runs
+    /// and `auto` follows the platform rule. `--optimize-storage` alone keeps its meaning, BBTools clumpify.
+    func testTheDefaultRunnerAsksThePipelineForTheChosenToolOnONTReads() {
+        let bundle = URL(fileURLWithPath: "/tmp/run/barcode01.lungfishfastq", isDirectory: true)
+        let payload = bundle.appendingPathComponent("reads.fastq.gz")
+        func config(_ optimization: ONTImportWorkflow.OptimizationConfig) -> FASTQIngestionConfig {
+            ONTImportWorkflow.ingestionConfig(payloadURL: payload, bundleURL: bundle, optimization: optimization)
+        }
+        let chosen = config(.init(optimizeStorage: true, clumpingTool: .trimGalore))
+        XCTAssertEqual(chosen.clumpingTool, .trimGalore)
+        XCTAssertEqual(chosen.platform, .oxfordNanopore)
+        XCTAssertEqual(chosen.clumpingTool.resolve(estimatedInputBytes: 1, platform: chosen.platform).resolved, .trimGalore)
+        let automatic = config(.init(optimizeStorage: true, clumpingTool: .auto))
+        XCTAssertEqual(
+            automatic.clumpingTool.resolve(estimatedInputBytes: 1, platform: automatic.platform).resolved,
+            ClumpingTool.none, "auto follows the platform rule, which clumps no long reads"
+        )
+        XCTAssertEqual(config(.init(optimizeStorage: true)).clumpingTool, .bbtools)
+    }
+
+    /// Trim Galore removes reads, so the manifest counts the reads each bundle stores after it ran.
+    func testTrimGaloreStorageCountsTheReadsItStored() async throws {
+        let barcode = tempDir.appendingPathComponent("fastq_pass/barcode01", isDirectory: true)
+        try FileManager.default.createDirectory(at: barcode, withIntermediateDirectories: true)
+        try (fastqText(readID: "keep-1") + fastqText(readID: "keep-2") + fastqText(readID: "short"))
+            .write(to: barcode.appendingPathComponent("chunk_0.fastq"), atomically: true, encoding: .utf8)
+        let outputURL = tempDir.appendingPathComponent("recounted", isDirectory: true)
+        let kept = fastqText(readID: "keep-1") + fastqText(readID: "keep-2")
+
+        let result = try await ONTImportWorkflow(optimizationRunner: { bundle, _, _ in
+            // A stand-in for Trim Galore that removes the third read.
+            let payload = try XCTUnwrap(FASTQBundle.resolvePrimaryFASTQURL(for: bundle))
+            try kept.write(to: payload, atomically: true, encoding: .utf8)
+            return []
+        }).importDirectory(
+            config: ONTImportConfig(
+                sourceDirectory: barcode.deletingLastPathComponent(), outputDirectory: outputURL,
+                maxConcurrentBarcodes: 1, storageMode: .flattened
+            ),
+            context: makeContext(sourceURL: barcode.deletingLastPathComponent(), outputURL: outputURL),
+            optimization: ONTImportWorkflow.OptimizationConfig(optimizeStorage: true, clumpingTool: .trimGalore)
+        ) { _, _ in }
+
+        XCTAssertEqual(result.importResult.totalReadCount, 2)
+        XCTAssertEqual(result.importResult.manifest.barcodes.map(\.readCount), [2])
+        XCTAssertEqual(DemultiplexManifest.load(from: outputURL)?.barcodes.map(\.readCount), [2])
+        let bundle = try XCTUnwrap(result.importResult.bundleURLs.first)
+        XCTAssertEqual(FASTQMetadataStore.load(for: bundle)?.computedStatistics?.readCount, 2)
+    }
+
     func testABAMFolderIsNotAnONTImportSoNoBAMConversionRunsOnThisRoute() async throws {
         let sourceURL = tempDir.appendingPathComponent("bam_pass", isDirectory: true)
         let barcodeURL = sourceURL.appendingPathComponent("barcode01", isDirectory: true)

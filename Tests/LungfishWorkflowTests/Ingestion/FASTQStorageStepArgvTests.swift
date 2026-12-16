@@ -126,12 +126,11 @@ final class FASTQStorageStepArgvTests: XCTestCase {
         ["<compressor>", tools.compressor == .bgzip ? "-@" : "-p", "2", "-c", input, ">", output]
     }
 
+    /// Trim Galore's `--memory` is the heap `--clumpify-heap-gb` pins, 2 GB in ``store(_:pairing:tool:in:)``, as the
+    /// clumpify heap is (lane F-TGCLUMP). It once named 35 percent of this Mac's memory whatever the option said.
     private func trimGaloreArgv(outputDirectory: String, tail: [String]) -> [String] {
-        let memoryBytes = ClumpingTool.clumpifyHeapBytes(
-            physicalMemoryBytes: Int64(clamping: ProcessInfo.processInfo.physicalMemory)
-        )
-        return ["<trim_galore>", "--clumpify", "--compression", "4", "--cores", "2",
-                "--memory", "\(max(1, memoryBytes / 1_073_741_824))G", "--output_dir", outputDirectory] + tail
+        ["<trim_galore>", "--clumpify", "--compression", "4", "--cores", "2",
+         "--memory", "2G", "--output_dir", outputDirectory] + tail
     }
 
     private func reformatArgv(in1: String, in2: String, out: String) -> [String] {
@@ -198,5 +197,62 @@ final class FASTQStorageStepArgvTests: XCTestCase {
             trimGaloreArgv(outputDirectory: "\(tgSplit)/unpaired-out", tail: ["\(tgSplit)/unpaired.fastq"]),
             compressorArgv(tools, input: "\(tgSplit)/combined.fastq", output: "<root>/tg-mixed/mixed.fastq.gz"),
         ], "Trim Galore on a file of pairs and merged reads")
+
+        // Lane F-TGCLUMP. The record names what ran: clumpify bins, Trim Galore bins nothing, and each names the
+        // memory it ran with.
+        XCTAssertEqual(bbPaired.qualityBinning, .illumina4, "clumpify binned the scores")
+        XCTAssertEqual(tgPaired.qualityBinning, QualityBinningScheme.none, "Trim Galore bins nothing")
+        XCTAssertEqual(tgMixed.qualityBinning, QualityBinningScheme.none, "Trim Galore bins nothing")
+        XCTAssertEqual(tgPaired.clumpifyHeapGB, 2, "the record names the memory Trim Galore ran with")
+    }
+
+    #if DEBUG
+    /// Lane F-TGCLUMP. With no `--clumpify-heap-gb`, Trim Galore's `--memory` is the heap `ManagedJavaHeapPolicy`
+    /// sizes from this Mac's free memory, which the debug pin fixes at 3 GB here, and the record names it.
+    func testTrimGaloreMemoryFollowsTheHeapPolicyWithoutTheOverride() async throws {
+        _ = try await requireTools()
+        let name = ManagedJavaHeapPolicy.pinnedHeapVariable
+        let previous = getenv(name).map { String(cString: $0) }
+        setenv(name, "3", 1)
+        defer { if let previous { setenv(name, previous, 1) } else { unsetenv(name) } }
+        let root = try makeRoot()
+        let paired = try writePaired(in: root, count: 10)
+
+        let result = try await FASTQIngestionPipeline().run(
+            config: FASTQIngestionConfig(
+                inputFiles: [paired.r1, paired.r2],
+                pairingMode: .pairedEnd,
+                outputDirectory: root.appendingPathComponent("tg-policy", isDirectory: true),
+                threads: 2,
+                deleteOriginals: false,
+                clumpingTool: .trimGalore
+            ),
+            progress: { _, _ in }
+        )
+
+        let trim = try XCTUnwrap(result.provenanceSteps.first { $0.toolName == "trim_galore" })
+        let memory = try XCTUnwrap(trim.command.firstIndex(of: "--memory"))
+        XCTAssertEqual(trim.command[memory + 1], "3G")
+        XCTAssertEqual(result.clumpifyHeapGB, 3)
+    }
+    #endif
+
+    /// Lane F-TGCLUMP. A Trim Galore storage run that fails says Trim Galore failed, never "Clumpify failed".
+    func testATrimGaloreFailureNamesTrimGalore() async throws {
+        _ = try await requireTools()
+        let root = try makeRoot()
+        // Trim Galore 2.3.0 refuses a file whose first header has no '@' as "not recognised as FASTQ".
+        let bad = root.appendingPathComponent("bad.fastq")
+        try "r1\nACGTACGTACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIIIIIIIIIII\n"
+            .write(to: bad, atomically: true, encoding: .utf8)
+
+        do {
+            _ = try await store([bad], pairing: .singleEnd, tool: .trimGalore, in: root.appendingPathComponent("tg-bad"))
+            XCTFail("Trim Galore stored a file it does not recognise as FASTQ")
+        } catch {
+            let words = error.localizedDescription
+            XCTAssertTrue(words.contains("Trim Galore"), words)
+            XCTAssertFalse(words.localizedCaseInsensitiveContains("clumpify"), words)
+        }
     }
 }
