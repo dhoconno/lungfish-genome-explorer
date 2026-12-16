@@ -25,12 +25,38 @@ extension ONTImportWorkflow {
         let device: Int
         let fileNumber: Int
 
-        init?(of url: URL) {
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                  let device = attributes[.systemNumber] as? Int,
-                  let fileNumber = attributes[.systemFileNumber] as? Int else { return nil }
+        /// What a look at a path found: an entry with its identity, nothing, or an entry LGE could not read, such as
+        /// one in a folder that denies traversal (fix round 4, Codex RECHECK3 S2).
+        enum Inspection: Equatable {
+            case present(FileIdentity)
+            case absent
+            case unreadable
+        }
+
+        init(device: Int, fileNumber: Int) {
             self.device = device
             self.fileNumber = fileNumber
+        }
+
+        init?(of url: URL) {
+            guard case .present(let identity) = Self.inspect(url) else { return nil }
+            self = identity
+        }
+
+        /// Looks at `url` without following a final link. Only a missing entry, or a missing folder on the way to it,
+        /// reads as absent.
+        static func inspect(_ url: URL) -> Inspection {
+            do {
+                let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+                guard let device = attributes[.systemNumber] as? Int,
+                      let fileNumber = attributes[.systemFileNumber] as? Int else { return .unreadable }
+                return .present(FileIdentity(device: device, fileNumber: fileNumber))
+            } catch {
+                let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
+                let missing = (error as? CocoaError)?.code == .fileReadNoSuchFile
+                    || (underlying?.domain == NSPOSIXErrorDomain && [ENOENT, ENOTDIR].contains(Int32(underlying?.code ?? 0)))
+                return missing ? .absent : .unreadable
+            }
         }
     }
 
@@ -51,12 +77,15 @@ extension ONTImportWorkflow {
             }
         }
 
-        /// Takes what this import's record writer left at `url`, an output this import moved, as this import's. The
-        /// writer replaces a record with a new file and can fail after that (fix round 3, Codex RECHECK2 C).
-        mutating func adoptRewritten(_ url: URL) {
+        /// After a record write to `url` failed: the record there is this import's only while it still has the identity
+        /// this import moved in. Anything else, another writer's record the writer restored or a new one it left, is
+        /// unconfirmed, so the rollback keeps it and names it and never removes it. Round 3 took whatever the name held
+        /// as this import's (fix round 4, Codex RECHECK3 S1).
+        mutating func distrustIfChanged(_ url: URL) {
             let key = ONTImportWorkflow.outputPathKey(url)
-            guard let index = moved.firstIndex(where: { ONTImportWorkflow.outputPathKey($0.url) == key }) else { return }
-            moved[index].identity = FileIdentity(of: url)
+            guard let index = moved.firstIndex(where: { ONTImportWorkflow.outputPathKey($0.url) == key }),
+                  let identity = moved[index].identity else { return }
+            if FileIdentity.inspect(url) != .present(identity) { moved[index].identity = nil }
         }
     }
 
@@ -223,13 +252,18 @@ extension ONTImportWorkflow {
         _ url: URL, identity: FileIdentity?, asideIn folder: URL, probes: PublicationProbes
     ) -> Undo {
         let fm = FileManager.default
-        guard let identity else { return fm.fileExists(atPath: url.path) ? .unconfirmed(url.path) : .done }
+        guard let identity else { return FileIdentity.inspect(url) == .absent ? .done : .unconfirmed(url.path) }
         let aside = folder.appendingPathComponent("rollback-\(UUID().uuidString)-\(url.lastPathComponent)")
         do {
             _ = try PortableRename.exclusive(url, to: aside)
         } catch {
-            // What cannot be moved is this import's when it still has its identity, and otherwise not this import's.
-            return FileIdentity(of: url) == identity ? .owned(url.path) : .done
+            // What cannot be moved is this import's when it still has its identity, another's when it has another, and
+            // unconfirmed when LGE cannot even look at it (fix round 4, Codex RECHECK3 S2).
+            switch FileIdentity.inspect(url) {
+            case .absent: return .done
+            case .present(let found): return found == identity ? .owned(url.path) : .done
+            case .unreadable: return .unconfirmed(url.path)
+            }
         }
         try? probes.afterSetAside?(url)
         guard FileIdentity(of: aside) == identity else {

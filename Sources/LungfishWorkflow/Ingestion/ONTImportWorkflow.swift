@@ -47,7 +47,8 @@ public struct ONTImportWorkflow: Sendable {
                 }
                 for (kept, home) in setAside.sorted(by: { $0.key < $1.key }) {
                     words += " Another import's \(URL(fileURLWithPath: home).lastPathComponent) was set aside at \(kept) "
-                        + "and could not be put back. Move it back to \(home) and keep it."
+                        + "and could not be put back. Move it back to \(home) only once nothing else holds that name, "
+                        + "and do not overwrite what is there now."
                 }
                 if !unconfirmed.isEmpty {
                     words += " LGE kept \(unconfirmed.joined(separator: ", ")) because it could not confirm this import "
@@ -313,10 +314,12 @@ public struct ONTImportWorkflow: Sendable {
                 optimizationStepsByBundle: finalOptimizationStepsByBundle,
                 startedAt: runClock.startedAt,
                 completedAt: completedAt,
-                // Each bundle must still be the one this import moved, and the run record the writer leaves is this
-                // import's, also when the writer fails after replacing it (fix round 3, Codex RECHECK2 A and C).
+                // Each bundle must still be the one this import moved (fix round 3, Codex RECHECK2 A). After a failed
+                // run-record write, a record that no longer has this import's identity is kept and named, never
+                // removed, since the writer may have restored another writer's record (fix round 4, RECHECK3 S1).
+                // A successful write is the import's last step, so no rollback follows it.
                 beforeWritingInto: { try publication.requireOwned($0) },
-                afterWritingRunRecord: { publication.adoptRewritten($0) }
+                afterFailedRunRecordWrite: { publication.distrustIfChanged($0) }
             )
 
             ordered.finish()
@@ -344,7 +347,7 @@ public struct ONTImportWorkflow: Sendable {
         startedAt: Date,
         completedAt: Date,
         beforeWritingInto: (URL) throws -> Void = { _ in },
-        afterWritingRunRecord: (URL) -> Void = { _ in }
+        afterFailedRunRecordWrite: (URL) -> Void = { _ in }
     ) throws -> (envelope: ProvenanceEnvelope, urls: [URL]) {
         let inputDescriptors = try inputChunkURLs.map {
             try ProvenanceFileDescriptor.file(url: $0, format: .fastq, role: .input)
@@ -405,12 +408,16 @@ public struct ONTImportWorkflow: Sendable {
         }
         let runRecordURL = config.outputDirectory.appendingPathComponent(ProvenanceWriter.provenanceFilename)
         try beforeWritingInto(runRecordURL)
-        defer { afterWritingRunRecord(runRecordURL) }
-        provenanceURLs.append(try provenanceWriter(
-            parentEnvelope,
-            canonicalURL(config.outputDirectory),
-            canonicalURL(config.outputDirectory)
-        ))
+        do {
+            provenanceURLs.append(try provenanceWriter(
+                parentEnvelope,
+                canonicalURL(config.outputDirectory),
+                canonicalURL(config.outputDirectory)
+            ))
+        } catch {
+            afterFailedRunRecordWrite(runRecordURL)
+            throw error
+        }
 
         return (parentEnvelope, provenanceURLs)
     }
