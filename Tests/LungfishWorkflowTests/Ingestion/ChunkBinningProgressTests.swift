@@ -74,6 +74,33 @@ final class ChunkBinningProgressTests: XCTestCase {
         XCTAssertEqual(words, ["Completed 2/2 barcodes", "Binning chunk 1 of 2"])
     }
 
+    /// Fix round 1 of lane F-TGCLUMP (Codex S3). Optimize Storage runs after the importer ends too, so the importer's
+    /// last word waits until the storage tool and the recount end, and the bar never moves back. At the base the word
+    /// is said at once, at 1.00, and the storage words then start again from 0.
+    func testAnOptimizedImportSaysTheImporterWordOnceAfterStorage() {
+        let reports = OSAllocatedUnfairLock<[Report]>(initialState: [])
+        let progress = ChunkBinningProgress(
+            storageMode: .flattened,
+            optimization: ONTImportWorkflow.OptimizationConfig(optimizeStorage: true, clumpingTool: .trimGalore),
+            report: { fraction, message in reports.withLock { $0.append(Report(fraction: fraction, message: message)) } }
+        )
+
+        progress.importer(0.5, "Reading")
+        progress.importer(1.0, "Import complete (3 reads, 0.0s)")
+        progress.binning(0.5, "barcode01: Optimizing reads with Trim Galore...")
+        let beforeFinish = reports.withLock { $0 }.map(\.message)
+        progress.finish()
+
+        XCTAssertFalse(beforeFinish.contains { $0.hasPrefix(ONTDirectoryImporter.completionPrefix) }, "\(beforeFinish)")
+        let said = reports.withLock { $0 }
+        XCTAssertEqual(said.map(\.line), [
+            "Reading @0.40",
+            "barcode01: Optimizing reads with Trim Galore... @0.90",
+            "Import complete (3 reads, 0.0s) @1.00",
+        ])
+        XCTAssertEqual(said.map(\.fraction), said.map(\.fraction).sorted())
+    }
+
     /// A storage mode that does not bin keeps the importer's words as they are, including its last one. It passes at
     /// the base and pins the unchunked path.
     func testUnbinnedImportReportsAsTheImporterSays() {

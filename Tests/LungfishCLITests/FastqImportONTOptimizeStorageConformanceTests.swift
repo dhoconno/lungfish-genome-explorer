@@ -60,6 +60,11 @@ final class FastqImportONTOptimizeStorageConformanceTests: XCTestCase {
             // Lane F-TGCLUMP. The flag alone keeps its meaning, BBTools clumpify, and the record names the tool.
             XCTAssertEqual(envelope.options.resolvedDefaults["clumpingTool"], .string("bbtools"), barcode)
             XCTAssertTrue(envelope.argv.contains("--clumping-tool") && envelope.argv.contains("bbtools"), "\(envelope.argv)")
+            // Fix round 1. The durable replay argv of a saved --optimize-storage run parses back to BBTools.
+            let replay = try XCTUnwrap(envelope.durableReplayArgv, barcode)
+            let replayed = try FastqImportONTSubcommand.parse(Array(replay.drop { $0 != "import-ont" }.dropFirst()))
+            XCTAssertEqual(replayed.storageOptimization.optimizeStorage, true, "\(replay)")
+            XCTAssertEqual(replayed.storageOptimization.clumpingTool, .bbtools, "\(replay)")
         }
     }
 
@@ -76,19 +81,27 @@ final class FastqImportONTOptimizeStorageConformanceTests: XCTestCase {
             "--storage-mode", "flattened", "--clumping-tool", "trim-galore",
         ]).run()
 
+        // Fix round 1 (Codex S2). The manifest keeps the reads each barcode was assigned, so it balances, and each
+        // bundle's record names the reads it stores and the reads Trim Galore removed.
         let manifest = try XCTUnwrap(DemultiplexManifest.load(from: output))
         XCTAssertEqual(
-            manifest.barcodes.map { "\($0.barcodeID)=\($0.readCount)" }, ["barcode01=12", "barcode02=9"],
-            "Trim Galore removed the two 10-base reads, and the manifest counts the reads stored"
+            manifest.barcodes.map { "\($0.barcodeID)=\($0.readCount)" }, ["barcode01=14", "barcode02=9"],
+            "the reads assigned to each barcode, the two 10-base reads included"
         )
-        for barcode in ["barcode01", "barcode02"] {
+        XCTAssertTrue(manifest.isAccountingBalanced)
+        for (barcode, stored, removed) in [("barcode01", 12, 2), ("barcode02", 9, 0)] {
             let bundle = output.appendingPathComponent("\(barcode).lungfishfastq", isDirectory: true)
             let metadata = try XCTUnwrap(FASTQMetadataStore.load(for: bundle), barcode)
             XCTAssertEqual(metadata.ingestion?.qualityBinning, QualityBinningScheme.none.rawValue, "\(barcode): Trim Galore bins nothing")
-            XCTAssertEqual(
-                metadata.computedStatistics?.readCount,
-                manifest.barcodes.first { $0.barcodeID == barcode }?.readCount, barcode
+            XCTAssertEqual(metadata.computedStatistics?.readCount, stored, "\(barcode): Trim Galore removed the 10-base reads")
+            let record = try ProvenanceJSON.decoder.decode(
+                ProvenanceEnvelope.self, from: Data(contentsOf: bundle.appendingPathComponent(ProvenanceWriter.provenanceFilename))
             )
+            XCTAssertEqual(record.options.resolvedDefaults["storedReadCount"], .integer(stored), barcode)
+            XCTAssertEqual(record.options.resolvedDefaults["readsRemovedByStorage"], .integer(removed), barcode)
+            let replay = try XCTUnwrap(record.durableReplayArgv, barcode)
+            let replayed = try FastqImportONTSubcommand.parse(Array(replay.drop { $0 != "import-ont" }.dropFirst()))
+            XCTAssertEqual(replayed.storageOptimization.clumpingTool, .trimGalore, "\(replay)")
             let data = try Data(contentsOf: bundle.appendingPathComponent(ProvenanceWriter.provenanceFilename))
             let envelope = try ProvenanceJSON.decoder.decode(ProvenanceEnvelope.self, from: data)
             XCTAssertTrue(envelope.steps.contains { $0.toolName == "trim_galore" }, "\(envelope.steps.map(\.toolName))")

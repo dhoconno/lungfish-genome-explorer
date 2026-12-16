@@ -208,17 +208,15 @@ final class FASTQStorageStepArgvTests: XCTestCase {
 
     #if DEBUG
     /// Lane F-TGCLUMP. With no `--clumpify-heap-gb`, Trim Galore's `--memory` is the heap `ManagedJavaHeapPolicy`
-    /// sizes from this Mac's free memory, which the debug pin fixes at 3 GB here, and the record names it.
+    /// sizes from this Mac's free memory, which the debug pin fixes at 3 GB here, and the record names it. Fix round 1
+    /// (Codex S3): the pin is handed to this pipeline alone, so no other test sees it.
     func testTrimGaloreMemoryFollowsTheHeapPolicyWithoutTheOverride() async throws {
         _ = try await requireTools()
-        let name = ManagedJavaHeapPolicy.pinnedHeapVariable
-        let previous = getenv(name).map { String(cString: $0) }
-        setenv(name, "3", 1)
-        defer { if let previous { setenv(name, previous, 1) } else { unsetenv(name) } }
         let root = try makeRoot()
         let paired = try writePaired(in: root, count: 10)
 
-        let result = try await FASTQIngestionPipeline().run(
+        let pipeline = FASTQIngestionPipeline(heapPolicyEnvironment: [ManagedJavaHeapPolicy.pinnedHeapVariable: "3"])
+        let result = try await pipeline.run(
             config: FASTQIngestionConfig(
                 inputFiles: [paired.r1, paired.r2],
                 pairingMode: .pairedEnd,

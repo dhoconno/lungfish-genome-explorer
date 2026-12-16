@@ -223,6 +223,79 @@ final class FastqImportONTProvenanceTests: XCTestCase {
         }
     }
 
+    /// Fix round 1 (Codex S2). An existing bundle is copied as it is, so a request to reorder its reads is refused in
+    /// plain words before anything is copied. At the base the copy ran and the record kept the tool only in its argv.
+    func testCLIImportONTRefusesAStorageToolForAnExistingBundle() async throws {
+        let sourceBundleURL = try makeExistingChunkedFASTQBundle()
+        let outputURL = tempDir.appendingPathComponent("bundle-tool-project", isDirectory: true)
+        let command = try FastqImportONTSubcommand.parse([
+            sourceBundleURL.path, "--output", outputURL.path,
+            "--storage-mode", "flattened", "--clumping-tool", "trim-galore",
+        ])
+
+        do {
+            try await command.run()
+            XCTFail("an existing bundle cannot be stored with Trim Galore")
+        } catch let error as ValidationError {
+            XCTAssertTrue(error.message.contains("existing FASTQ bundle"), error.message)
+            XCTAssertTrue(error.message.contains("--clumping-tool"), error.message)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: outputURL.appendingPathComponent(sourceBundleURL.lastPathComponent).path
+        ))
+    }
+
+    /// Fix round 1 (Codex and SWIFT S3). The replay argv a run records parses back to the storage it ran, for the
+    /// old flag alone, Trim Galore, `auto` and `none`. On ONT reads `auto` resolves to no tool, as `none` does, so
+    /// neither needs flattened storage and neither replays a reorder.
+    func testTheReplayArgvRoundTripsEachStorageChoice() throws {
+        let input = URL(fileURLWithPath: "/tmp/run/fastq_pass", isDirectory: true)
+        let output = URL(fileURLWithPath: "/tmp/Project.lungfish/Imports/run", isDirectory: true)
+        let cases: [(flags: [String], optimize: Bool, tool: ClumpingTool)] = [
+            (["--storage-mode", "flattened", "--optimize-storage"], true, .bbtools),
+            (["--storage-mode", "flattened", "--clumping-tool", "trim-galore"], true, .trimGalore),
+            (["--clumping-tool", "auto"], false, .none),
+            (["--clumping-tool", "none"], false, .none),
+        ]
+        for (flags, optimize, tool) in cases {
+            let command = try FastqImportONTSubcommand.parse([input.path, "--output", output.path] + flags)
+            XCTAssertEqual(command.storageOptimization.optimizeStorage, optimize, "\(flags)")
+            XCTAssertEqual(command.storageOptimization.clumpingTool, tool, "\(flags)")
+            let replay = command.replayArguments(inputURL: input, outputURL: output)
+            XCTAssertEqual(replay.first, "import-ont")
+            let replayed = try FastqImportONTSubcommand.parse(Array(replay.dropFirst()))
+            XCTAssertEqual(replayed.storageOptimization.optimizeStorage, optimize, "\(flags) replayed as \(replay)")
+            XCTAssertEqual(replayed.storageOptimization.clumpingTool, tool, "\(flags) replayed as \(replay)")
+            XCTAssertEqual(replayed.storageMode, command.storageMode, "\(flags)")
+            XCTAssertEqual(replayed.qualityBinning, command.qualityBinning, "\(flags)")
+        }
+    }
+
+    /// Fix round 1. A chunked `--clumping-tool auto` import runs as `none` does, and the record's durable replay argv,
+    /// run again, records the same storage.
+    func testAnAutoImportOfONTReadsReplaysFromItsRecord() async throws {
+        let sourceURL = try makeONTSource()
+        let firstOutput = tempDir.appendingPathComponent("auto-first", isDirectory: true)
+        try await FastqImportONTSubcommand.parse([
+            sourceURL.path, "--output", firstOutput.path, "--clumping-tool", "auto", "--quality-binning", "none",
+        ]).run()
+        let first = try readEnvelope(firstOutput.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        XCTAssertEqual(first.options.resolvedDefaults["resolvedClumpingTool"], .string("none"))
+        XCTAssertEqual(first.options.resolvedDefaults["optimizeStorage"], .boolean(false))
+        let replayArgv = try XCTUnwrap(first.durableReplayArgv)
+        XCTAssertFalse(replayArgv.contains("--optimize-storage"), "\(replayArgv)")
+
+        let secondOutput = tempDir.appendingPathComponent("auto-second", isDirectory: true)
+        var arguments = Array(replayArgv.drop { $0 != "import-ont" }.dropFirst())
+        let outputIndex = try XCTUnwrap(arguments.firstIndex(of: "--output"))
+        arguments[outputIndex + 1] = secondOutput.path
+        try await FastqImportONTSubcommand.parse(arguments).run()
+        let second = try readEnvelope(secondOutput.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        for key in ["optimizeStorage", "resolvedClumpingTool", "qualityBinning", "qualityBinningApplied", "storageMode"] {
+            XCTAssertEqual(second.options.resolvedDefaults[key], first.options.resolvedDefaults[key], key)
+        }
+    }
+
     private func makeONTSource() throws -> URL {
         let sourceURL = tempDir.appendingPathComponent("fastq_pass", isDirectory: true)
         let barcodeURL = sourceURL.appendingPathComponent("barcode01", isDirectory: true)

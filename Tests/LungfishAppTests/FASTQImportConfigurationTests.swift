@@ -294,6 +294,37 @@ struct FASTQImportConfigurationTests {
         #expect(captured?.clumpingTool == .trimGalore)
     }
 
+    /// Fix round 1 (Codex S3, SWIFT B10). Trim Galore bins no score, so picking it sets Quality Binning to None and
+    /// turns the popup off, the note says why, and the import asks for no binning. Picking BBTools again gives back the
+    /// item the popup held.
+    @MainActor
+    @Test("Trim Galore turns Quality Binning off with a reason and gives the earlier choice back")
+    func trimGaloreTurnsQualityBinningOffAndBack() throws {
+        let sourceURL = try Self.temporaryFASTQ(named: "sample.fastq.gz", byteCount: 1_048_576)
+        defer { try? FileManager.default.removeItem(at: sourceURL.deletingLastPathComponent()) }
+        var captured: FASTQImportConfiguration?
+        let sheet = FASTQImportConfigSheet(
+            pairs: [FASTQFilePair(r1: sourceURL, r2: nil)], detectedPlatform: .illumina, onImport: { captured = $0 }
+        )
+        sheet.loadViewIfNeeded()
+        let binning = try #require(Self.popup(listing: QualityBinningScheme.eightLevel.displayName, in: sheet.view))
+        binning.selectItem(withTitle: QualityBinningScheme.eightLevel.displayName)
+        let tool = try #require(sheet.view.fastqImportStorageToolPopup())
+        let disclosure = try #require(sheet.view.fastqImportDescendants(of: NSTextField.self)
+            .first { $0.accessibilityIdentifier() == "fastq-import-trim-galore-disclosure" })
+
+        tool.selectClumpingTool(.trimGalore)
+        #expect(binning.isEnabled == false)
+        #expect(binning.titleOfSelectedItem == QualityBinningScheme.none.displayName)
+        #expect(disclosure.stringValue.contains("Quality Binning"), "the note says why: \(disclosure.stringValue)")
+        sheet.view.fastqImportDescendants(of: NSButton.self).first { $0.title == "Import" }?.performClick(nil)
+        #expect(captured?.qualityBinning == QualityBinningScheme.none)
+
+        tool.selectClumpingTool(.bbtools)
+        #expect(binning.isEnabled)
+        #expect(binning.titleOfSelectedItem == QualityBinningScheme.eightLevel.displayName)
+    }
+
     /// Until the person picks a tool, the box and the tool follow the platform's default.
     @MainActor
     @Test("The storage default follows a Platform change until the user picks a tool")
@@ -391,7 +422,8 @@ struct FASTQImportConfigurationTests {
             #expect(popup.selectedClumpingTool == .trimGalore, "Trim Galore is selected, \(order)")
             #expect(importButton.isEnabled, "Import is enabled, \(order)")
             #expect(disclosure.isHidden == false, "the disclosure is shown, \(order)")
-            #expect(disclosure.stringValue == ClumpingTool.trimGalore.importSheetDisclosure, "the disclosure text, \(order)")
+            // Fix round 1 of lane F-TGCLUMP: the note goes on to say why Quality Binning is off.
+            #expect(disclosure.stringValue.hasPrefix(ClumpingTool.trimGalore.importSheetDisclosure ?? "-"), "the disclosure text, \(order)")
             #expect(disclosure.textColor == NSColor.secondaryLabelColor, "the disclosure is a note and not a refusal, \(order)")
 
             importButton.performClick(nil)

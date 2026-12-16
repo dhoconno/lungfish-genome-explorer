@@ -608,19 +608,26 @@ final class ONTImportWorkflowTests: XCTestCase {
         XCTAssertEqual(config(.init(optimizeStorage: true)).clumpingTool, .bbtools)
     }
 
-    /// Trim Galore removes reads, so the manifest counts the reads each bundle stores after it ran.
-    func testTrimGaloreStorageCountsTheReadsItStored() async throws {
+    /// A run folder of three reads, and a stand-in for Trim Galore that keeps two of them. `breakSidecar` also turns the
+    /// bundle's metadata sidecar into a folder, so nothing can be written there.
+    private func importThroughStandInTrimGalore(
+        into name: String, breakSidecar: Bool = false
+    ) async throws -> (result: ONTImportWorkflow.Result, outputURL: URL) {
         let barcode = tempDir.appendingPathComponent("fastq_pass/barcode01", isDirectory: true)
         try FileManager.default.createDirectory(at: barcode, withIntermediateDirectories: true)
         try (fastqText(readID: "keep-1") + fastqText(readID: "keep-2") + fastqText(readID: "short"))
             .write(to: barcode.appendingPathComponent("chunk_0.fastq"), atomically: true, encoding: .utf8)
-        let outputURL = tempDir.appendingPathComponent("recounted", isDirectory: true)
+        let outputURL = tempDir.appendingPathComponent(name, isDirectory: true)
         let kept = fastqText(readID: "keep-1") + fastqText(readID: "keep-2")
 
         let result = try await ONTImportWorkflow(optimizationRunner: { bundle, _, _ in
-            // A stand-in for Trim Galore that removes the third read.
             let payload = try XCTUnwrap(FASTQBundle.resolvePrimaryFASTQURL(for: bundle))
             try kept.write(to: payload, atomically: true, encoding: .utf8)
+            if breakSidecar {
+                let sidecar = FASTQMetadataStore.metadataURL(for: bundle)
+                try? FileManager.default.removeItem(at: sidecar)
+                try FileManager.default.createDirectory(at: sidecar, withIntermediateDirectories: true)
+            }
             return []
         }).importDirectory(
             config: ONTImportConfig(
@@ -630,12 +637,132 @@ final class ONTImportWorkflowTests: XCTestCase {
             context: makeContext(sourceURL: barcode.deletingLastPathComponent(), outputURL: outputURL),
             optimization: ONTImportWorkflow.OptimizationConfig(optimizeStorage: true, clumpingTool: .trimGalore)
         ) { _, _ in }
+        return (result, outputURL)
+    }
 
-        XCTAssertEqual(result.importResult.totalReadCount, 2)
-        XCTAssertEqual(result.importResult.manifest.barcodes.map(\.readCount), [2])
-        XCTAssertEqual(DemultiplexManifest.load(from: outputURL)?.barcodes.map(\.readCount), [2])
+    /// Fix round 1 (Codex S2). Trim Galore removes reads. The manifest keeps the reads each barcode was assigned, so
+    /// its accounting still balances, and the record names the reads stored and the reads storage removed.
+    func testTrimGaloreStorageRecordsTheReadsItRemovedApartFromTheAssignment() async throws {
+        let (result, outputURL) = try await importThroughStandInTrimGalore(into: "recounted")
+
+        let manifest = result.importResult.manifest
+        XCTAssertEqual(manifest.barcodes.map(\.readCount), [3], "the reads assigned to the barcode")
+        XCTAssertTrue(manifest.isAccountingBalanced)
+        XCTAssertEqual(DemultiplexManifest.load(from: outputURL)?.barcodes.map(\.readCount), [3])
+        XCTAssertEqual(result.importResult.totalReadCount, 3)
+        XCTAssertEqual(result.provenanceEnvelope.options.resolvedDefaults["readsRemovedByStorage"], .integer(1))
         let bundle = try XCTUnwrap(result.importResult.bundleURLs.first)
-        XCTAssertEqual(FASTQMetadataStore.load(for: bundle)?.computedStatistics?.readCount, 2)
+        XCTAssertEqual(FASTQMetadataStore.load(for: bundle)?.computedStatistics?.readCount, 2, "the reads the bundle stores")
+        let child = try ProvenanceJSON.decoder.decode(
+            ProvenanceEnvelope.self, from: Data(contentsOf: bundle.appendingPathComponent(ProvenanceWriter.provenanceFilename))
+        )
+        XCTAssertEqual(child.options.resolvedDefaults["storedReadCount"], .integer(2))
+        XCTAssertEqual(child.options.resolvedDefaults["readsRemovedByStorage"], .integer(1))
+    }
+
+    /// Fix round 1 (Codex S2). Statistics that cannot be stored stop the import, so no import publishes the counts
+    /// from before Trim Galore ran. At the base the failed save was only logged and the import succeeded.
+    func testATrimGaloreImportWhoseStatisticsCannotBeStoredFails() async throws {
+        do {
+            _ = try await importThroughStandInTrimGalore(into: "unstored", breakSidecar: true)
+            XCTFail("the import published statistics it could not store")
+        } catch {
+            XCTAssertFalse(FileManager.default.fileExists(
+                atPath: tempDir.appendingPathComponent("unstored/barcode01.lungfishfastq").path
+            ), "a failed import publishes no bundle")
+        }
+    }
+
+    /// Fix round 1 (Codex S2). On ONT reads `auto` resolves to no tool before the import decides whether storage runs,
+    /// so `auto` stores what `none` stores: no tool runs, no score is binned, and the record says so.
+    func testAutoOnONTReadsStoresWhatNoneStores() async throws {
+        for tool in [ClumpingTool.auto, .none] {
+            let calls = ToolCalls()
+            let sourceURL = try makeONTSource(barcodeChunks: ["barcode01": ["chunk_0.fastq"]])
+            let outputURL = tempDir.appendingPathComponent("tool-\(tool.rawValue)", isDirectory: true)
+
+            let result = try await ONTImportWorkflow(optimizationRunner: { _, config, _ in
+                calls.append(config.clumpingTool)
+                return []
+            }).importDirectory(
+                config: ONTImportConfig(
+                    sourceDirectory: sourceURL, outputDirectory: outputURL, maxConcurrentBarcodes: 1, storageMode: .flattened
+                ),
+                context: makeContext(sourceURL: sourceURL, outputURL: outputURL),
+                optimization: ONTImportWorkflow.OptimizationConfig(
+                    optimizeStorage: true, clumpingTool: tool, qualityBinning: .fiveStep
+                )
+            ) { _, _ in }
+
+            XCTAssertEqual(calls.values, [], "\(tool.rawValue) runs no storage tool")
+            let options = result.provenanceEnvelope.options.resolvedDefaults
+            XCTAssertEqual(options["clumpingTool"], .string(tool.rawValue))
+            XCTAssertEqual(options["resolvedClumpingTool"], .string("none"), tool.rawValue)
+            XCTAssertEqual(options["optimizeStorage"], .boolean(false), tool.rawValue)
+            XCTAssertEqual(options["qualityBinningApplied"], .boolean(false), tool.rawValue)
+            try FileManager.default.removeItem(at: sourceURL)
+        }
+    }
+
+    // MARK: - Fix round 1 (Codex S1): one import's rollback never removes another import's results
+
+    /// Two imports of one run folder into one folder, as two drops of the folder in the window start them, since the
+    /// window reserves no destination and the row locks no bundle. The late import passes its preflight before the
+    /// first publishes, and its stand-in storage step waits until the first has published, then fails or returns.
+    private func raceTwoImports(lateFails: Bool) async throws -> (first: ONTImportWorkflow.Result, late: Error?) {
+        let sourceURL = try makeONTSource(barcodeChunks: ["barcode01": ["chunk_0.fastq"]])
+        let outputURL = tempDir.appendingPathComponent("Imports/run", isDirectory: true)
+        let config = ONTImportConfig(
+            sourceDirectory: sourceURL, outputDirectory: outputURL, maxConcurrentBarcodes: 1, storageMode: .flattened
+        )
+        let context = makeContext(sourceURL: sourceURL, outputURL: outputURL)
+        let (stagedStream, staged) = AsyncStream<Void>.makeStream()
+        let (publishedStream, published) = AsyncStream<Void>.makeStream()
+        let late = Task {
+            try await ONTImportWorkflow(optimizationRunner: { _, _, _ in
+                staged.yield()
+                for await _ in publishedStream { break }
+                if lateFails { throw CancellationError() }
+                return []
+            }).importDirectory(
+                config: config, context: context,
+                optimization: ONTImportWorkflow.OptimizationConfig(optimizeStorage: true, qualityBinning: QualityBinningScheme.none)
+            ) { _, _ in }
+        }
+        for await _ in stagedStream { break }
+        let first = try await ONTImportWorkflow().importDirectory(config: config, context: context) { _, _ in }
+        published.yield()
+        do {
+            _ = try await late.value
+            return (first, nil)
+        } catch {
+            return (first, error)
+        }
+    }
+
+    private func assertFirstImportIntact(_ first: ONTImportWorkflow.Result, file: StaticString = #filePath, line: UInt = #line) {
+        let outputURL = tempDir.appendingPathComponent("Imports/run", isDirectory: true)
+        for url in first.importResult.bundleURLs + [
+            outputURL.appendingPathComponent(DemultiplexManifest.filename),
+            outputURL.appendingPathComponent(ProvenanceWriter.provenanceFilename),
+        ] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "\(url.lastPathComponent) was removed", file: file, line: line)
+        }
+        XCTAssertNotNil(DemultiplexManifest.load(from: outputURL), file: file, line: line)
+    }
+
+    func testAnImportThatFailsLeavesTheBundlesAnotherImportPublished() async throws {
+        let (first, late) = try await raceTwoImports(lateFails: true)
+        XCTAssertTrue(late is CancellationError, "\(String(describing: late))")
+        assertFirstImportIntact(first)
+    }
+
+    func testAnImportThatFindsItsDestinationTakenLeavesTheOtherImportsBundles() async throws {
+        let (first, late) = try await raceTwoImports(lateFails: false)
+        guard case .outputAlreadyExists? = late as? ONTImportWorkflow.ImportError else {
+            return XCTFail("the late import must refuse the taken destination, it threw \(String(describing: late))")
+        }
+        assertFirstImportIntact(first)
     }
 
     func testABAMFolderIsNotAnONTImportSoNoBAMConversionRunsOnThisRoute() async throws {

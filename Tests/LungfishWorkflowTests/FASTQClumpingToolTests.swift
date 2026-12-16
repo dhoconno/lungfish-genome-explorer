@@ -189,6 +189,44 @@ final class FASTQClumpingToolTests: XCTestCase {
         XCTAssertTrue(sentence.contains("--memory 8G"), sentence)
         XCTAssertTrue(sentence.contains("--clumpify-heap-gb"), sentence)
         XCTAssertFalse(sentence.contains("clumpify.sh"), sentence)
+        // Fix round 1 (SWIFT should-fix 1, Codex S3). The advice names the route its option exists on, since a run
+        // folder import has no heap option, and a run folder rolls back every barcode, not one sample.
+        XCTAssertTrue(sentence.contains("For a FASTQ file import on the command line, import fastq --clumpify-heap-gb 4"), sentence)
+        XCTAssertFalse(sentence.contains("this sample"), sentence)
+        guard case .outOfMemory(let atOne) = FASTQIngestionPipeline.trimGaloreIngestionError(
+            PortableStorageError.storageFailed("memory allocation of 1048576 bytes failed"), heapGB: 1
+        ) else { return XCTFail("a 1 GB run that ran out of memory is out of memory too") }
+        XCTAssertFalse(atOne.contains("--clumpify-heap-gb"), "1 GB is the least, so no smaller value is advised: \(atOne)")
+    }
+
+    /// Fix round 1 (Codex S3). A cancel during Trim Galore storage stays a cancel. Any other error that is not the
+    /// import's own says Trim Galore failed.
+    func testACancelDuringTrimGaloreStaysACancel() {
+        XCTAssertTrue(FASTQIngestionPipeline.trimGaloreRunError(CancellationError()) is CancellationError)
+        let other = FASTQIngestionPipeline.trimGaloreRunError(NSError(domain: "tgclump", code: 7))
+        guard case .trimGaloreFailed? = other as? FASTQIngestionError else { return XCTFail("\(other)") }
+        let own = FASTQIngestionPipeline.trimGaloreRunError(FASTQIngestionError.toolNotFound("trim_galore"))
+        guard case .toolNotFound? = own as? FASTQIngestionError else { return XCTFail("\(own)") }
+    }
+
+    /// Fix round 1 (Codex S2). The `import fastq` record keeps the binning the option named, so the replayed flag and
+    /// the record agree, and says whether the stored reads received it, as the ONT record does. Trim Galore bins nothing.
+    func testTheImportRecordSaysWhetherTheBinningReachedTheStoredReads() {
+        let project = URL(fileURLWithPath: "/tmp/tgclump.lungfish", isDirectory: true)
+        func applied(_ tool: ClumpingTool, ran binning: QualityBinningScheme) -> ParameterValue? {
+            let config = FASTQBatchImporter.ImportConfig(
+                projectDirectory: project, platform: .given(.illumina), qualityBinning: .fiveStep, clumpingTool: tool
+            )
+            let resolution = tool.resolve(estimatedInputBytes: 1, physicalMemoryBytes: 64 * Self.gib)
+            let result = FASTQIngestionResult(
+                outputFile: URL(fileURLWithPath: "/tmp/tgclump.fastq.gz"), wasClumpified: true, qualityBinning: binning,
+                originalFilenames: ["a.fastq"], originalSizeBytes: 1, finalSizeBytes: 1, pairingMode: .singleEnd,
+                requestedClumpingTool: tool, resolvedClumpingTool: tool, clumpingResolution: resolution, clumpifyHeapGB: 4
+            )
+            return FASTQBatchImporter.hostChoiceParameters(config: config, ingestionResult: result)["qualityBinningApplied"]
+        }
+        XCTAssertEqual(applied(.trimGalore, ran: QualityBinningScheme.none), .boolean(false))
+        XCTAssertEqual(applied(.bbtools, ran: .fiveStep), .boolean(true))
     }
 
     /// Trim Galore's `--memory` is sized as the clumpify heap is: the heap `--clumpify-heap-gb` pins, otherwise
