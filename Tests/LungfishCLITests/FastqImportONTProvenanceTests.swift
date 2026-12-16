@@ -288,6 +288,44 @@ final class FastqImportONTProvenanceTests: XCTestCase {
         }
     }
 
+    /// Fix round 3 (Codex RECHECK2 D). A chunked bundle copy given `--optimize-storage --clumping-tool auto` is accepted,
+    /// since `auto` reorders no ONT reads and needs no flattened storage. Its replay once dropped `auto`, and the bare
+    /// flag it kept means BBTools, which needs flattened storage, so the replay was refused. At d0ea3ae24 the replay
+    /// fails with "--optimize-storage requires --storage-mode flattened".
+    func testAChunkedBundleCopyWithAutoReplaysItsOwnCommand() async throws {
+        let sourceBundleURL = try makeExistingChunkedFASTQBundle()
+        let first = tempDir.appendingPathComponent("auto-copy", isDirectory: true)
+        try await FastqImportONTSubcommand.parse([
+            sourceBundleURL.path, "--output", first.path, "--optimize-storage", "--clumping-tool", "auto",
+        ]).run()
+        let envelope = try readEnvelope(
+            first.appendingPathComponent(sourceBundleURL.lastPathComponent).appendingPathComponent(ProvenanceWriter.provenanceFilename)
+        )
+        let replay = try XCTUnwrap(envelope.durableReplayArgv)
+
+        let again = tempDir.appendingPathComponent("auto-copy-again", isDirectory: true)
+        var arguments = Array(replay.drop { $0 != "import-ont" }.dropFirst())
+        let outputIndex = try XCTUnwrap(arguments.firstIndex(of: "--output"))
+        arguments[outputIndex + 1] = again.path
+        try await FastqImportONTSubcommand.parse(arguments).run()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: again.appendingPathComponent(sourceBundleURL.lastPathComponent).path))
+        XCTAssertTrue(replay.contains("auto"), "the replay keeps the accepted combination: \(replay)")
+    }
+
+    /// Fix round 3 (Codex RECHECK2 B). A cancelled import whose rollback left files says what it left, as a failed one
+    /// does. At d0ea3ae24 a cancel said "Import cancelled" alone.
+    func testACancelledImportThatLeftFilesSaysWhatIsLeft() {
+        let left = "/tmp/Project.lungfish/Imports/run/barcode01.lungfishfastq"
+        let error = ONTImportWorkflow.ImportError.rollbackIncomplete(original: "The import was cancelled.", paths: [left])
+        let words = FastqImportONTSubcommand.failureWords(for: error, cancelled: true)
+        XCTAssertTrue(words.hasPrefix(FastqImportONTSubcommand.cancelledMessage), words)
+        XCTAssertTrue(words.contains(left), "the cancel names what the rollback left: \(words)")
+        XCTAssertEqual(
+            FastqImportONTSubcommand.failureWords(for: CancellationError(), cancelled: true),
+            FastqImportONTSubcommand.cancelledMessage, "a cancel that left nothing says only that"
+        )
+    }
+
     /// Fix round 1 (Codex and SWIFT S3). The replay argv a run records parses back to the storage it ran, for the
     /// old flag alone, Trim Galore, `auto` and `none`. On ONT reads `auto` resolves to no tool, as `none` does, so
     /// neither needs flattened storage and neither replays a reorder.
