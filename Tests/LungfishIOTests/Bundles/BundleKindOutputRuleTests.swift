@@ -47,7 +47,7 @@ final class BundleKindOutputRuleTests: XCTestCase {
             "tracks/variants.vcf.gz.lungfish-provenance.json",
             "a/b/c.lungfish-provenance.json",
         ]
-        XCTAssertEqual(Self.standardBundles.count, 12 + 2, "twelve kinds follow the standard rule, the project folder among them, and two names have no kind")
+        XCTAssertEqual(Self.standardBundles.count, 13 + 2, "thirteen kinds follow the standard rule, the project folder among them, and two names have no kind")
         for bundle in Self.standardBundles {
             for record in records {
                 XCTAssertTrue(excluded(record, inBundle: bundle), "\(record) in \(bundle)")
@@ -105,7 +105,7 @@ final class BundleKindOutputRuleTests: XCTestCase {
 
     func testDeclaredAppStateIsDroppedAtTheRootOfItsOwnKindOnly() {
         let declared = BundleKindRegistry.all.flatMap { descriptor in descriptor.appStateFileNames.map { (descriptor, $0) } }
-        XCTAssertEqual(declared.map { $0.1 }, [".viewstate.json", ".genotype-viewstate.json"], "two kinds declare app state")
+        XCTAssertEqual(declared.map { $0.1 }, [".viewstate.json", ".genotype-viewstate.json", ".viewstate.json"], "three kinds declare app state")
         for (descriptor, name) in declared {
             for ext in descriptor.folderExtensions {
                 XCTAssertTrue(excluded(name, inBundle: "x.\(ext)"), "\(name) in \(descriptor.id)")
@@ -114,7 +114,7 @@ final class BundleKindOutputRuleTests: XCTestCase {
             }
             for bundle in Self.standardBundles + Self.frozenBundles {
                 let kind = BundleKindRegistry.descriptor(forLowercasedExtensionOf: URL(fileURLWithPath: bundle))
-                if kind?.id != descriptor.id {
+                if kind?.appStateFileNames.contains(name) != true {
                     XCTAssertFalse(excluded(name, inBundle: bundle), "\(name) in \(bundle), which does not declare it")
                 }
             }

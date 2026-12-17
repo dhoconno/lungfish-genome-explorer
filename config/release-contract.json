@@ -128,6 +128,7 @@
       "Tests/LungfishEsVirituUITests/**",
       "Tests/LungfishGenotypeUITests/**",
       "Tests/LungfishPhylogeneticsUITests/**",
+      "Tests/LungfishPangenomeUITests/**",
       "Tests/LungfishAppTests/**",
       "Tests/LungfishAppViewTests/**",
       "Tests/LungfishAppWorkflowTests/**",

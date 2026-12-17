@@ -641,6 +641,8 @@ def full_tier_bound(seconds):
 
 FULL_TIER_BUNDLE_TIMEOUT_SECONDS = {bundle: full_tier_bound(seconds)
                                     for bundle, seconds in FULL_TIER_MEASURED_SECONDS.items()}
+# Use the existing floor until the new UI bundle has an observed serial time.
+FULL_TIER_BUNDLE_TIMEOUT_SECONDS.setdefault("LungfishPangenomeUITests", 10 * 60)
 
 
 def serial_class(test):

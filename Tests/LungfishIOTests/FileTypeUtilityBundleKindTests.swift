@@ -84,6 +84,6 @@ final class FileTypeUtilityBundleKindTests: XCTestCase {
             XCTAssertFalse(FileTypeUtility.isKnownExtension(ext), "\(descriptor.id) is not a known extension")
             checked += 1
         }
-        XCTAssertEqual(checked, 13, "16 kinds, less the 3 named kinds")
+        XCTAssertEqual(checked, 14, "17 kinds, less the 3 named kinds")
     }
 }

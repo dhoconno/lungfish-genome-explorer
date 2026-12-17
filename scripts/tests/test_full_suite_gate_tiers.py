@@ -782,7 +782,7 @@ RULED_ORDER = [
     "LungfishGenotypeUITests", "LungfishKitTests", "LungfishIntegrationTests", "LungfishTaxTriageUITests",
     "LungfishTwelveSUITests", "LungfishRNASeqUITests", "LungfishExecutorTests", "LungfishAlignmentUITests",
     "LungfishEsVirituUITests", "LungfishPortableTests", "LungfishPhylogeneticsUITests", "LungfishAssemblyUITests",
-    "LungfishNvdUITests", "LungfishNaoMgsUITests",
+    "LungfishNvdUITests", "LungfishNaoMgsUITests", "LungfishPangenomeUITests",
 ]
 
 
@@ -809,7 +809,7 @@ class FullTierBundleTests(unittest.TestCase):
     def test_full_tier_bundles_list_every_test_target_once(self):
         targets = re.findall(r'\.testTarget\(\s*name:\s*"([^"]+)"', (ROOT / "Package.swift").read_text())
         bundles = _gate_bundles()
-        self.assertEqual(len(targets), 22, "Package.swift holds 22 test targets at the ruling")
+        self.assertEqual(len(targets), 23, "Package.swift holds 23 test targets including the pangenome UI")
         self.assertEqual(len(bundles), len(set(bundles)), "a bundle is listed twice")
         self.assertEqual(sorted(bundles), sorted(targets), "FULL_TIER_BUNDLES must list every .testTarget once")
         self.assertEqual(bundles, RULED_ORDER, "the order the ruling set")

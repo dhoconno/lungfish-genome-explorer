@@ -164,7 +164,7 @@ public enum BundleKindRegistry {
         ),
         // An RNA-seq result is known by its extension alone and kept under Analyses/, copied and deleted as one
         // object, as the 12S result is (docs/formats/rnaseq-bundle.md). Its manifest declares no app state file in
-        // schema 1, so every file is covered by the root record. Last in the order, so no other kind moves.
+        // schema 1, so every file is covered by the root record.
         BundleKindDescriptor(
             id: .rnaseqResult, role: .bundle, folderExtensions: ["lungfishrnaseq"],
             manifestFileName: "rnaseq-result.json", recognition: .extensionOnly, utTypeIdentifier: nil,
@@ -172,6 +172,15 @@ public enum BundleKindRegistry {
             deletion: .init(isOpaqueProjectObject: true),
             copy: .copied(toFolder: "Analyses", requiresAnalysesFolder: false),
             appStateFileNames: [], sidecarNaming: .rootRecordAndProvenanceFolder, producedBy: []
+        ),
+        BundleKindDescriptor(
+            id: .pangenome, role: .bundle, folderExtensions: ["lungfishpan"],
+            manifestFileName: "manifest.json", recognition: .extensionOnly,
+            utTypeIdentifier: "org.lungfish.pangenome",
+            sidebarSymbolName: "arrow.triangle.branch", presentation: .atomicPackage,
+            deletion: .init(isOpaqueProjectObject: true),
+            copy: .copied(toFolder: "Imports", requiresAnalysesFolder: false),
+            appStateFileNames: [".viewstate.json"], sidecarNaming: .rootRecordAndProvenanceFolder, producedBy: []
         ),
     ]
 

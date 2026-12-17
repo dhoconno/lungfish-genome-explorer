@@ -11,7 +11,7 @@ entry_points: []
 shots: []
 illustrations: []
 glossary_refs: [bam, bcf, bed, coordinate, demo-project, design-reference, primer-analysis-bundle, bgzip, bundle, checksum, csi, csv, fai, fasta, fastq, gff, msa, newick, primer-scheme, provenance-sidecar, reference-bundle, run-bundle, tabix, tsv, vcf, virtual-bundle, workflow-bundle, bedgraph, bigbed, bigwig, cram, embl, format-registry, genbank, gtf, oci-layout, sam, two-bit, assembler, byte-offset, camel-case, classifier, contig, cz-id, ena, fixture, gc-content, half-open, haplotype, json, materialization, metabarcoding, n50, nextflow, ont, paired-end, pha4ge, phase, phred-score, primer-pool, repeat-masking, rooting, samtools, snake-case, spliced-feature, sra, stderr, table-drawer, tarball, twelve-s, variable-site, xlsx, zero-based, selenocysteine, count-matrix, umi, counting-route, reference-set, matrix-market, cell-map, embedding, pseudobulk, plan-folder, linux, htcondor, run-record, adopt, operations-panel, hidden-file]
-features_refs: [bundle.inspect, viewport.rnaseq-result, rnaseq.export, import.fastq-linux-plan, import.rnaseq-plan]
+features_refs: [explore.pangenome, bundle.inspect, viewport.rnaseq-result, rnaseq.export, import.fastq-linux-plan, import.rnaseq-plan]
 fixtures_refs: [hbb-gene, hg002-chr20, primate-mito]
 brand_reviewed: false
 lead_approved: false
@@ -26,6 +26,125 @@ This appendix covers the structure of every file and bundle format LGE reads or 
 Two ideas recur throughout. An index is a small companion file that lets a program jump straight to one position in a large file instead of reading the whole thing from the start, and LGE writes one beside almost every data file it produces. A manifest is a small text file inside a bundle that describes what the bundle holds, and reading it is how you learn what a bundle actually contains rather than guessing from the folder name.
 
 The examples come from the manual's practice data and from two [demo projects](../../GLOSSARY.md#demo-project), which [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains how to download. Human Mapping and Variants (with results) supplies the mapping result, its alignment [track](../../GLOSSARY.md#track), meaning one BAM file drawn under a reference sequence, and its variant tracks. Genes and Sequences supplies the HBB record and, once you have run [Aligning Sequences](../02-sequences/04-aligning-sequences.md) and [Building Trees](../02-sequences/05-building-trees.md) in it, the alignment and tree bundles. Every line quoted here was read off disk rather than invented.
+
+## Pangenome Explorer (local Preview)
+
+Open a project you can write to. Choose **File > Import Pangenome…** (⌥⇧⌘P), select one graph, gene family table, multisample VCF or pangenome bundle and click **Import**. LGE checks the input and creates a new `.lungfishpan` bundle under **Imports** in the project sidebar. If the name is already in use, LGE adds a number. The source stays unchanged.
+
+You can also drop a GBZ, GFA or Rtab file on the project sidebar. Follow the import in **Operations**, where you can cancel it or copy its command. For example, to import a graph from Terminal into an existing project, run `lungfish-cli import pangenome graph.gfa --project Study.lungfish`.
+
+Select the bundle under **Imports** to return to it. The graph, variant list or matrix appears in the center viewer. In the Inspector on the right, **Bundle** shows the source name, size, counts and SHA-256 checksum. **Selected Item** shows the evidence for a graph selection, variant genotypes or the calls and filters for a gene family.
+
+| Input | What opens | Limits |
+|---|---|---|
+| GBZ v1 and .lungfishpan version 3 | Whole archive with a project index and regional graph viewer | Sampled GBWT v5, named paths, untranslated GBWTGraph v3. Later compressed encodings need conversion. |
+| GFA 1.0 and 1.1 | Plain text, gzip or BGZF with segments, oriented links, paths and walks | IUPAC DNA. Unknown bases and unresolved overlaps prevent exact path export. |
+| GFA 1.2 and rGFA | Jump display and reported stable intervals | Partial support. A gap interrupts the coordinate axis. A stable tag alone gives no sample identity. |
+| Binary Rtab | Plain tab-separated table headed by Gene followed by distinct sample names | Use 1 for present, 0 for absent and NA, a dot or an empty field for missing. Counts and member lists need a separate reader. |
+| Sorted multisample VCF 4.x | One-based reference positions, alleles, filters and sample genotypes | Plain text or BGZF. Use the pangenome import menu for ordinary .vcf files. |
+| .lungfishpan version 2 | A copy of the VCF and a compact position index | Experimental. The position and sample filters are temporary. |
+| .lungfishpan version 1 | A project folder bundle with the complete original data and view settings | LGE verifies checksums and rebuilds indexes on open. Import an earlier single-file .lungfishpan to create a new bundle. |
+| GFA2, GAF, ODGI and aligned annotation tracks | No direct support here | Use an independently checked GFA 1 export for a sequence graph. Alignments alone do not define a graph. |
+
+GFA and matrix snapshots have a 512 MiB input limit. Expanded graphs must fit 384 MiB, 1.5 million segments, 2.5 million links, 6 million steps and 200,000 path or walk records. Keep individual lines within 64 MiB. Binary Rtab files must fit 128 MiB, one million rows and 20,000 samples. Start with a region or a sample subset when a file exceeds these limits. Link and jump tags remain in the original file.
+
+### Explore a whole-genome GBZ
+
+Import the .gbz file into a writable project. Allow enough space for another copy of the archive and a small index. Choose the imported graph under **Imports**. The opening view suggests a nearby split when possible.
+
+1. Choose the reference and contig at the top of the viewer. Paste a position or an inclusive range. Ranges wider than 5,000 bases set the overview. The detailed graph opens at the midpoint. For the public HPRC v2.1 graph, try **GRCh38** and `chr6:29,943,003`. The bracketed letter is the base at your position. The step may start earlier.
+2. Choose **Next split** to move to a segment with multiple outgoing connections. Use **Back** to restore the prior window and selection. The overview jumps farther. The arrows beside **Detail** pan the local ruler and its width control changes the window. The clock lists recent locations and the house returns to the suggested region. Dense regions may open at 100 bp. For a gap, choose a nearby recorded base.
+3. Choose **Local stops**. At the chromosome 6 example, the shared segment starts with G and ends at 29,943,023. The choices at 29,943,024 are **C** with 356 visits and **A** with 108. Select **A**. Checkmarks identify two routes, with 105 and 3 visits. **Selected Item** reports 107 distinct non-reference haplotypes and one matching reference. Use **Find sample** to look up a name, or **Show all branches** to remove the filter.
+4. Try **CHM13** chromosome 6 at 29,806,930. The same oriented segment begins there. Changing references does not translate coordinates.
+
+#### Find a gene or feature in a pangenome
+
+Keep an annotated `.lungfishref` bundle in the same project as your indexed GBZ. Choose the matching assembly in the graph. If several bundles match, use the arrow beside **Annotations** to choose one. For a reference without an assembly label, verify the coordinates before confirming. The viewer does not convert coordinates between assemblies.
+
+1. Choose **Sequence → Go to Feature…** or open **Annotations**. Type a name, filter by any available feature type, and select a row to center the graph. The same search field, type filters and sortable columns appear on a single reference. The source annotations stay read-only here.
+2. On an annotated GRCh38 reference with GENCODE v49, try `HLA-A`, `HLA-A type=exon`, or `feature_id=ENST00000376809.10`. The last query matches the exact case-sensitive ID attribute. Use **Go to Gene…** for a shortcut that prefers the gene record.
+3. Click a feature in the navigator to select it in place. The Inspector shows its type, strand, genomic span and stored attributes. Double-click a single feature for details. Click empty track space to clear the selection. At wider scales the overview summarizes genes. Zoom in to see other feature types.
+4. Choose **Flanking paths** to trace visits between the two bases just outside the selected genomic span. For multipart features this span includes intervening sequence. **Show graph** returns to the local graph.
+
+A path can visit a flank more than once. A row with one flank means a partner could not be identified. Paths touching neither flank are invisible to this query. A traversal alone cannot establish presence, absence or function.
+
+#### Move from a chromosome to a local graph
+
+**Overview** starts with the whole reference. Drag or scroll to pan. Click a point to inspect the graph there. Pinch or Option-scroll to zoom around the pointer. Use the magnifying glasses to zoom around the selected base, or choose a width such as **100 kb**, **25 kb** or **1 bp** from the overview menu. **Fit** restores the full reference. If you pan away, **Show selected base** brings the selection back into view. Try GRCh38 `chr6:29,443,003-30,443,003` to frame 1,000,001 bases.
+
+Use the bin menu to compare neighboring intervals. Choose **25 kb bins** or **100 kb bins**. The overview opens up to eight bins around the selection. For example, the first two 25 kb bins cover 1–25,000 and 25,001–50,000. Their boundaries stay fixed as you pan. Each visible bar includes the entire bin within the reference extent, even at the edge of the screen. Hover over a bar for its interval and split count when exact data are available. Zoom in closer than two bins to see finer detail. Choose **Auto bins** for a continuous plot.
+
+The baseline marks recorded reference sequence. Gaps can be narrower than a pixel. Recorded sequence can include unknown bases. Read the label under the plot to understand what the bars show.
+
+- **Estimated segments/kb** uses the index, which marks every 512th reference step. A taller bar means shorter segments on average. A short recording or the end of a fragment may have a baseline without an estimate.
+- **Splits** counts reference positions where a segment has at least two recorded next segments. The position is the last base before the choice. The same segment can occur at several positions. This direct count is available for intervals up to 1 Mb including complete edge bins, subject to the graph reader's work limit. Bar heights use a logarithmic scale per recorded kilobase.
+
+Neither measure establishes a variant count, haplotype frequency or sequence quality.
+
+**Detail** loads the local graph for up to 5,000 reference bases. Drag or scroll on its ruler to pan. A gesture previews coordinates before loading a new graph. At very high magnification the overview shows individual reference letters while the graph retains nearby context. Use **Back** to restore a previous zoom level, selected path or branch. In very dense regions LGE can retry at 100 bp and then 1 bp. A notice gives the actual and requested widths.
+
+#### Compare many haplotypes
+
+Choose **Routes** for a sortable list of local paths. For a repeat-rich example in the public HPRC project, choose CHM13 and enter `chr2:90,038,523`. The viewer narrows the requested 1 kb to 100 bp. Sort by **Visits** or **Haplotypes**, filter by the next branch, or select a row to compare the example against the recording you follow. The filter applies only to the table. The inspector continues to describe your selection in the graph.
+
+Each row groups identical walks over the displayed steps. L1 to L6 identify routes in **Local stops**. **Follow** can bring another route onto the map. Counts include both orientations. One haplotype label can appear on multiple rows, so use the inspector for distinct totals. Read the grid outward from the shaded center. A dot matches the path you follow. A highlighted letter or ≠ marks a different stop. A dash means that at least one path has no stop to compare. The comparison uses step offsets. An insertion can shift all later comparisons. The underlines cannot be interpreted as base substitutions or an alignment. A message reports visits outside the table if the grouping limit is reached.
+
+#### Zoom the GBZ subway map
+
+Drag to pan. Pinch or Option-scroll to zoom around the pointer. The slider runs from a whole contig to a single base. **Fit map** returns to the full contig. Click a position to inspect the reference. For a 25 kb example in HPRC, enter `chr6:29,931,701-29,956,700` on GRCh38. **25 kb bins** compares several neighboring windows, while **View 25 kb** sets the entire visible width.
+
+The top path is the reference. Select a path name to highlight it. Bends show differences in graph steps between ordered, shared segments. Hover over a bend to compare lengths. Nearby bends merge on screen. A detour can be longer than the reference segment it replaces.
+
+Small GBZ collections with every assembly marked as a reference can show the full cohort. In **Grouped**, select a chevron to reveal the group members. **All** lists every sample and phase. Select a name to inspect annotations, exact feature walks and paired window crossings. Select a recorded interval to open it on its own assembly. A group can contain different walks. Candidate groups come from the selected annotation and can change at another gene. A slash separates possible labels. Repeated matching annotations need independent copy-number confirmation.
+
+In **Sampled paths**, up to five other examples span the same boundary segments. Below 1 kb the map crops a wider context and lists lengths for that context. Examples can change with the interval. Paths missing an endpoint, repeating the left anchor or exceeding a read limit can be absent. A straight line cannot rule out variation in other paths. Above 100 kb or across gaps, the map shows reference density. See **Help > Pangenome Explorer Guide**.
+
+#### Read local stops
+
+For GBZ choose **Local stops**. For GFA choose **Subway map**.
+
+A pangenome brings DNA from multiple genomes together. On the map, the dot marks your segment. Each stop represents an oriented segment. Read from left to right. Lines sharing a stop share that piece of DNA. A crossing without a stop has no connection. Short sequences show letters and longer segments show lengths. Spacing is schematic and all lines have equal width.
+
+- Select a number or row to trace a route. A line groups identical recorded steps up to five stops on each side of your segment. The example is one recording from that group. **Follow** opens that example. Select a next stop to compare branches or another stop to move along an example. Trace a line first to pick the example at a shared stop.
+- At most six lines appear. The total above the list includes visits on omitted routes. Zooming can change the stops available for grouping. Ends can indicate a drawing limit, the loaded region, a gap or a recording boundary. Trace the route to check its edges.
+- A visit is one pass through your segment. Visits include repeated passes and references. A haplotype label identifies one genome copy within a sample. The same label may occur on multiple routes, so adding haplotype counts can count a copy twice. Opposite traversals appear as reverse complements. Direction alone does not establish an inversion.
+- **Graph details** shows links and individual paths. For GFA with paths, start in **Graph details** and choose **Subway map** to see the recorded routes. A link may exist even if no recorded route follows it.
+
+For GBZ, **Selected Item** counts distinct labels in either direction and lists declared references separately. A change that skips the entire window may be invisible. Missing a branch here cannot establish absence or population frequency. Zoom out to examine both flanks. The graph stays in the project. Locations and history are temporary.
+
+### Inspect variants across samples
+
+Choose **File > Import Pangenome…** for a sorted `.vcf`, `.msVCF` or BGZF equivalent ending in `.gz` or `.bgz`. This leaves the usual linear VCF workflow available. Allow space for the original file and a small index inside the project. A cohort file describes positions on its source reference. It cannot tell you all possible paths through a graph.
+
+Select the imported bundle. Choose the contig and enter a starting position, or enter both together, for example `chr6:29940001` on a file that uses chr6. Click **Go**. Window boundaries include both ends. The ticks mark where variants start. A deletion starting before the window can overlap it without appearing. Widen the search to the left to investigate. Check that the assembly and contig spelling match your data.
+
+Select a row to inspect **Selected Item**. **Called** counts samples with a complete genotype. **Nonref** counts those complete calls containing at least one alternate allele. A dash means there are no complete calls. Neither count is an allele frequency. A plus sign flags additional partial calls with an alternate allele. Select **Any alternate allele** to include those calls or **Partial with alternate** to isolate them. For example, `./1` records an alternate allele and one missing allele. In `0|2`, 0 is reference and 2 means the second allele listed under ALT. A vertical bar indicates phasing, while a slash leaves phase unspecified. A phase set belongs to a sample. Avoid inferring continuity across samples, contigs or phase sets.
+
+A large window shows up to 500 records at a time, fewer for very wide cohorts. Follow the continuation prompt or narrow the window. Records with the same start can exceed one page. Refer to the original file when the viewer indicates a limit. Sparse spVCF, BCF and encrypted DRAGEN reference files require different readers.
+
+### Check a branch
+
+Choose **Find in Graph** to search by path, mapped sample or segment. Choose **Go to Position** for a known one-based coordinate. Enter an exact contig or path name followed by a colon and a position. Pick the assembly and visit you want. A number alone searches the current path. A walk with a known start uses the contig coordinate, including its offset. A path without that information uses its local bases. A stable segment interval identifies its own coordinate system. **Reverse View** reverses the display and complements the bases. Source step numbers stay fixed.
+
+Choose an outgoing branch. Read the number of records beside its endpoint, then look in **Selected Item** for distinct mapped samples and haplotypes. A single sample can contribute multiple paths, and a repeated segment may lead down different branches in the same record. In the test graph `vg.gfa`, two of four records go from **2+** to **3+**. Only one of those records identifies a sample. Select a step in a row to follow that visit.
+
+Expand **Compare alternatives** at the split. The direct route from **2+** to **4+** has zero intervening bases. The anchor passes through **3+**, which contributes two bases. Choose an alternative in the list to make it the new anchor. The comparison considers the specific visits shown in the rows. It checks up to 64 following steps, stops at gaps and leaves a repeated or reordered join unresolved. An off-screen visit can have a different continuation.
+
+Choose **Find in Graph** and then **Components…**. Select **Without recorded paths** to find disconnected regions. Components use links in either orientation and exclude jumps. Use **Segments** to find an isolated node. A graph with no recorded paths opens there. The drawing shows possible connections and has no distance scale. Directional branch totals include distinct labels with a next step at this segment in that direction. Ends and jumps are excluded. Reverse-complement support is shown separately. The Inspector counts GFA RS reference labels separately from other mapped samples. Undeclared references cannot be identified automatically. Counts describe this file and cannot establish population frequency, genotype or ancestry. Only use **Map Samples…** when you know the P names encode sample, numeric haplotype and contig in that order.
+
+### Compare families
+
+Import a binary Rtab. In the center table a checkmark means present, a minus sign means absent and a question mark means missing. Select a row and open **Selected Item** to see present, absent and missing calls. Use **Find sample** above the table to locate a column without changing the counts. Use **Limit comparison** in the Inspector to restrict the denominator deliberately. Set **Core** to 75% to include a family found in three of four called samples. The threshold includes equality. The numerator counts present calls and the denominator counts called samples after filtering. A row with no calls never qualifies. Click a sample heading to pin it, then select **Pinned only** to restrict the denominator. Samples appear in name order with pins first. The missing count includes active samples on other pages. Sorting by frequency keeps the family names with their calls. A family can contain several genes. Binary presence gives no copy number.
+
+### Keep a result
+
+For graphs and family tables, choose **Save View** to keep a graph selection and sample mapping or the matrix filters, pins, sort order and threshold. Adding or removing a graph bookmark saves the current view too. Otherwise changes are temporary. In a read-only project you can explore existing bundles but cannot save a view.
+
+The bundle contains `manifest.json`, `dataset.pan` and an import record named `.lungfish-provenance.json` that can include local file paths. The `dataset.pan` file holds the exact original bytes. If the source is on a separate drive, you can disconnect that drive after import. LGE saves later view changes in `.viewstate.json` and checks the source checksum before applying them. To use the data and saved view in a second project, import the entire bundle there. It includes all samples, even when a filter hides some of them.
+
+For graphs and family tables, use **Export** to write the oriented segment, the complete anchor sequence where known, complete matching paths once per record and matching visits as TSV in the displayed direction, a local SVG diagram or the filtered matrix. A branch can differ from the anchor path. Check the visit list before exporting an anchor. TSV columns give one-based source steps and zero-based fragment offsets. Open labels as plain text in spreadsheet software. **Original File…** retrieves the exact input including compression and comments.
+
+Choose a destination outside the source bundle. Each export includes a companion `.lungfish-provenance.json` file with the source, checksum and settings. Check both files for identifying labels and paths before sharing.
 
 ## Before you type anything
 
@@ -813,6 +932,7 @@ This list maps an extension you found on disk to the section that covers it.
 | `.nwk` | [Standard tree format](#standard-tree-format) |
 | `.gz`, `.gzi` | [The reference bundle](#the-reference-bundle), under the `genome/` folder |
 | `.json`, `.db`, `.sqlite`, `.xlsx` | [What an LGE bundle is](#what-an-lge-bundle-is) for manifests, then the section of the bundle that holds the file |
+| .gfa, .gfa.gz, .gfa.bgz, .Rtab, .msVCF, cohort .vcf and .lungfishpan | [Pangenome Explorer](#pangenome-explorer-local-preview) |
 | Any `.lungfish` ending | [What an LGE bundle is](#what-an-lge-bundle-is), then that bundle's own section |
 | `counts.tsv`, `deseq2.R`, `seurat.R`, `matrix.mtx` | The RNA-seq result bundle, under [The RNA-seq export folder](#the-rna-seq-export-folder) |
 | `plan.json`, `README.txt`, `run.dag`, `run-local.sh` | [The plan folder](#the-plan-folder) |

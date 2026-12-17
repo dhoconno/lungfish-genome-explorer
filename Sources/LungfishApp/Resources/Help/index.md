@@ -10,6 +10,9 @@ Learn how to open projects, download genomes from NCBI, navigate the viewer, and
 ### Working with VCF Variants
 Import, view, search, and analyze genetic variants from VCF files. Understand how variants connect to gene annotations.
 
+### Pangenome Explorer Guide
+Find a feature on a reference, compare recorded walks on the Subway map, and inspect a local branch.
+
 ### AI Assistant
 Use the built-in AI chat to explore your data with natural language. Search genes, find variants, navigate the browser, and search PubMed by asking questions.
 

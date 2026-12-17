@@ -656,11 +656,14 @@ extension MainSplitViewController {
             return
         }
 
+        let otherURLs = importDroppedPangenomes(allURLs, requestID: requestID)
+        guard !otherURLs.isEmpty else { return }
+
         // The ZIP resolution unzips on ToolProcess and blocks until the tool ends,
         // so it runs off the main actor and the rest of the drop follows it.
         Task { @MainActor [weak self] in
             do {
-                let zipImportBatch = try await LGEZipImportResolver().resolveOffMainActor(urls: allURLs, projectURL: projectURL)
+                let zipImportBatch = try await LGEZipImportResolver().resolveOffMainActor(urls: otherURLs, projectURL: projectURL)
                 self?.continueSidebarFileDrop(
                     notification: notification,
                     projectURL: projectURL,
@@ -669,7 +672,7 @@ extension MainSplitViewController {
                 )
             } catch {
                 let errorMessage = error.localizedDescription
-                for url in allURLs {
+                for url in otherURLs {
                     self?.postSidebarFileDropCompleted(
                         requestID: requestID,
                         sourceURL: url,

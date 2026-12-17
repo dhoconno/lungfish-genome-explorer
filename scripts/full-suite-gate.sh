@@ -287,6 +287,7 @@ FULL_TIER_BUNDLES=(
     LungfishAssemblyUITests
     LungfishNvdUITests
     LungfishNaoMgsUITests
+    LungfishPangenomeUITests
 )
 # A LungfishAppTests class whose name ends in ReplayTests replays a recorded
 # lungfish-cli command with real tools (docs/contracts/CLI-EQUIVALENCE.md), so

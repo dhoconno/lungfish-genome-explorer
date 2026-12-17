@@ -67,6 +67,9 @@ extension BundleKindID {
     /// A `.lungfishrnaseq` RNA-seq result, the bulk or single-cell counts of one route on one reference set
     /// (`docs/formats/rnaseq-bundle.md`). Its id is the `kind` its manifest names.
     public static let rnaseqResult = BundleKindID(rawValue: "rnaseq-result")
+
+    /// A project import holding a nucleotide graph or a gene-family matrix.
+    public static let pangenome = BundleKindID(rawValue: "pangenome")
 }
 
 /// Everything the app knows about one kind of Lungfish folder as plain data.

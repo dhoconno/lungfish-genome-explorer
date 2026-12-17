@@ -98,75 +98,74 @@ extension AppDelegate {
         }
     }
 
+    /// A pangenome owns its own index. Never fall back to an earlier sequence's annotations.
+    func geneSearchIndex(for viewer: ViewerViewController) -> AnnotationSearchIndex? {
+        if let graph = viewer.installedSurface as? PangenomeSurface { return graph.featureIndex }
+        return viewer.referenceFrame == nil ? nil : viewer.annotationSearchIndex
+    }
+
     @objc func goToGene(_ sender: Any?) {
-        // Ensure we have a viewer controller with annotations loaded
-        guard let originController = activeMainWindowController(sender: sender),
-              let viewerController = originController.mainSplitViewController?.activeFullSequenceViewerController else {
+        guard let origin = activeMainWindowController(sender: sender),
+              let viewer = origin.mainSplitViewController?.activeFullSequenceViewerController else {
             showAlert(title: "No Viewer", message: "No sequence viewer is available.")
             return
         }
-        guard viewerController.referenceFrame != nil else {
+        let surface = viewer.installedSurface
+        let graph = surface as? PangenomeSurface
+        guard graph != nil || viewer.referenceFrame != nil else {
             showAlert(title: "No Sequence", message: "Please load a sequence before searching for genes.")
             return
         }
-
-        guard let searchIndex = viewerController.annotationSearchIndex else {
+        guard let searchIndex = geneSearchIndex(for: viewer) else {
             showAlert(title: "No Annotations", message: "No annotation data is loaded. Import a genome bundle with annotations first.")
             return
         }
-
-        // Show go-to-gene dialog
+        guard let window = origin.window ?? NSApp.keyWindow else { return }
         let alert = NSAlert()
         alert.messageText = "Go to Gene"
         alert.informativeText = "Enter a gene name or symbol to navigate to its location."
         alert.addButton(withTitle: "Go")
         alert.addButton(withTitle: "Cancel")
-
         let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 24))
         textField.placeholderString = "e.g., BRCA1 or TP53"
         alert.accessoryView = textField
-
-        // Make the text field first responder
         alert.window.initialFirstResponder = textField
 
-        guard let window = originController.window ?? NSApp.keyWindow else { return }
         Task {
-            let response = await alert.beginSheetModal(for: window)
-            if response == .alertFirstButtonReturn {
-                let query = textField.stringValue.trimmingCharacters(in: .whitespaces)
-
-                guard !query.isEmpty else {
-                    showAlert(title: "Invalid Input", message: "Please enter a gene name.")
-                    return
-                }
-
-                let results = await searchIndex.searchOffMain(query: query, limit: 50)
-                guard let match = preferredGeneSearchResult(
-                    from: results,
-                    query: query,
-                    currentChromosome: viewerController.referenceFrame?.chromosome
-                        ?? viewerController.viewerView.activeSequence?.name
-                        ?? viewerController.viewerView.sequence?.name
-                ) else {
-                    // The search has ended, so the check of the tracks lost since the index opened adds no stall.
-                    let message = await Self.geneNotFoundMessage(query: query, searchIndex: searchIndex)
-                    showAlert(title: "Gene Not Found", message: message)
-                    return
-                }
-
-                let success = navigateSequenceViewer(
-                    viewerController,
-                    chromosome: match.chromosome,
-                    start: match.start,
-                    end: match.end
-                )
-
-                if success {
-                    debugLog("goToGene: Navigated to \(match.name) at \(match.chromosome):\(match.start)-\(match.end)")
+            @MainActor func current() -> Bool {
+                origin.mainSplitViewController?.activeFullSequenceViewerController === viewer
+                    && viewer.installedSurface === surface && self.geneSearchIndex(for: viewer) === searchIndex
+            }
+            guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn, current() else { return }
+            let query = textField.stringValue.trimmingCharacters(in: .whitespaces)
+            guard !query.isEmpty else {
+                showAlert(title: "Invalid Input", message: "Please enter a gene name.")
+                return
+            }
+            let results = await searchIndex.searchOffMain(query: query, limit: 50)
+            guard current() else { return }
+            let candidates = results.filter { graph?.canShow($0) ?? true }
+            let chromosome = if let graph { graph.currentContig } else {
+                viewer.referenceFrame?.chromosome ?? viewer.viewerView.activeSequence?.name ?? viewer.viewerView.sequence?.name
+            }
+            guard let match = preferredGeneSearchResult(from: candidates, query: query, currentChromosome: chromosome) else {
+                let message = if results.isEmpty {
+                    await Self.geneNotFoundMessage(query: query, searchIndex: searchIndex)
                 } else {
-                    let shown = GenomicRegion(chromosome: match.chromosome, start: match.start, end: match.end).displayString
-                    showAlert(title: "Navigation Error", message: "Could not navigate to \(match.name) at \(shown).")
+                    "No matching annotation can be shown on this pangenome reference."
                 }
+                guard current() else { return }
+                showAlert(title: "Gene Not Found", message: message)
+                return
+            }
+            let success = graph?.showFeature(match) ?? navigateSequenceViewer(
+                viewer, chromosome: match.chromosome, start: match.start, end: match.end
+            )
+            if success {
+                debugLog("goToGene: Navigated to \(match.name) at \(match.chromosome):\(match.start)-\(match.end)")
+            } else {
+                let shown = GenomicRegion(chromosome: match.chromosome, start: match.start, end: match.end).displayString
+                showAlert(title: "Navigation Error", message: "Could not navigate to \(match.name) at \(shown).")
             }
         }
     }

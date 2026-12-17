@@ -33,6 +33,7 @@ package enum CrossProjectItemCopier {
         case genotypeResultBundle
         case twelveSResultBundle
         case rnaseqResultBundle
+        case pangenomeBundle
         case czIdResult
         case workflowBundle
         case otherNativeBundle
@@ -56,7 +57,7 @@ package enum CrossProjectItemCopier {
         /// Where a Finder drop of this kind lands when the source gives no hint.
         package var defaultRelativeFolder: String {
             switch self {
-            case .fastqBundle: return "Imports"
+            case .fastqBundle, .pangenomeBundle: return "Imports"
             case .referenceBundle: return ReferenceSequenceFolder.folderName
             case .multipleSequenceAlignmentBundle: return "\(AnalysesFolder.directoryName)/Multiple Sequence Alignments"
             case .phylogeneticTreeBundle: return "Phylogenetic Trees"
@@ -73,6 +74,7 @@ package enum CrossProjectItemCopier {
         package var displayName: String {
             switch self {
             case .fastqBundle: return "read bundle"
+            case .pangenomeBundle: return "pangenome"
             case .referenceBundle: return "reference bundle"
             case .multipleSequenceAlignmentBundle: return "multiple sequence alignment"
             case .phylogeneticTreeBundle: return "tree bundle"
@@ -113,6 +115,7 @@ package enum CrossProjectItemCopier {
             switch descriptor.id {
             case .workflowBundle: return .workflowBundle
             case .fastq: return .fastqBundle
+            case .pangenome: return .pangenomeBundle
             case .reference: return .referenceBundle
             case .multipleSequenceAlignment: return .multipleSequenceAlignmentBundle
             case .phylogeneticTree: return .phylogeneticTreeBundle

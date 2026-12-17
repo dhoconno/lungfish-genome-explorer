@@ -36,10 +36,10 @@ final class SidebarKindRegistryTests: XCTestCase {
         ])
     }
 
-    func testOnlyTheFiveViewerSetTabKindsKeepTheirTabAndOnlyNaoMgsAndNvdAreDeletionAnalyses() {
+    func testViewerSetTabKindsKeepTheirTabAndOnlyNaoMgsAndNvdAreDeletionAnalyses() {
         let viewerTab = Set(SidebarKindRegistry.all.filter { $0.inspectorTab == .setByViewer }.map(\.id))
         XCTAssertEqual(viewerTab, ["analysis:esviritu", "analysis:kraken2", "analysis:taxtriage",
-                                   "analysis:naomgs", "analysis:nvd"])
+                                   "analysis:naomgs", "analysis:nvd", "bundle:pangenome"])
         let deletion = Set(SidebarKindRegistry.all.filter(\.deletionTreatsLegacyFolderAsAnalysis).map(\.id))
         XCTAssertEqual(deletion, ["analysis:naomgs", "analysis:nvd"])
     }
@@ -57,6 +57,17 @@ final class SidebarKindRegistryTests: XCTestCase {
         let other = root.appendingPathComponent("spades-2026-11-06T10-00-00", isDirectory: true)
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         XCTAssertNotEqual(SidebarKindRegistry.inspectorTab(afterImportOf: other), .setByViewer)
+    }
+
+    func testPangenomeImportsRouteToTheRegisteredViewerAndItsInspector() throws {
+        let folder = root.appendingPathComponent("Imports/Study.lungfishpan", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        let kind = try XCTUnwrap(SidebarKindRegistry.bundleKind(ofFolder: folder))
+        XCTAssertEqual(kind.id, "bundle:pangenome")
+        XCTAssertEqual(kind.rowType, .registeredBundle)
+        XCTAssertEqual(kind.viewport, .bundle(.pangenome))
+        XCTAssertEqual(SidebarKindRegistry.inspectorTab(afterImportOf: folder), .setByViewer)
     }
 
     func testEveryKindHasAUniqueID() {

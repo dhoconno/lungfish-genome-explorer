@@ -4149,22 +4149,26 @@ features:
       and Reclaim Duplicate Space. storage dedupe replaces duplicate files
       across the storage roots of the release channels with APFS clones.
   sequence.navigate:
-    title: Go to a location or a gene
+    title: Go to a location, feature or gene
     entry_points:
       - "Sequence > Go to Location…"
+      - "Sequence > Go to Feature…"
       - "Sequence > Go to Gene…"
-    inputs: [lungfishref]
+    inputs: [lungfishref, lungfishpan]
     outputs: []
     viewport_class: sequence
     sources:
       - Sources/LungfishApp/App/AppDelegate+SequenceMenu.swift
       - Sources/LungfishCore/Models/LocusQueryParser.swift
+      - Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+FeatureNavigation.swift
+      - Sources/LungfishIO/Bundles/AnnotationDatabase+FeatureID.swift
     module: [LungfishApp, LungfishCore]
     notes: >-
       Go to Location accepts a contig name, a position, contig:position or a
       range such as chr1:1,000-2,000 and centres a single position in the
-      default window. Go to Gene searches the loaded annotations and needs a
-      bundle with an annotation track.
+      default window. Go to Feature opens the shared reference drawer for any
+      indexed annotation type. Go to Gene prefers gene records. Both searches
+      require a loaded annotation index.
   sequence.reverse-complement:
     title: Reverse-complement selected sequences
     entry_points:
@@ -4547,3 +4551,109 @@ features:
       version prints the LGE version and the bundled tool reference. The
       debug commands check the environment and dependencies, verify packaged
       resources without the app, run a FASTQ ingest and parse workflow logs.
+  explore.pangenome:
+    title: Pangenome Explorer
+    entry_points:
+      - "File > Import Pangenome…"
+      - "CLI: lungfish-cli import pangenome"
+    inputs: [gbz, gfa, gfa.gz, gfa.bgz, rtab, vcf, vcf.gz, vcf.bgz, msvcf, msvcf.gz, msvcf.bgz, lungfishpan]
+    outputs: [lungfishpan, fasta, tsv, svg, rtab]
+    viewport_class: none
+    sources:
+      - Sources/LungfishApp/App/MainMenu.swift
+      - Sources/LungfishApp/App/AppDelegate+Pangenome.swift
+      - Sources/LungfishApp/App/MainMenu+Pangenome.swift
+      - Sources/LungfishApp/Views/Viewer/PangenomeSurface.swift
+      - Sources/LungfishApp/Views/MainWindow/MainSplitViewController+MultiDocument.swift
+      - Sources/LungfishApp/Services/CLINativeBundleImportRunner.swift
+      - Sources/LungfishCLI/Commands/ImportCommand.swift
+      - Sources/LungfishCLI/Commands/ImportCommand+Pangenome.swift
+      - Sources/LungfishWorkflow/Ingestion/PangenomeImport.swift
+      - Sources/LungfishPangenomeUI/PangenomeWorkspace.swift
+      - Sources/LungfishPangenomeUI/PanExport.swift
+      - Sources/LungfishIO/Formats/Pangenome/GBZGraph.swift
+      - Sources/LungfishIO/Formats/Pangenome/GBZRecords.swift
+      - Sources/LungfishIO/Formats/Pangenome/GBZStorage.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanGBZ.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanGBZQuery.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanGBZStorage.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanGBZOverview.swift
+      - Sources/LungfishPangenomeUI/GBZNavigator.swift
+      - Sources/LungfishApp/Views/Viewer/PanAnnotationController.swift
+      - Sources/LungfishPangenomeUI/PangenomeAnnotations.swift
+      - Sources/LungfishPangenomeUI/GBZGenePaths.swift
+      - Sources/LungfishPangenomeUI/GBZGenes.swift
+      - Sources/LungfishPangenomeUI/GBZPanSurface.swift
+      - Sources/LungfishPangenomeUI/GBZOverview.swift
+      - Sources/LungfishPangenomeUI/GBZRegion.swift
+      - Sources/LungfishPangenomeUI/GBZState.swift
+      - Sources/LungfishPangenomeUI/GBZCohortEvidence.swift
+      - Sources/LungfishPangenomeUI/GBZCohortIndex.swift
+      - Sources/LungfishPangenomeUI/GBZCohortLabels.swift
+      - Sources/LungfishPangenomeUI/GBZCohortMap.swift
+      - Sources/LungfishPangenomeUI/GBZCohortSession.swift
+      - Sources/LungfishPangenomeUI/GBZCohortView.swift
+      - Sources/LungfishPangenomeUI/GBZComparison.swift
+      - Sources/LungfishPangenomeUI/GBZComparisonEvidence.swift
+      - Sources/LungfishPangenomeUI/GBZComparisonInspector.swift
+      - Sources/LungfishPangenomeUI/GBZComparisonView.swift
+      - Sources/LungfishPangenomeUI/GBZMemberDetails.swift
+      - Sources/LungfishPangenomeUI/GBZTransitDrawing.swift
+      - Sources/LungfishPangenomeUI/GBZTransitPlan.swift
+      - Sources/LungfishPangenomeUI/GBZTransitView.swift
+      - Sources/LungfishPangenomeUI/GBZTransitWalk.swift
+      - Sources/LungfishPangenomeUI/GBZView.swift
+      - Sources/LungfishPangenomeUI/PangenomeSubwayCatalog.swift
+      - Sources/LungfishPangenomeUI/PangenomeSubwayTable.swift
+      - Sources/LungfishPangenomeUI/PangenomeSubwayDrawing.swift
+      - Sources/LungfishPangenomeUI/PangenomeSubwayLayout.swift
+      - Sources/LungfishPangenomeUI/PangenomeSubwayRoutes.swift
+      - Sources/LungfishPangenomeUI/PangenomeSubwayView.swift
+      - Sources/LungfishPangenomeUI/PanCohortView.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanCohort.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanCohortSite.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanCohortStream.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanCohortStorage.swift
+      - Sources/LungfishPangenomeUI/PangenomeGraphView.swift
+      - Sources/LungfishPangenomeUI/FamilyMatrixView.swift
+      - Sources/LungfishIO/Formats/Pangenome/PangenomeBundle.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanViewState.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanDocument.swift
+      - Sources/LungfishIO/Formats/Pangenome/GeneMatrix.swift
+      - Sources/LungfishIO/Formats/GFA/GFAReader.swift
+    module: [LungfishApp, LungfishIO, LungfishPangenomeUI, LungfishCLI, LungfishWorkflow]
+    cli:
+      - lungfish-cli import pangenome
+    operation_type: ingestion
+    provenance: .lungfish-provenance.json
+    tests:
+      - Tests/LungfishAppTests/PangenomeRouteTests.swift
+      - Tests/LungfishCLITests/ImportPangenomeCommandTests.swift
+      - Tests/LungfishWorkflowTests/Ingestion/PangenomeImportTests.swift
+      - Tests/LungfishIOTests/GBZGraphTests.swift
+      - Tests/LungfishIOTests/PanGBZTests.swift
+      - Tests/LungfishPangenomeUITests/GBZNavigationTests.swift
+      - Tests/LungfishPangenomeUITests/GBZScaleTests.swift
+      - Tests/LungfishPangenomeUITests/GBZCohortEvidenceTests.swift
+      - Tests/LungfishPangenomeUITests/GBZCohortIndexTests.swift
+      - Tests/LungfishPangenomeUITests/GBZComparisonTests.swift
+      - Tests/LungfishPangenomeUITests/GBZTransitWalkTests.swift
+      - Tests/LungfishPangenomeUITests/GBZTransitPlanTests.swift
+      - Tests/LungfishAppTests/GBZTransitIntegration.swift
+      - Tests/LungfishAppTests/GBZAnnotatedProjectTests.swift
+      - Tests/LungfishAppTests/GBZComparisonLayoutTests.swift
+      - Tests/LungfishPangenomeUITests/SubwayLayoutTests.swift
+      - Tests/LungfishPangenomeUITests/SubwayRoutesTests.swift
+      - Tests/LungfishIOTests/PangenomeBundleTests.swift
+      - Tests/LungfishIOTests/PangenomeGraphTests.swift
+      - Tests/LungfishIOTests/GFAIntervalTests.swift
+      - Tests/LungfishPangenomeUITests/PanDocumentExportTests.swift
+      - Tests/LungfishIOTests/PanDocumentTests.swift
+      - Tests/LungfishPangenomeUITests/PangenomeGraphViewTests.swift
+    notes: >-
+      Import into the Imports folder of an open writable project.
+      Select the bundle in the project sidebar to explore the graph or table.
+      GBZ and GFA with recorded paths offer a subway map and graph details.
+      GBZ adds continuous map zoom, sampled paths through 100 kb, local stops and a route table.
+      GBZ and cohort VCF locations are temporary. Save View and bookmark
+      changes retain settings for GFA and gene family snapshots.

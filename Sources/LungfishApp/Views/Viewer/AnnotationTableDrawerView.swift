@@ -520,6 +520,7 @@ public class AnnotationTableDrawerView: NSView, NSTableViewDataSource, NSTableVi
     let scrollView = NSScrollView()
     let tableView = AnnotationDrawerTableView()
     let annotationFilterField = NSSearchField()
+    var onAnnotationRowsLoaded: (() -> Void)?
     let variantFilterField = NSSearchField()
     let sampleFilterField = NSSearchField()
     let sampleQueryBuilderButton = NSButton()
@@ -763,10 +764,9 @@ public class AnnotationTableDrawerView: NSView, NSTableViewDataSource, NSTableVi
         searchBar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(searchBar)
 
-        // Filter search fields (tab-specific, only one visible at a time)
         configureSearchField(
             annotationFilterField,
-            placeholder: "Annotations: text=geneX; type=gene; chr=NC_...; region=NC_...:start-end",
+            placeholder: "Feature name, type=exon, feature_id=… or region=contig:start-end",
             accessibilityLabel: "Filter annotations"
         )
         configureSearchField(
@@ -1775,7 +1775,7 @@ public class AnnotationTableDrawerView: NSView, NSTableViewDataSource, NSTableVi
     // MARK: - Extraction Actions
 
     func makeAnnotation(from result: AnnotationSearchIndex.SearchResult) -> SequenceAnnotation {
-        if let annotation = searchIndex?.lookupSequenceAnnotation(for: result) {
+        if let annotation = searchIndex?.drawerAnnotation(for: result) {
             return annotation
         }
 

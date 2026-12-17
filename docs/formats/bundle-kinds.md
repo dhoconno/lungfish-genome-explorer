@@ -1,6 +1,6 @@
 # Bundle kinds
 
-A Lungfish Genome Explorer (LGE) project is a `.lungfish` folder, and most of what it holds are folders whose extension names their kind, such as a `.lungfishref` reference bundle. This page lists the 16 kinds that `BundleKindRegistry` knows, the facts the app applies to each, and the rule for provenance record names in new writes. It is written for developers. Every value in the tables below is in `Sources/LungfishIO/Bundles/BundleKindRegistry.swift`, and the types are in `Sources/LungfishIO/Bundles/BundleKind.swift`.
+A Lungfish Genome Explorer (LGE) project is a `.lungfish` folder, and most of what it holds are folders whose extension names their kind, such as a `.lungfishref` reference bundle. This page lists the 17 kinds that `BundleKindRegistry` knows, the facts the app applies to each, and the rule for provenance record names in new writes. It is written for developers. Every value in the tables below is in `Sources/LungfishIO/Bundles/BundleKindRegistry.swift`, and the types are in `Sources/LungfishIO/Bundles/BundleKind.swift`.
 
 The layouts of the two kinds a user meets most are in [reference-bundle.md](reference-bundle.md) and [fastq-bundle.md](fastq-bundle.md). The `Analyses/` folder, which holds analysis results rather than one kind, is in [analyses-layout.md](analyses-layout.md).
 
@@ -32,6 +32,7 @@ Other tables still decide a kind on their own. The sidebar uses `SidebarProjectS
 | `workflow-bundle` | `lungfishflow` | None | Extension | `org.lungfish.workflow` |
 | `workflow-package` | `lungfishflowpkg` | `manifest.json` | Extension | None |
 | `rnaseq-result` | `lungfishrnaseq` | `rnaseq-result.json` | Extension | None |
+| `pangenome` | `lungfishpan` | `manifest.json` | Extension | `org.lungfish.pangenome` |
 
 A folder extension is lowercase, has no dot and is unique across the registry. A FASTQ bundle has no single manifest, and its files are in [fastq-bundle.md](fastq-bundle.md). The retired `.lungfishflow` kind has none either, and nothing creates it, but `Lungfish-Info.plist` still declares its type. The UTType column is what `Lungfish-Info.plist` declares for the extension, and no Swift file declares a UTType.
 
@@ -56,7 +57,7 @@ The names are declared as typed constants, and two test classes tie the registry
 
 The tree, primer scheme and CZ ID kinds have no typed name constant. `PhylogeneticTreeBundle.swift` writes the tree manifest with `bundleKind` set to `phylogenetic-tree`, `PrimerSchemeBundle.swift` loads `manifest.json` and refuses a scheme without `PROVENANCE.md`, and `CzIdDataConverter.swift` in `Sources/LungfishWorkflow/Metagenomics/CzId` writes `cz-id-manifest.json`.
 
-Recognition says what a reader needs before it accepts a folder as the kind. Thirteen kinds need the extension alone. For the MHC reference, the 12S reference and the CZ ID import at least one reader also needs the manifest, and `recognizedKind(at:)` returns those three kinds only when the manifest exists. It is the only lookup in the registry that reads the file system (`BundleKindRegistry.swift`). The sidebar still classifies an MHC reference by extension alone, so a caller keeps its own rule until its lane converts it.
+Recognition says what a reader needs before it accepts a folder as the kind. Fourteen kinds use the extension alone for registry lookup. The [pangenome reader](pangenome-v1.md#project-bundle-layout) also checks the manifest and `dataset.pan` before displaying a graph or family table. For the MHC reference, the 12S reference and the CZ ID import at least one reader also needs the manifest, and `recognizedKind(at:)` returns those three kinds only when the manifest exists. It is the only lookup in the registry that reads the file system (`BundleKindRegistry.swift`). The sidebar still classifies an MHC reference by extension alone, so a caller keeps its own rule until its lane converts it.
 
 ### Extension case
 
@@ -82,6 +83,7 @@ The registry has two lookups by extension (plan decision V9). `descriptor(forExa
 | `workflow-bundle` | Walked | `shippingbox` | Not one object | `Workflows` |
 | `workflow-package` | Walked | `shippingbox` | Not one object | Refused |
 | `rnaseq-result` | One row | `chart.bar.xaxis` | One object | `Analyses` |
+| `pangenome` | One row | `arrow.triangle.branch` | One object | `Imports` |
 
 A kind shown as one row has its own viewport or preview, and the sidebar never lists the files inside it. A walked kind has no viewport, so the sidebar shows a document row and lists its children (plan decision S10). The `.lungfish12sref` kind is its own kind and not a genome reference, and `FileTypeUtility` stopped calling it a reference bundle in lane B7. A `.lungfishtax` folder without `cz-id-manifest.json` is a walked document row, and the copier treats it as another native bundle that lands in the project root. A run bundle is a working artifact of a pipeline, and the sidebar hides it by its lowercase extension only. These rules are in the comments and values of `BundleKindRegistry.swift`.
 
@@ -100,13 +102,16 @@ The copy column is the folder of the target project where `CrossProjectItemCopie
 | `reference` | The standard rule | `.viewstate.json` of older builds, read only | None |
 | `genotype-result` | The standard rule | `.genotype-viewstate.json` of older builds, read only | `ont-genotyping` |
 | `cz-id-result` | The standard rule | None | `cz-id` |
+| `pangenome` | The standard rule | `.viewstate.json` written by Save View and bookmark changes | None |
 | The other nine kinds | The standard rule | None | None |
 
 The standard rule is `SidecarNaming.rootRecordAndProvenanceFolder`. A bundle has a root record named `.lungfish-provenance.json`, which is `ProvenanceWriter.provenanceFilename`, and a `provenance` folder, which is `ProvenanceWriter.bundleProvenanceDirectoryName`. `BundleKindAgreementTests` checks that the registry and the writer agree on both names. The writer puts a roll-up record named `bundle.lungfish-provenance.json` in that folder, and one record for each output under the output's own path inside the bundle, such as `provenance/genome/sequence.fa.gz.lungfish-provenance.json` (`ProvenanceWriter.swift`). [RECORDING-PROVENANCE.md](../contracts/RECORDING-PROVENANCE.md) says what a record holds and which code writes one.
 
 The four frozen formats keep their own record names, and the rule for new writes below never applies to them. An alignment also writes `metadata/annotation-edit-provenance.json` after an annotation edit (`BundleKindRegistry.swift`).
 
-App state is a file inside the bundle that holds viewer settings rather than scientific data (plan decision S11). Two kinds declare one, each outside every checksum and record. The reference kind's `.viewstate.json` is what older builds wrote. No build writes it now, and the viewer reads an older bundle's file only for its presentation fields as a starting view ([reference-bundle.md](reference-bundle.md)). The genotype result kind's `.genotype-viewstate.json` (`Sources/LungfishIO/Bundles/GenotypeResultViewState.swift`) is also what older builds wrote. No build writes it now, and the viewer reads an older bundle's file only for its Haplotype Calls or Genotype Matrix choice, as a starting view until a view of the result is kept on this Mac or Reset View runs. An alignment or tree bundle also holds a `.viewstate.json`, but its creation writes it and its manifest checksums cover it, so it is not app state (`MultipleSequenceAlignmentBundle.swift`, `PhylogeneticTreeBundle.swift`).
+App state is a file inside the bundle that holds viewer settings rather than scientific data (plan decision S11). Three kinds declare one. The pangenome kind keeps the view outside the imported source checksum. The saved view includes the source SHA-256 so the viewer can reject a view for a different source. See [Pangenome Explorer](pangenome-v1.md#project-bundle-layout).
+
+The reference kind's `.viewstate.json` is what older builds wrote. No build writes it now, and the viewer reads an older bundle's file only for its presentation fields as a starting view ([reference-bundle.md](reference-bundle.md)). The genotype result kind's `.genotype-viewstate.json` (`Sources/LungfishIO/Bundles/GenotypeResultViewState.swift`) is also what older builds wrote. No build writes it now, and the viewer reads an older bundle's file only for its Haplotype Calls or Genotype Matrix choice, as a starting view until a view of the result is kept on this Mac or Reset View runs. An alignment or tree bundle also holds a `.viewstate.json`, but its creation writes it and its manifest checksums cover it, so it is not app state (`MultipleSequenceAlignmentBundle.swift`, `PhylogeneticTreeBundle.swift`).
 
 The produced by column lists the analyses whose sidebar row is a folder of the kind, and every id it names must exist in `AnalysisToolRegistry`, which `BundleKindAgreementTests` checks. The join runs one way, from the bundle kind to the analysis. Viral Recon and mapping results show as generic analysis rows, so the reference kind names no producer. The genotyping pipeline names its result folder `illumina-amplicon-genotyping` or `ont-sample-bundle-genotyping` in its other two modes (`Sources/LungfishWorkflow/ONTGenotyping/ONTBarcodeDemuxGenotypingPipeline.swift`), and lane B56 added both ids to the analysis registry. `SidebarProjectScanner.analysisItemType` gives the genotype row type to `ont-genotyping` alone, so the genotype kind lists only that id.
 

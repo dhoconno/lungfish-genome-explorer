@@ -327,7 +327,7 @@ extension ViewerViewController: AnnotationTableDrawerDelegate {
         // Look up the full annotation record from SQLite (preserves BED12 exon blocks).
         // Falls back to a flat single-interval annotation if the database lookup fails.
         let annotation: SequenceAnnotation
-        if let resolved = annotationSearchIndex?.lookupSequenceAnnotation(for: result) {
+        if let resolved = annotationSearchIndex?.drawerAnnotation(for: result) {
             annotation = resolved
         } else {
             let strand: Strand = switch result.strand {

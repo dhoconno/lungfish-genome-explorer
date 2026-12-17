@@ -34,7 +34,7 @@ final class BundleKindRegistryTests: XCTestCase {
     private static let ids: [BundleKindID] = [
         .project, .reference, .fastq, .multipleSequenceAlignment, .phylogeneticTree, .primerScheme,
         .primerAnalysis, .mhcReference, .genotypeResult, .twelveSResult, .twelveSReference, .czIdResult,
-        .workflowRun, .workflowBundle, .workflowPackage, .rnaseqResult,
+        .workflowRun, .workflowBundle, .workflowPackage, .rnaseqResult, .pangenome,
     ]
 
     private func descriptor(_ id: BundleKindID, file: StaticString = #filePath, line: UInt = #line) throws -> BundleKindDescriptor {
@@ -43,10 +43,10 @@ final class BundleKindRegistryTests: XCTestCase {
 
     // MARK: - Shape
 
-    func testRegistryHoldsTheSixteenKindsInInventoryOrderWithUniqueIDs() {
+    func testRegistryHoldsTheSeventeenKindsInInventoryOrderWithUniqueIDs() {
         XCTAssertEqual(BundleKindRegistry.all.map(\.id), Self.ids)
-        XCTAssertEqual(Set(BundleKindRegistry.all.map(\.id)).count, 16)
-        XCTAssertEqual(Set(Self.ids.map(\.rawValue)).count, 16)
+        XCTAssertEqual(Set(BundleKindRegistry.all.map(\.id)).count, 17)
+        XCTAssertEqual(Set(Self.ids.map(\.rawValue)).count, 17)
     }
 
     /// The RNA-seq result is known by its folder extension alone, as `docs/formats/rnaseq-bundle.md` sets, and its
@@ -68,9 +68,25 @@ final class BundleKindRegistryTests: XCTestCase {
                        "an extension-only kind is recognized without a file on disk, in any case")
     }
 
+    func testPangenomeIsOneProjectImportWithSeparateViewState() throws {
+        let kind = try descriptor(.pangenome)
+        XCTAssertEqual(kind.folderExtensions, ["lungfishpan"])
+        XCTAssertEqual(kind.manifestFileName, "manifest.json")
+        XCTAssertEqual(kind.utTypeIdentifier, "org.lungfish.pangenome")
+        XCTAssertEqual(kind.recognition, .extensionOnly)
+        XCTAssertEqual(kind.presentation, .atomicPackage)
+        XCTAssertTrue(kind.deletion.isOpaqueProjectObject)
+        XCTAssertEqual(kind.copy, .copied(toFolder: "Imports", requiresAnalysesFolder: false))
+        XCTAssertEqual(kind.sidecarNaming, .rootRecordAndProvenanceFolder)
+        let url = scratch.appendingPathComponent("Imports/Study.LungfishPan", isDirectory: true)
+        XCTAssertEqual(BundleKindRegistry.recognizedKind(at: url)?.id, .pangenome)
+        XCTAssertTrue(BundleKindRegistry.isAppStateFile(at: url.appendingPathComponent(".viewstate.json")))
+        XCTAssertFalse(BundleKindRegistry.isAppStateFile(at: url.appendingPathComponent("manifest.json")))
+    }
+
     func testFolderExtensionsAreLowercaseAndUniqueWhenLowercased() {
         let extensions = BundleKindRegistry.all.flatMap(\.folderExtensions)
-        XCTAssertEqual(extensions.count, 16, "Each kind has one folder extension today")
+        XCTAssertEqual(extensions.count, 17, "Each kind has one folder extension today")
         XCTAssertEqual(Set(extensions.map { $0.lowercased() }).count, extensions.count)
         for ext in extensions {
             XCTAssertEqual(ext, ext.lowercased(), "\(ext) must be spelled in lowercase")
@@ -195,10 +211,11 @@ final class BundleKindRegistryTests: XCTestCase {
         XCTAssertEqual(try folder(.multipleSequenceAlignment), "\(AnalysesFolder.directoryName)/Multiple Sequence Alignments")
     }
 
-    func testAppStateNamesAreTheViewStateFilesOfTheReferenceAndTheGenotypeResultOnly() throws {
+    func testAppStateNamesAreTheDeclaredViewStateFiles() throws {
         // The alignment and tree .viewstate.json sits inside the manifest checksums, so it is not declared app state (S11).
         let expected: [BundleKindID: [String]] = [
             .reference: [BundleViewState.filename],
+            .pangenome: [".viewstate.json"],
             .genotypeResult: [GenotypeResultViewState.filename],
         ]
         for id in BundleKindRegistry.all.map(\.id) {
@@ -279,11 +296,16 @@ final class BundleKindRegistryTests: XCTestCase {
             XCTAssertEqual(extensionsByIdentifier[identifier], Set(d.folderExtensions), "\(d.id) declares \(identifier)")
         }
         let claimed = Set(BundleKindRegistry.all.compactMap(\.utTypeIdentifier))
+        let pan = try XCTUnwrap(exported.first { $0["UTTypeIdentifier"] as? String == "org.lungfish.pangenome" })
+        XCTAssertEqual(pan["UTTypeConformsTo"] as? [String], ["com.apple.package", "public.directory"])
+        let handlers = try XCTUnwrap(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let handled = Set(handlers.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] })
+        XCTAssertTrue(handled.isDisjoint(with: ["org.lungfish.pangenome", "org.lungfish.gfa", "org.lungfish.rtab"]))
         let lungfishDeclarations = extensionsByIdentifier.filter { _, extensions in
             extensions.contains { $0.hasPrefix("lungfish") }
         }
         XCTAssertEqual(Set(lungfishDeclarations.keys), claimed, "Every Lungfish folder type in the plist belongs to a descriptor")
-        XCTAssertEqual(claimed.count, 6)
+        XCTAssertEqual(claimed.count, 7)
     }
 
     // MARK: - Facts against the frozen parity answers
@@ -293,7 +315,7 @@ final class BundleKindRegistryTests: XCTestCase {
     /// is pinned by `testTheRNASeqResultIsKnownByItsExtensionAloneAndKeptUnderAnalyses` and, in the App, by the copier,
     /// routing and view-switch tests. A new kind joins this list on purpose, with such a test, or gets rows in
     /// `parity-expected.tsv` (the file is rewritten as `BundleKindParityTests` says).
-    private static let kindsWithoutParityAnswers: Set<BundleKindID> = [.rnaseqResult]
+    private static let kindsWithoutParityAnswers: Set<BundleKindID> = [.rnaseqResult, .pangenome]
 
     func testPresentationDeletionCopyAndRecognitionEqualWhatTheAppDoesToday() throws {
         let answers = try ParityAnswers()
@@ -408,7 +430,7 @@ final class BundleKindRegistryTests: XCTestCase {
         XCTAssertEqual(future.kind.rawValue, "zarr-store")
         XCTAssertNil(BundleKindRegistry.descriptor(for: future.kind), "An unknown kind decodes and finds no descriptor")
         XCTAssertEqual(BundleKindID(rawValue: "reference"), .reference)
-        XCTAssertEqual(Set(Self.ids).count, 16)
+        XCTAssertEqual(Set(Self.ids).count, 17)
         XCTAssertEqual("\(BundleKindID.twelveSReference)", "12s-reference")
     }
 

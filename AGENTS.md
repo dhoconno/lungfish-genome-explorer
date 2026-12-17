@@ -41,7 +41,7 @@ Modules form a stack. Each row imports only rows above it.
 | 3a | LungfishWorkflowTwelveS and each later Workflow domain target (each imports only Core, IO and Workflow) |
 | 4 | LungfishOperations |
 | 5 | LungfishKit |
-| 6 | The eleven leaves (LungfishAlignmentUI, LungfishAssemblyUI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishNaoMgsUI, LungfishNvdUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI) |
+| 6 | The twelve leaves (LungfishAlignmentUI, LungfishAssemblyUI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishNaoMgsUI, LungfishNvdUI, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI) |
 | 7 | LungfishApp |
 | 8 | Lungfish (app executable) |
 

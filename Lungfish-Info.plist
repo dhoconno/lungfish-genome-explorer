@@ -227,6 +227,13 @@
     <key>UTExportedTypeDeclarations</key>
     <array>
         <dict>
+            <key>UTTypeIdentifier</key><string>org.lungfish.pangenome</string>
+            <key>UTTypeDescription</key><string>Lungfish Pangenome</string>
+            <key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.directory</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>lungfishpan</string></array></dict>
+        </dict>
+        <dict>
             <key>UTTypeIdentifier</key>
             <string>org.lungfish.primer-analysis</string>
             <key>UTTypeDescription</key>

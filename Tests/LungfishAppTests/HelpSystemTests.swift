@@ -45,6 +45,7 @@ final class HelpTopicTests: XCTestCase {
         let ids = helpTopics.map(\.id)
         XCTAssertTrue(ids.contains("index"), "Missing index topic")
         XCTAssertTrue(ids.contains("getting-started"), "Missing getting-started topic")
+        XCTAssertTrue(ids.contains("pangenome-explorer"))
         XCTAssertTrue(ids.contains("vcf-variants"), "Missing vcf-variants topic")
         XCTAssertTrue(ids.contains("ai-assistant"), "Missing ai-assistant topic")
         XCTAssertTrue(ids.contains("settings"), "Missing settings topic")
@@ -55,7 +56,7 @@ final class HelpTopicTests: XCTestCase {
     }
 
     func testTopicCount() {
-        XCTAssertEqual(helpTopics.count, 9)
+        XCTAssertEqual(helpTopics.count, 10)
     }
 
     func testIndexIsFirstTopic() {

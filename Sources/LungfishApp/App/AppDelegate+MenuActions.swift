@@ -953,6 +953,10 @@ extension AppDelegate {
         showHelpTopic("vcf-variants")
     }
 
+    @objc func showPangenomeGuide(_ sender: Any?) {
+        showHelpTopic("pangenome-explorer")
+    }
+
     @objc func showAIGuide(_ sender: Any?) {
         showHelpTopic("ai-assistant")
     }

@@ -10,9 +10,8 @@ import LungfishWorkflow
 
 /// Import files into a Lungfish project.
 ///
-/// Provides subcommands for importing file types (BAM, VCF, FASTA, classifier results, bulk RNA-seq counts
-/// and more) into a Lungfish project directory. Each subcommand validates the input, copies or transforms
-/// files into the project structure, and prints a summary.
+/// Each subcommand validates its input, copies or converts files into the project and reports the result.
+/// Supported inputs include BAM, VCF, FASTA, classifier results, RNA-seq counts and pangenomes.
 ///
 /// ## Examples
 ///
@@ -63,6 +62,7 @@ struct ImportCommand: AsyncParsableCommand {
             NaoMgsSubcommand.self,
             NvdSubcommand.self,
             CzIdSubcommand.self,
+            PangenomeSubcommand.self,
             RNASeqSubcommand.self,
             MetadataSubcommand.self,
         ]

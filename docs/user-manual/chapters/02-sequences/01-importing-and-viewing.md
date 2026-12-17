@@ -11,6 +11,7 @@ parameters_refs: [import.reference, import.annotation-track]
 entry_points:
   - File > Import Center… (Cmd-Shift-I)
   - Sequence > Go to Location… (Cmd-L)
+  - Sequence > Go to Feature…
   - Sequence > Go to Gene… (Cmd-Opt-G)
   - Sequence > Add Annotation…
   - Sequence > Translate… (Cmd-Shift-T)
@@ -113,6 +114,8 @@ To reach the sickle cell codon, choose **Sequence > Go to Location…** (Cmd-L),
 The viewport shows `GAG`, the codon for glutamate, also called glutamic acid. The range includes both endpoints, so you see three bases. The sickle cell variant changes the middle `A` to `T`.
 
 Enter one position to center the view on that base. You can also enter a range such as `NG_000007:70613..70615` with two dots. If the bundle has one contig, you can type just `70613-70615`. The box to the left of the ruler’s zoom buttons accepts the same coordinates. It shows the current range, such as `NG_000007:1-81,706`, or the hint `chr:start-end` when it’s empty.
+
+To choose any annotation, use **Sequence > Go to Feature…**. The drawer opens with the search field ready. Type a name, choose a type such as exon or CDS, and select the matching row. A filter such as `type=exon` works for the types in your bundle. To match the stored ID attribute exactly, type `feature_id=` followed by its full value, including version and punctuation. IDs are case-sensitive. A shared symbol can identify many features. Check the type, coordinates and track before selecting a row.
 
 To find the whole gene, choose **Sequence > Go to Gene…** (Cmd-Opt-G), type `HBB` in the box that says `e.g., BRCA1 or TP53`, and click **Go**. If several features share the name, LGE prefers a `gene` feature over an mRNA or CDS. If the bundle has no annotations to search, **Gene Not Found** appears with “No annotation matching” and the name you entered.
 

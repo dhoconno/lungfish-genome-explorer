@@ -17,7 +17,7 @@ Modules form a strict stack. Each row may import only the rows above it.
 | IO | LungfishIO | File-format readers and writers, indexes, bundle and analysis folder readers, SQLite stores |
 | Workflow | LungfishWorkflow | Tool execution, conda and container runtimes, pipelines, provenance, CLI event protocol |
 | Kit | LungfishKit | Shared UI kernel with OperationCenter, CLI subprocess transport, drawers, pickers, brand colors |
-| Leaves | LungfishAlignmentUI, LungfishAssemblyUI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishNaoMgsUI, LungfishNvdUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI | One result viewer per target |
+| Leaves | LungfishAlignmentUI, LungfishAssemblyUI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishNaoMgsUI, LungfishNvdUI, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI | One result viewer per target |
 | App | LungfishApp | Composition roots that wire leaves to app services |
 | Executables | Lungfish, LungfishCLI, LungfishCLIExecutable | The app entry point and the CLI library plus its entry point |
 
@@ -39,13 +39,19 @@ LungfishWorkflow is the largest target. Tool execution sits in `Sources/Lungfish
 
 LungfishKit is the shared kernel for every UI target. It owns `Sources/LungfishKit/OperationCenter.swift`, `Sources/LungfishKit/CLISubprocessTransport.swift` and the result viewport types in `Sources/LungfishKit/Surfaces/`, plus drawers, pickers and split-pane helpers.
 
-The eleven leaves each hold one result viewer, its display state and its export service. LungfishGenotypeUI is by far the largest. LungfishAlignmentUI is a single file.
+The twelve UI leaves own their views, display state and export controls. LungfishGenotypeUI is by far the largest. LungfishAlignmentUI is a single file.
 
 LungfishApp holds the six composition-root families. These are AppDelegate and its extensions under `Sources/LungfishApp/App`, MainSplitViewController and MainWindowController under `Sources/LungfishApp/Views/MainWindow`, ViewerViewController and its per-feature extensions under `Sources/LungfishApp/Views/Viewer`, InspectorViewController under `Sources/LungfishApp/Views/Inspector`, and SidebarViewController under `Sources/LungfishApp/Views/Sidebar`. `Sources/LungfishApp/Services` holds operation services, most of which do not need AppKit.
 
 LungfishCLI defines every `lungfish-cli` command under `Sources/LungfishCLI/Commands` and registers them in `Sources/LungfishCLI/LungfishCLI.swift`. LungfishCLIExecutable is the eight-line entry point. Lungfish is the app entry point and the only target that links Sparkle.
 
 ## How a request travels
+
+### A pangenome imported into a project
+
+**File > Import Pangenome…** requires an open, writable project. The menu and raw file drops on the project sidebar use the same route. LungfishApp registers an ingestion with `OperationCenter`. On acceptance, `CLINativeBundleImportRunner` launches `lungfish-cli import pangenome` with JSON events. The leaf calls `PangenomeImport.run` in LungfishWorkflow. It adds the import record while `PangenomeBundle.importFile` in LungfishIO stages the bundle. The importer validates the source before publishing a new [pangenome bundle](../formats/pangenome-v1.md#project-bundle-layout) in the project's `Imports/` folder. The project sidebar lists the whole bundle as one item.
+
+When the user selects the row, `PangenomeSurface` checks membership in the active project and loads an immutable `PanDocument` off the main thread. If only the saved view fails validation, the viewer shows the original dataset with a warning. `PangenomeWorkspace` in LungfishPangenomeUI shares a selection and settings between the center viewer and the existing Inspector. Graph search and component navigation live in the **Browse** popover. **Bundle** shows source facts and **Selected Item** shows graph evidence or family calls and filters. **Save View** and bookmark changes persist a separate session keyed to the source SHA-256. The graph and table readers rebuild their in-memory indexes from the embedded source.
 
 ### An analysis started from the GUI
 

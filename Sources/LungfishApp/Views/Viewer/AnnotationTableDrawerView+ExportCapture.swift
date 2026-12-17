@@ -75,7 +75,7 @@ extension AnnotationTableDrawerView {
                 nameFilter: parsed.nameFilter,
                 types: mergedTypes,
                 query: parsed,
-                databaseColumnFilters: annotationDatabaseColumnFilters(),
+                databaseColumnFilters: annotationDatabaseColumnFilters(featureID: parsed.featureID),
                 allColumnFilters: annotationColumnFilterClauses,
                 numericSortKeys: Set(["start", "end", "size"] + annotationAttributeColumnKeys.compactMap {
                     isNumericAnnotationAttributeKey($0) ? "attr_\($0)" : nil

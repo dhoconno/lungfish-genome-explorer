@@ -12,9 +12,8 @@ import LungfishOperations
 import LungfishWorkflow
 import os.log
 import LungfishKit
+import LungfishPangenomeUI
 
-
-// MARK: - InspectorView (SwiftUI)
 
 /// SwiftUI view for the inspector panel content.
 ///
@@ -39,12 +38,17 @@ public struct InspectorView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // Tab picker at top — only shows tabs available for current content mode
             tabPicker
 
             Divider()
 
-            tabContent
+            if let pane = viewModel.pangenome, viewModel.selectedTab == .selectedItem {
+                pane.inspector
+            } else if let pane = viewModel.pangenome, viewModel.selectedTab == .bundle {
+                pane.metadata
+            } else {
+                tabContent
+            }
         }
         .onChange(of: viewModel.selectedTab) { _, tab in
             guard tab == .ai, viewModel.aiAssistantService == nil else { return }
@@ -59,8 +63,6 @@ public struct InspectorView: View {
         .font(LungfishInspectorStyle.controlFont)
         .controlSize(.regular)
     }
-
-    // MARK: - Tab Picker
 
     @ViewBuilder
     private var tabPicker: some View {
@@ -84,8 +86,6 @@ public struct InspectorView: View {
             .padding(.vertical, 8)
         }
     }
-
-    // MARK: - Tab Content
 
     @ViewBuilder
     private var tabContent: some View {

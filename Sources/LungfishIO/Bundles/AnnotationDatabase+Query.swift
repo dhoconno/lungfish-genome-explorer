@@ -446,6 +446,16 @@ extension AnnotationDatabase {
         bindings: inout [String]
     ) {
         switch filter.key {
+        case "attr_ID" where filter.op == "=":
+            // ID is a case-sensitive identifier. Never broaden the ordinary name
+            // search to include parent IDs, substrings or wildcard patterns.
+            guard !filter.value.isEmpty, filter.value != ".", !filter.value.utf8.contains(0) else {
+                conditions.append("0")
+                return
+            }
+            conditions.append(Self.featureIDPredicate)
+            bindings.append(filter.value)
+            bindings.append(filter.value)
         case "name":
             appendTextColumnFilter("name", op: filter.op, value: filter.value, conditions: &conditions, bindings: &bindings)
         case "type":

@@ -11,6 +11,7 @@ import LungfishOperations
 import LungfishWorkflow
 import os.log
 import LungfishKit
+import LungfishPangenomeUI
 
 
 // MARK: - InspectorViewModel
@@ -30,8 +31,12 @@ public final class InspectorViewModel {
     /// The current viewport content mode, mirrored from ViewerViewController.
     var contentMode: ViewportContentMode = .empty
 
+    var pangenome: PangenomeWorkspace?
+    @ObservationIgnored var pangenomeViews: [String: PangenomeSurface.Visit] = [:]
+
     /// Returns the set of inspector tabs available for the current content mode.
     var availableTabs: [InspectorTab] {
+        if pangenome != nil { return [.bundle, .selectedItem, .provenance] }
         if primerAnalysisDocument != nil {
             return [.bundle] + (primerAnalysisDisplaySession?.isAvailable == true ? [.view] : []) + [.files, .provenance]
         }

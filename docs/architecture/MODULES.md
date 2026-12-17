@@ -12,7 +12,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | CLungfishExecutor | library | Sources/CLungfishExecutor | 0 | none |
 | Lungfish | executable | Sources/Lungfish | 0 | LungfishApp, LungfishCore |
 | LungfishAlignmentUI | library | Sources/LungfishAlignmentUI | 18 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
-| LungfishApp | library | Sources/LungfishApp | 162 | LungfishAlignmentUI, LungfishAssemblyUI, LungfishCore, LungfishEsVirituUI, LungfishGenotypeUI, LungfishIO, LungfishKit, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS |
+| LungfishApp | library | Sources/LungfishApp | 162 | LungfishAlignmentUI, LungfishAssemblyUI, LungfishCore, LungfishEsVirituUI, LungfishGenotypeUI, LungfishIO, LungfishKit, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS |
 | LungfishAssemblyUI | library | Sources/LungfishAssemblyUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishCLI | library | Sources/LungfishCLI | 1 | LungfishCore, LungfishIO, LungfishWorkflow, LungfishWorkflowTwelveS |
 | LungfishCLIExecutable | executable | Sources/LungfishCLIExecutable | 0 | LungfishCLI |
@@ -25,6 +25,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishNaoMgsUI | library | Sources/LungfishNaoMgsUI | 4 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishNvdUI | library | Sources/LungfishNvdUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishOperations | library | Sources/LungfishOperations | 17 | LungfishCore, LungfishIO, LungfishWorkflow |
+| LungfishPangenomeUI | library | Sources/LungfishPangenomeUI | 0 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishPhylogeneticsUI | library | Sources/LungfishPhylogeneticsUI | 6 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishPortable | library | Sources/LungfishPortable | 13 | none |
 | LungfishRNASeqUI | library | Sources/LungfishRNASeqUI | 51 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
@@ -42,7 +43,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | Test target | Path | Internal dependencies |
 |---|---|---|
 | LungfishAlignmentUITests | Tests/LungfishAlignmentUITests | LungfishAlignmentUI, LungfishIO, LungfishKit, LungfishTestSupport |
-| LungfishAppTests | Tests/LungfishAppTests | LungfishApp, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishWorkflowTwelveS |
+| LungfishAppTests | Tests/LungfishAppTests | LungfishApp, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishWorkflowTwelveS |
 | LungfishAppViewTests | Tests/LungfishAppViewTests | LungfishApp, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport |
 | LungfishAppWorkflowTests | Tests/LungfishAppWorkflowTests | LungfishApp, LungfishKitTestSupport, LungfishTestSupport, LungfishWorkflow, LungfishWorkflowTwelveS |
 | LungfishAssemblyUITests | Tests/LungfishAssemblyUITests | LungfishAssemblyUI, LungfishKit, LungfishTestSupport |
@@ -57,6 +58,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishNaoMgsUITests | Tests/LungfishNaoMgsUITests | LungfishKit, LungfishNaoMgsUI, LungfishTestSupport |
 | LungfishNvdUITests | Tests/LungfishNvdUITests | LungfishKit, LungfishNvdUI, LungfishTestSupport |
 | LungfishOperationsTests | Tests/LungfishOperationsTests | LungfishCore, LungfishIO, LungfishOperations, LungfishTestSupport, LungfishWorkflow |
+| LungfishPangenomeUITests | Tests/LungfishPangenomeUITests | LungfishIO, LungfishPangenomeUI, LungfishTestSupport, LungfishWorkflow |
 | LungfishPhylogeneticsUITests | Tests/LungfishPhylogeneticsUITests | LungfishIO, LungfishKit, LungfishPhylogeneticsUI, LungfishTestSupport, LungfishWorkflow |
 | LungfishPortableTests | Tests/LungfishPortableTests | LungfishPortable |
 | LungfishRNASeqUITests | Tests/LungfishRNASeqUITests | LungfishCLI, LungfishIO, LungfishKit, LungfishRNASeqUI, LungfishTestSupport, LungfishWorkflow |
@@ -131,7 +133,7 @@ None.
 
 - Kind. library
 - Path. Sources/LungfishApp
-- Depends on. LungfishAlignmentUI, LungfishAssemblyUI, LungfishCore, LungfishEsVirituUI, LungfishGenotypeUI, LungfishIO, LungfishKit, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS
+- Depends on. LungfishAlignmentUI, LungfishAssemblyUI, LungfishCore, LungfishEsVirituUI, LungfishGenotypeUI, LungfishIO, LungfishKit, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS
 - External products. none
 - Used by. Lungfish
 - Test target. LungfishAppTests (also tested by LungfishAppViewTests, LungfishAppWorkflowTests, LungfishIntegrationTests)
@@ -401,7 +403,7 @@ None.
 - Path. Sources/LungfishCore
 - Depends on. LungfishPortable
 - External products. Algorithms (swift-algorithms), Collections (swift-collections)
-- Used by. Lungfish, LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishIO, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS
+- Used by. Lungfish, LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishIO, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS
 - Test target. LungfishCoreTests (also tested by LungfishIntegrationTests, LungfishKitTests, LungfishOperationsTests)
 
 ### Subdirectories
@@ -890,8 +892,8 @@ None.
 - Path. Sources/LungfishIO
 - Depends on. LungfishCore
 - External products. AsyncAlgorithms (swift-async-algorithms), SystemPackage (swift-system)
-- Used by. LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS
-- Test target. LungfishIOTests (also tested by LungfishAlignmentUITests, LungfishCLITests, LungfishIntegrationTests, LungfishOperationsTests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests, LungfishWorkflowTests)
+- Used by. LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishTwelveSUI, LungfishWorkflow, LungfishWorkflowTwelveS
+- Test target. LungfishIOTests (also tested by LungfishAlignmentUITests, LungfishCLITests, LungfishIntegrationTests, LungfishOperationsTests, LungfishPangenomeUITests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests, LungfishWorkflowTests)
 
 ### Subdirectories
 
@@ -907,11 +909,13 @@ None.
 | Formats/EsViritu |
 | Formats/FASTA |
 | Formats/FASTQ |
+| Formats/GFA |
 | Formats/GFF |
 | Formats/GenBank |
 | Formats/Kraken |
 | Formats/NaoMgs |
 | Formats/Nvd |
+| Formats/Pangenome |
 | Formats/SAM |
 | Formats/Seqkit |
 | Formats/TaxTriage |
@@ -1623,7 +1627,7 @@ None.
 - Path. Sources/LungfishKit
 - Depends on. LungfishCore, LungfishIO, LungfishWorkflow
 - External products. none
-- Used by. LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI
+- Used by. LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTwelveSUI
 - Test target. LungfishKitTests (also tested by LungfishAlignmentUITests, LungfishAppTests, LungfishAppViewTests, LungfishAssemblyUITests, LungfishEsVirituUITests, LungfishGenotypeUITests, LungfishNaoMgsUITests, LungfishNvdUITests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests, LungfishTaxTriageUITests, LungfishTwelveSUITests)
 
 ### Subdirectories
@@ -1904,6 +1908,19 @@ None.
 - `SuggestedQuery` struct, `Sources/LungfishOperations/AI/AIAssistantService.swift`
 - `UniversalProjectSearchService` actor, `Sources/LungfishOperations/UniversalProjectSearchService.swift`
 
+## LungfishPangenomeUI
+
+- Kind. library
+- Path. Sources/LungfishPangenomeUI
+- Depends on. LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow
+- External products. none
+- Used by. LungfishApp
+- Test target. LungfishPangenomeUITests (also tested by LungfishAppTests)
+
+### Public types
+
+None.
+
 ## LungfishPhylogeneticsUI
 
 - Kind. library
@@ -2105,8 +2122,8 @@ None.
 - Path. Sources/LungfishWorkflow
 - Depends on. LungfishCore, LungfishIO
 - External products. Containerization (containerization), ContainerizationArchive (containerization), ContainerizationExtras (containerization), ContainerizationOCI (containerization)
-- Used by. LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishTwelveSUI, LungfishWorkflowTwelveS
-- Test target. LungfishWorkflowTests (also tested by LungfishAppWorkflowTests, LungfishIntegrationTests, LungfishOperationsTests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests)
+- Used by. LungfishAlignmentUI, LungfishApp, LungfishAssemblyUI, LungfishCLI, LungfishEsVirituUI, LungfishGenotypeUI, LungfishKit, LungfishKitTestSupport, LungfishNaoMgsUI, LungfishNvdUI, LungfishOperations, LungfishPangenomeUI, LungfishPhylogeneticsUI, LungfishRNASeqUI, LungfishTaxTriageUI, LungfishTaxonomyUI, LungfishTestSupport, LungfishTwelveSUI, LungfishWorkflowTwelveS
+- Test target. LungfishWorkflowTests (also tested by LungfishAppWorkflowTests, LungfishIntegrationTests, LungfishOperationsTests, LungfishPangenomeUITests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests)
 
 ### Subdirectories
 
@@ -3959,7 +3976,7 @@ None.
 - Depends on. LungfishCore, LungfishIO, LungfishPortable, LungfishTestObserverBootstrap, LungfishWorkflow
 - External products. none
 - Used by. LungfishKitTestSupport
-- Test target. none named LungfishTestSupportTests, tested by LungfishAlignmentUITests, LungfishAppTests, LungfishAppViewTests, LungfishAppWorkflowTests, LungfishAssemblyUITests, LungfishCLITests, LungfishCoreTests, LungfishEsVirituUITests, LungfishGenotypeUITests, LungfishIOTests, LungfishIntegrationTests, LungfishKitTests, LungfishNaoMgsUITests, LungfishNvdUITests, LungfishOperationsTests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests, LungfishTaxTriageUITests, LungfishTwelveSUITests, LungfishWorkflowTests
+- Test target. none named LungfishTestSupportTests, tested by LungfishAlignmentUITests, LungfishAppTests, LungfishAppViewTests, LungfishAppWorkflowTests, LungfishAssemblyUITests, LungfishCLITests, LungfishCoreTests, LungfishEsVirituUITests, LungfishGenotypeUITests, LungfishIOTests, LungfishIntegrationTests, LungfishKitTests, LungfishNaoMgsUITests, LungfishNvdUITests, LungfishOperationsTests, LungfishPangenomeUITests, LungfishPhylogeneticsUITests, LungfishRNASeqUITests, LungfishTaxTriageUITests, LungfishTwelveSUITests, LungfishWorkflowTests
 
 ### Public types
 

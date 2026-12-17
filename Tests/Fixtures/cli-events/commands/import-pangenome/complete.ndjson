@@ -1,0 +1,3 @@
+{"event":"start","message":"Started pangenome import via lungfish-cli","progress":0,"schemaVersion":2}
+{"event":"progress","message":"Checking the pangenome before adding it to Imports.","progress":0.1,"schemaVersion":2}
+{"artifacts":[{"kind":"pangenome","path":"\/work\/Project.lungfish\/Imports\/graph.lungfishpan","provenancePath":"\/work\/Project.lungfish\/Imports\/graph.lungfishpan\/.lungfish-provenance.json","role":"bundle"}],"event":"complete","output":"\/work\/Project.lungfish\/Imports\/graph.lungfishpan","outputs":["\/work\/Project.lungfish\/Imports\/graph.lungfishpan"],"progress":1,"schemaVersion":2}

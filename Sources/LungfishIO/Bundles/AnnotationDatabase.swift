@@ -136,6 +136,7 @@ public final class AnnotationDatabase: @unchecked Sendable {
         }
 
         try Self.validateSchema(db: db)
+        try Self.registerFeatureID(db)
 
         dbLogger.info("Opened annotation database: \(url.lastPathComponent)")
     }

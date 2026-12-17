@@ -140,6 +140,7 @@ package enum CLIEventContractTable {
         "import geneious": .events(flag: formatJSON, channel: .standardOutput),
         "import msa": .events(flag: formatJSON, channel: .standardOutput),
         // Since 5.1 lane RS-BULK-IMPORT: start, progress, complete and failed through `ImportCLIEventEmitter`, no JSON document.
+        "import pangenome": .events(flag: formatJSON, channel: .standardOutput),
         "import rnaseq": .events(flag: formatJSON, channel: .standardOutput),
         "import tree": .events(flag: formatJSON, channel: .standardOutput),
         "import-fastq": .events(flag: formatJSON, channel: .standardOutput),

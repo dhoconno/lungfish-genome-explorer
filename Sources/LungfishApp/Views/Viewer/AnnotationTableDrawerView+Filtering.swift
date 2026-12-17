@@ -151,8 +151,8 @@ extension AnnotationTableDrawerView {
                 if typeFilter.isEmpty { return explicitType }
                 return typeFilter.intersection(explicitType)
             }()
-            let databaseColumnFilters = annotationDatabaseColumnFilters()
-            let hasNarrowingFilter = !nameFilter.isEmpty
+            let databaseColumnFilters = annotationDatabaseColumnFilters(featureID: annotationQuery.featureID)
+            let hasNarrowingFilter = !nameFilter.isEmpty || annotationQuery.featureID != nil
                 || !mergedTypeFilter.isEmpty
                 || annotationQuery.chromosome != nil
                 || annotationQuery.start != nil
@@ -224,6 +224,7 @@ extension AnnotationTableDrawerView {
                             } else {
                                 self.setAnnotationBaseResults(filtered)
                                 self.tableView.reloadData()
+                                self.onAnnotationRowsLoaded?()
                                 self.scrollView.isHidden = false
                                 self.tooManyLabel.isHidden = true
                                 self.updateAnnotationSearchRegion()
@@ -285,27 +286,6 @@ extension AnnotationTableDrawerView {
             tooManyLabel.isHidden = true
         }
         updateCountLabel()
-    }
-
-    func annotationDatabaseColumnFilters() -> [AnnotationDatabase.ColumnFilterClause] {
-        annotationColumnFilterClauses
-            .filter { isAnnotationDatabasePushdownColumnFilter($0.key) }
-            .map {
-            AnnotationDatabase.ColumnFilterClause(key: $0.key, op: $0.op, value: $0.value)
-        }
-    }
-
-    func hasPostOnlyAnnotationColumnFilters() -> Bool {
-        annotationColumnFilterClauses.contains { !isAnnotationDatabasePushdownColumnFilter($0.key) }
-    }
-
-    func isAnnotationDatabasePushdownColumnFilter(_ key: String) -> Bool {
-        switch key {
-        case "name", "track_id", "track_name", "type", "chromosome", "start", "end", "size", "strand":
-            return true
-        default:
-            return false
-        }
     }
 
     func fetchAnnotationRowsForDisplay(
@@ -1296,6 +1276,7 @@ extension AnnotationTableDrawerView {
     }
 
     struct AnnotationFilterQuery: Sendable {
+        var featureID: String?
         var nameFilter: String = ""
         var typeFilter: Set<String>?
         var chromosome: String?
@@ -1422,7 +1403,7 @@ extension AnnotationTableDrawerView {
         // Each key reads with `=` or `:` on both routes, a region with no range is the whole chromosome, and a rule the bar
         // cannot apply adds nothing and says why, where it was dropped or a name search with no words
         // (ANNOTATION-BAR-DROPPED-RULE).
-        let keys: Set<String> = ["text", "name", "id", "type", "chr", "chrom", "chromosome", "strand", "start", "end", "region"]
+        let keys: Set<String> = ["text", "name", "id", "feature_id", "type", "chr", "chrom", "chromosome", "strand", "start", "end", "region"]
         func apply(_ key: String, _ op: String, _ value: String) {
             let lowerKey = key.lowercased()
             guard op == "=" || (op == "~" && ["text", "name", "id"].contains(lowerKey)) else {
@@ -1430,6 +1411,7 @@ extension AnnotationTableDrawerView {
                 return
             }
             switch lowerKey {
+            case "feature_id": query.featureID = value
             case "text", "name", "id":
                 freeTokens.append(value)
             case "type":
@@ -2249,6 +2231,7 @@ extension AnnotationTableDrawerView {
         query: AnnotationFilterQuery
     ) -> [AnnotationSearchIndex.SearchResult] {
         results.filter { row in
+            if let id = query.featureID, row.attributes?["ID"] != id { return false }
             if let chr = query.chromosome, row.chromosome.caseInsensitiveCompare(chr) != .orderedSame { return false }
             if let strand = query.strand, row.strand.caseInsensitiveCompare(strand) != .orderedSame { return false }
             if let start = query.start, row.end <= start { return false }

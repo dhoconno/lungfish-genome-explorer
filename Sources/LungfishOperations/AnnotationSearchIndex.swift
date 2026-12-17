@@ -18,7 +18,17 @@ private let searchLogger = Logger(subsystem: LogSubsystem.app, category: "Annota
 /// Search is backed by SQLite annotation/variant databases in the bundle.
 @MainActor
 public final class AnnotationSearchIndex {
-    package init() {}
+    /// Borrow validated annotation handles without opening unrelated variant tracks.
+    package init(referenceTracks: [(trackId: String, name: String, db: AnnotationDatabase)] = []) {
+        setTracks(referenceTracks)
+    }
+
+    private func setTracks(_ tracks: [(trackId: String, name: String, db: AnnotationDatabase)]) {
+        annotationDatabases = tracks.map { ($0.trackId, $0.db) }
+        annotationTrackNames = Dictionary(tracks.map { ($0.trackId, $0.name) }, uniquingKeysWith: { _, last in last })
+        database = annotationDatabases.first?.db
+        databaseTrackId = annotationDatabases.first?.trackId ?? ""
+    }
     #if DEBUG
     /// Test-only threading probe. When set, invoked once per off-main query (see the
     /// `*OffMain` methods below) from inside the `Task.detached` body -- i.e. after the
@@ -206,14 +216,11 @@ public final class AnnotationSearchIndex {
 
         do {
             let db = try AnnotationDatabase(url: dbURL)
-            database = db
-            databaseTrackId = trackId
+            setTracks([(trackId, trackName, db)])
             leftOutAnnotationTracks = []
-            annotationTrackNames = [trackId: trackName]
             bundleIdentifier = bundle.manifest.identifier
             bundleGenomeTotalLength = bundle.manifest.genome?.totalLength ?? 0
             bundlePloidyHint = inferPloidyHint(from: bundle.manifest)
-            annotationDatabases = [(trackId: trackId, db: db)]
             isBuilding = false
             let count = database?.totalCount() ?? 0
             searchLogger.info("AnnotationSearchIndex: Opened SQLite database with \(count) annotations")
@@ -310,10 +317,6 @@ public final class AnnotationSearchIndex {
     ///   - chromosomes: The chromosome list to scan
     public func buildIndex(bundle: ReferenceBundle, chromosomes: [ChromosomeInfo]) {
         _ = chromosomes
-        annotationDatabases.removeAll()
-        annotationTrackNames.removeAll()
-        database = nil
-        databaseTrackId = ""
         bundleIdentifier = bundle.manifest.identifier
         bundleGenomeTotalLength = bundle.manifest.genome?.totalLength ?? 0
         bundlePloidyHint = inferPloidyHint(from: bundle.manifest)
@@ -325,18 +328,13 @@ public final class AnnotationSearchIndex {
             let dbURL = try? bundle.memberURL(for: dbPath, field: "annotations[\(trackId)].databasePath")
             return AnnotationDatabase.ListedTrack(id: trackId, name: trackInfo.name, url: dbURL)
         })
-        for track in tracks.opened {
-            annotationDatabases.append((trackId: track.id, db: track.database))
-            annotationTrackNames[track.id] = track.name
-        }
+        setTracks(tracks.opened.map { ($0.id, $0.name, $0.database) })
         leftOutAnnotationTracks = tracks.leftOut
         for track in tracks.leftOut {
             searchLogger.warning("AnnotationSearchIndex: Could not read the annotation database of track '\(track.id, privacy: .public)'")
         }
 
-        if let first = annotationDatabases.first {
-            database = first.db
-            databaseTrackId = first.trackId
+        if !annotationDatabases.isEmpty {
             let total = annotationDatabases.reduce(0) { $0 + $1.db.totalCount() }
             searchLogger.info("AnnotationSearchIndex: Opened \(self.annotationDatabases.count) annotation databases with \(total) annotations")
         }

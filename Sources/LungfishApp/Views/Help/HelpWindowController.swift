@@ -28,6 +28,7 @@ let helpTopics: [HelpTopic] = [
     HelpTopic(id: "alignments-and-variants", title: "Alignments and Variants", icon: "point.3.connected.trianglepath.dotted", filename: "alignments-and-variants", helpAnchor: "alignments-and-variants"),
     HelpTopic(id: "provenance", title: "Provenance", icon: "doc.badge.clock", filename: "provenance", helpAnchor: "provenance"),
     HelpTopic(id: "vcf-variants", title: "VCF Variants", icon: "chart.bar.doc.horizontal", filename: "vcf-variants", helpAnchor: "vcf-variants"),
+    HelpTopic(id: "pangenome-explorer", title: "Pangenome Explorer Guide", icon: "arrow.triangle.branch", filename: "pangenome-explorer", helpAnchor: "pangenome-explorer"),
     HelpTopic(id: "ai-assistant", title: "AI Assistant", icon: "sparkles", filename: "ai-assistant", helpAnchor: "ai-assistant"),
     HelpTopic(id: "settings", title: "Settings", icon: "gearshape", filename: "settings", helpAnchor: "settings"),
 ]
@@ -40,17 +41,21 @@ enum HelpBookIntegration {
     @discardableResult
     static func openTopic(_ topicID: String) -> Bool {
         guard let topic = helpTopics.first(where: { $0.id == topicID }) else { return false }
-        guard hasBundledHelpBook() else {
+        guard let book = HelpResourceLocator.helpBookURL() else {
             logger.warning("Help Book resources not found in app bundle")
             return false
         }
 
+        // AppKit cannot report a failed anchor lookup. Preview packages can
+        // contain the HTML without a generated index for the new guide.
+        if topicID == "pangenome-explorer" {
+            let directory = book.appendingPathComponent("Contents/Resources/en.lproj")
+            let index = directory.appendingPathComponent("search.helpindex")
+            guard FileManager.default.isReadableFile(atPath: index.path) else { return false }
+        }
+
         NSHelpManager.shared.openHelpAnchor(topic.helpAnchor, inBook: bookName)
         return true
-    }
-
-    private static func hasBundledHelpBook() -> Bool {
-        HelpResourceLocator.helpBookURL() != nil
     }
 }
 

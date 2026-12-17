@@ -213,6 +213,7 @@ public final class MainMenu {
         )
         importCenterItem.keyEquivalentModifierMask = [.command, .shift]
         importCenterItem.identifier = NSUserInterfaceItemIdentifier(MainMenuAccessibilityID.importCenter)
+        addPangenomeExplorer(to: fileMenu)
 
         // Online databases. A search downloads records into the project, which is
         // file work like Import Center, so the submenu follows it.
@@ -763,7 +764,7 @@ public final class MainMenu {
             keyEquivalent: "l"
         )
 
-        // Go to Gene uses Command-Option-G so Command-Shift-G remains Find Previous.
+        seqMenu.addItem(withTitle: "Go to Feature\u{2026}", action: #selector(SequenceMenuActions.goToFeature(_:)), keyEquivalent: "")
         let goToGeneItem = seqMenu.addItem(
             withTitle: "Go to Gene\u{2026}",
             action: #selector(SequenceMenuActions.goToGene(_:)),
@@ -1084,7 +1085,7 @@ public final class MainMenu {
             action: #selector(HelpMenuActions.showVCFGuide(_:)),
             keyEquivalent: ""
         ).identifier = NSUserInterfaceItemIdentifier(MainMenuAccessibilityID.vcfGuide)
-
+        addPangenomeGuide(to: helpMenu)
         helpMenu.addItem(
             withTitle: "AI Assistant Guide",
             action: #selector(HelpMenuActions.showAIGuide(_:)),
@@ -1181,7 +1182,7 @@ public final class MainMenu {
     func reverseComplement(_ sender: Any?)
     func translate(_ sender: Any?)
     func goToPosition(_ sender: Any?)
-    /// Navigate to a gene by searching the annotation index.
+    func goToFeature(_ sender: Any?)
     func goToGene(_ sender: Any?)
     func copySelectionFASTA(_ sender: Any?)
     func extractSelection(_ sender: Any?)

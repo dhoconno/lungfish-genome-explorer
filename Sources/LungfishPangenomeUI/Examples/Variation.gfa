@@ -1,0 +1,18 @@
+H	VN:Z:1.1	RS:Z:sprout
+S	5	C
+S	7	CACGA
+S	4	GTT
+S	6	A
+S	2	CTAG
+S	3	TT
+L	5	+	7	+	0M
+L	4	+	5	+	0M
+L	4	+	6	+	0M
+L	6	+	7	+	0M
+L	2	+	3	+	0M
+L	2	+	4	+	0M
+L	3	+	4	+	0M
+P	other	2+,3+,4+,6+,7+	*
+W	sprout	1	leaf	0	15	>2>3>4>5>7
+W	sprout	2	leaf	0	13	>2>4>5>7
+W	sprout	3	leaf	0	13	>2>4>6>7

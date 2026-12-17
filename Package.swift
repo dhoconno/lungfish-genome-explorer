@@ -386,6 +386,17 @@ let package = Package(
             path: "Tests/LungfishRNASeqUITests"
         ),
 
+        .target(
+            name: "LungfishPangenomeUI",
+            dependencies: ["LungfishCore", "LungfishIO", "LungfishKit", "LungfishWorkflow"],
+            exclude: ["AGENTS.md"],
+            resources: [.process("Examples")]
+        ),
+        .testTarget(
+            name: "LungfishPangenomeUITests",
+            dependencies: ["LungfishPangenomeUI", "LungfishIO", "LungfishWorkflow", "LungfishTestSupport"]
+        ),
+
         // MARK: - LungfishAlignmentUI (Alignment results UI leaf)
         .target(
             name: "LungfishAlignmentUI",
@@ -554,6 +565,7 @@ let package = Package(
                 "LungfishOperations",
                 "LungfishKit",
                 "LungfishTwelveSUI",
+                "LungfishPangenomeUI",
                 "LungfishAlignmentUI",
                 "LungfishAssemblyUI",
                 "LungfishNvdUI",
@@ -576,7 +588,7 @@ let package = Package(
         ),
         .testTarget(
             name: "LungfishAppTests",
-            dependencies: ["LungfishApp", "LungfishOperations", "LungfishKit", "LungfishCLI", "LungfishNvdUI", "LungfishNaoMgsUI", "LungfishTaxTriageUI", "LungfishEsVirituUI", "LungfishGenotypeUI", "LungfishPhylogeneticsUI", "LungfishTaxonomyUI", "LungfishWorkflowTwelveS", "LungfishTestSupport", "LungfishKitTestSupport", .product(name: "ViewInspector", package: "ViewInspector")],
+            dependencies: ["LungfishApp", "LungfishPangenomeUI", "LungfishOperations", "LungfishKit", "LungfishCLI", "LungfishNvdUI", "LungfishNaoMgsUI", "LungfishTaxTriageUI", "LungfishEsVirituUI", "LungfishGenotypeUI", "LungfishPhylogeneticsUI", "LungfishTaxonomyUI", "LungfishWorkflowTwelveS", "LungfishTestSupport", "LungfishKitTestSupport", .product(name: "ViewInspector", package: "ViewInspector")],
             path: "Tests/LungfishAppTests",
             resources: [
                 .copy("Fixtures")

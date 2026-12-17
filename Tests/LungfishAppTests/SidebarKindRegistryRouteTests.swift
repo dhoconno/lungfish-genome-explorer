@@ -75,6 +75,21 @@ final class SidebarKindRegistryRouteTests: XCTestCase {
         try await super.tearDown()
     }
 
+    func testPangenomeImportListsAsOneRowAndHidesTheOriginalAndViewState() throws {
+        let folder = root.appendingPathComponent("Imports/Assemblies λ.lungfishpan", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        try Data("{}".utf8).write(to: folder.appendingPathComponent(".viewstate.json"))
+        try Data("S\tx\tAC\n".utf8).write(to: folder.appendingPathComponent("source.gfa"))
+
+        let node = SidebarProjectScanner.scanTree(from: folder)
+        XCTAssertEqual(node.type, .registeredBundle)
+        XCTAssertEqual(node.title, "Assemblies λ")
+        XCTAssertEqual(node.badge, .symbol("arrow.triangle.branch"))
+        XCTAssertEqual(node.userInfo[SidebarItemType.registeredKindKey], "bundle:pangenome")
+        XCTAssertTrue(node.children.isEmpty)
+    }
+
     /// A stub kind lists as its own row and opens in its own surface, from two registrations and nothing else.
     func testAStubBundleKindOpensFromTheSidebarThroughRegistrationAlone() throws {
         let bundleURL = root.appendingPathComponent("Stub Sample.lungfishsidebarstub", isDirectory: true)

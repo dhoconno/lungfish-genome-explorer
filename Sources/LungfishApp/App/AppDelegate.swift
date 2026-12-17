@@ -2220,16 +2220,6 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         }
     }
 
-    private func restoreProjectWindowsFromSavedState() -> Bool {
-        do {
-            let envelope = try projectWindowStateStore.load()
-            return try restoreProjectWindows(from: envelope)
-        } catch {
-            appDelegateLogger.error("Failed to restore project windows: \(error.localizedDescription, privacy: .public)")
-            return false
-        }
-    }
-
     @discardableResult
     func restoreProjectWindows(from envelope: ProjectWindowStateEnvelope) throws -> Bool {
         let existingWindows = envelope.windows
@@ -2421,6 +2411,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     // MARK: - Menu Validation
 
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(openPangenomeExplorer(_:)) { return pangenomeImportTarget(menuItem) != nil }
         if menuItem.action == #selector(openOnlineDocumentation(_:)) {
             return LungfishAppIdentity.current.documentationURL != nil
         }
@@ -2509,7 +2500,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             return canNavigateToPosition(viewerController: viewerController)
         }
 
-        if menuItem.action == #selector(goToGene(_:)) {
+        if menuItem.action == #selector(goToGene(_:)) || menuItem.action == #selector(goToFeature(_:)) {
             let viewerController = activeMainWindowController()?
                 .mainSplitViewController?
                 .activeFullSequenceViewerController
@@ -2658,8 +2649,8 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
     }
 
     func canNavigateToGene(viewerController: ViewerViewController?) -> Bool {
-        canNavigateToPosition(viewerController: viewerController)
-            && viewerController?.annotationSearchIndex != nil
+        guard let viewerController else { return false }
+        return geneSearchIndex(for: viewerController) != nil
     }
 
     /// Extract Visible Region… needs an active reference frame to bootstrap

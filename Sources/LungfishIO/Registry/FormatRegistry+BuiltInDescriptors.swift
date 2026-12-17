@@ -420,6 +420,20 @@ extension FormatRegistry {
         )
         result[svg.identifier] = svg
 
+        // Pangenome import sources. The project folder itself belongs to BundleKindRegistry.
+        result["gfa"] = FormatDescriptor(
+            identifier: "gfa", displayName: "GFA sequence graph",
+            formatDescription: "GFA 1 segments, links, paths and walks",
+            extensions: ["gfa"], capabilities: [], supportedCompression: [.gzip, .bgzf],
+            canWrite: false, iconName: "arrow.triangle.branch", uiCategory: .document
+        )
+        result["rtab"] = FormatDescriptor(
+            identifier: "rtab", displayName: "Binary gene matrix",
+            formatDescription: "Family presence and absence by sample",
+            extensions: ["rtab"], capabilities: [], supportsCompression: false,
+            supportedCompression: [], iconName: "square.grid.3x3", uiCategory: .document
+        )
+
         return result
     }
 }

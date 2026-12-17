@@ -111,12 +111,12 @@ public enum SidebarKindRegistry {
 
     private static func bundleKind(
         _ id: BundleKindID, _ row: SidebarRowType, _ name: String, opens viewport: SidebarViewportKind?,
-        manifestRequired: Bool = false
+        manifestRequired: Bool = false, inspectorTab: SidebarInspectorTab = .document
     ) -> SidebarKindDescriptor {
         let descriptor = bundle(id)
         return SidebarKindDescriptor(
             id: "bundle:\(id.rawValue)", recognition: .bundle(descriptor, manifestRequired: manifestRequired), rowType: row,
-            sidebarSymbolName: descriptor.sidebarSymbolName, displayName: name, viewport: viewport)
+            sidebarSymbolName: descriptor.sidebarSymbolName, displayName: name, viewport: viewport, inspectorTab: inspectorTab)
     }
 
     /// The saved bundle kinds with a row of their own. A Lungfish folder of any other kind lists as a document.
@@ -133,6 +133,8 @@ public enum SidebarKindRegistry {
         bundleKind(.twelveSResult, .twelveSAmpliconResultBundle, "12S amplicon result", opens: .bundle(.twelveSResult)),
         bundleKind(.czIdResult, .czIdResult, "CZ-ID result", opens: .analysis(.czId), manifestRequired: true),
         bundleKind(.rnaseqResult, .registeredBundle, "RNA-seq result", opens: .bundle(.rnaseqResult)),
+        bundleKind(.pangenome, .registeredBundle, "Pangenome", opens: .bundle(.pangenome),
+                   inspectorTab: .setByViewer),
     ]
 
     /// What differs from an analysis kind's defaults: an `.analysisResult` row, no viewport, the Document tab.
