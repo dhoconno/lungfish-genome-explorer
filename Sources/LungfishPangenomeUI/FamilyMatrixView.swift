@@ -194,10 +194,9 @@ struct FamilyMatrixView: View {
                 Text("Filter families").font(headingFont)
                 TextField("Family name", text: $session.family)
                     .accessibilityLabel("Filter by family name")
-                Stepper("Core ≥ \(session.threshold)%", value: $session.threshold, in: 1...100)
-                Slider(value: Binding(get: { Double(session.threshold) }, set: { session.threshold = Int($0) }),
-                       in: 1...100, step: 1).accessibilityLabel("Minimum core frequency")
-                    .accessibilityValue("\(session.threshold)%")
+                NumericSliderField("Core ≥", value: Binding(
+                    get: { Double(session.threshold) }, set: { session.threshold = Int($0) }
+                ), in: 1...100, suffix: "%", accessibilityTitle: "Minimum core frequency")
                 Toggle("Core families only", isOn: $session.coreOnly)
                 Text("A family is core when its frequency meets the threshold among samples with known results.")
                     .font(.callout).foregroundStyle(.secondary)

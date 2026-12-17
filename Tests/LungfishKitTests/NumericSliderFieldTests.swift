@@ -7,6 +7,20 @@ import SwiftUI
 @testable import LungfishKit
 
 final class NumericSliderFieldTests: XCTestCase {
+    func testZoomUsesBaseUnitsAndPreservesExactSpans() async {
+        await MainActor.run {
+            let range = 1.0...248_956_422.0
+            for width in [1.0, 25_000, 100_000, range.upperBound] {
+                let fraction = InlineNumericSliderField.zoomFraction(for: width, in: range)
+                XCTAssertEqual(InlineNumericSliderField.span(at: fraction, in: range, step: 1), width)
+            }
+            XCTAssertEqual(InlineNumericSliderField.span(at: 0, in: range, step: 1), range.upperBound)
+            XCTAssertEqual(InlineNumericSliderField.span(at: 1, in: range, step: 1), 1)
+            XCTAssertEqual(InlineNumericSliderField.span(at: 0.5, in: 1...10_000, step: 1), 100)
+            XCTAssertEqual(InlineNumericSliderField.zoomFraction(for: 1, in: 1...1), 0)
+        }
+    }
+
     func testParsesPlainIntegerWithinBounds() {
         XCTAssertEqual(NumericSliderFieldParser.parse("26", bounds: 1...50, step: 1), 26)
     }

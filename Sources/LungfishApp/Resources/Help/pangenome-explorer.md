@@ -20,7 +20,7 @@ Choose **Flanking paths** to inspect visits to the bases immediately outside the
 
 ## Zoom and read the Subway map
 
-Click to inspect a base and drag to move along the reference. Pinch, hold Option while scrolling, or use the slider and plus and minus controls to zoom. Zoom in to one base or choose **Fit map** to see the whole contig.
+Click to inspect a base and drag to move along the reference. Pinch, hold Option while scrolling, or use the slider and plus and minus controls to zoom. For an exact width, enter the number of bases beside the slider and press Return. Zoom in to one base or choose **Fit map** to see the whole contig.
 
 At 100 kb or less, eligible GBZ graphs can show a cohort. Other graphs show **Sampled paths** when available. Wider windows and windows crossing reference gaps show reference density only.
 

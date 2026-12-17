@@ -60,6 +60,21 @@ extension MainSplitViewController {
         }
     }
 
+    /// Register exactly the arguments that the native import runner will receive.
+    static func beginPangenomeImport(
+        source: URL, project: URL, routeContext: OperationRouteContext,
+        reporter: any OperationReporting = OperationCenter.shared, onCancel: @escaping @Sendable () -> Void
+    ) -> (id: UUID, arguments: [String])? {
+        let arguments = Array(PangenomeImport.command(source: source, project: project).dropFirst())
+        let operation = reporter.begin(
+            title: "Import Pangenome", detail: "Importing \(source.lastPathComponent)…",
+            operationType: .ingestion,
+            cliCommand: OperationCenter.buildCLICommand(subcommand: "import", args: Array(arguments.dropFirst())),
+            routeContext: routeContext, onCancel: onCancel)
+        guard case .started(let id) = operation else { return nil }
+        return (id, arguments)
+    }
+
     func importPangenome(_ source: URL, completion: @escaping (Bool, String?) -> Void = { _, _ in }) {
         guard let root = projectSession.projectURL, !projectSession.isFilesystemUnavailable,
               canWriteProjectOutputs(workflowName: "Import Pangenome"), let window = view.window else {
@@ -67,13 +82,9 @@ extension MainSplitViewController {
             return
         }
         let runner = CLINativeBundleImportRunner()
-        let arguments = Array(PangenomeImport.command(source: source, project: root).dropFirst())
-        let operation = OperationCenter.shared.begin(
-            title: "Import Pangenome", detail: "Importing \(source.lastPathComponent)…",
-            operationType: .ingestion,
-            cliCommand: OperationCenter.buildCLICommand(subcommand: "import", args: Array(arguments.dropFirst())),
-            routeContext: operationRouteContext, onCancel: { runner.cancel() })
-        guard case .started(let id) = operation else {
+        guard let (id, arguments) = Self.beginPangenomeImport(
+            source: source, project: root, routeContext: operationRouteContext, onCancel: { runner.cancel() }
+        ) else {
             completion(false, "The project is busy.")
             return
         }

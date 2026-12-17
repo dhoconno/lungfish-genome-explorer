@@ -212,6 +212,8 @@ public struct InlineNumericSliderField: View {
     private let sliderMaxWidth: CGFloat?
     private let labelFont: Font?
     private let valueHighlighted: Bool
+    private let zoomScale: Bool
+    private let onEditingChanged: (Bool) -> Void
     @Binding private var value: Double
 
     @State private var text: String = ""
@@ -219,6 +221,8 @@ public struct InlineNumericSliderField: View {
 
     /// - Parameter valueHighlighted: draws the field's number in the accent
     ///   colour, for rows whose value departs from an inherited default.
+    /// With zoomScale, sliding right decreases a positive span logarithmically.
+    /// The binding and editable field always use the original units.
     public init(
         label: String? = nil,
         accessibilityTitle: String,
@@ -231,9 +235,13 @@ public struct InlineNumericSliderField: View {
         labelWidth: CGFloat? = nil,
         sliderMaxWidth: CGFloat? = nil,
         labelFont: Font? = nil,
-        valueHighlighted: Bool = false
+        valueHighlighted: Bool = false,
+        zoomScale: Bool = false,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in }
     ) {
         self.valueHighlighted = valueHighlighted
+        self.zoomScale = zoomScale && bounds.lowerBound > 0
+        self.onEditingChanged = onEditingChanged
         self.label = label
         self.accessibilityTitle = accessibilityTitle
         self.sliderIdentifier = sliderIdentifier
@@ -247,6 +255,30 @@ public struct InlineNumericSliderField: View {
         self.format = format
     }
 
+    @ViewBuilder private var slider: some View {
+        if zoomScale {
+            Slider(value: Binding(
+                get: { Self.zoomFraction(for: value, in: bounds) },
+                set: { value = Self.span(at: $0, in: bounds, step: step) }
+            ), in: 0...1, onEditingChanged: onEditingChanged)
+            .disabled(bounds.lowerBound == bounds.upperBound)
+        } else {
+            Slider(value: $value, in: bounds, step: step, onEditingChanged: onEditingChanged)
+        }
+    }
+
+    static func zoomFraction(for span: Double, in bounds: ClosedRange<Double>) -> Double {
+        let width = log(bounds.upperBound) - log(bounds.lowerBound)
+        guard width > 0 else { return 0 }
+        return (log(bounds.upperBound) - log(min(bounds.upperBound, max(bounds.lowerBound, span)))) / width
+    }
+
+    static func span(at fraction: Double, in bounds: ClosedRange<Double>, step: Double) -> Double {
+        let width = log(bounds.upperBound) - log(bounds.lowerBound)
+        let raw = exp(log(bounds.upperBound) - min(1, max(0, fraction)) * width)
+        return NumericSliderFieldParser.snap(raw, bounds: bounds, step: step)
+    }
+
     public var body: some View {
         HStack(spacing: 12) {
             if let label {
@@ -254,7 +286,7 @@ public struct InlineNumericSliderField: View {
                     .font(labelFont)
                     .frame(width: labelWidth, alignment: labelWidth == nil ? .leading : .trailing)
             }
-            Slider(value: $value, in: bounds, step: step)
+            slider
                 .frame(maxWidth: sliderMaxWidth ?? .infinity)
                 .accessibilityLabel(accessibilityTitle)
                 .accessibilityValue(
@@ -266,7 +298,7 @@ public struct InlineNumericSliderField: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .foregroundStyle(valueHighlighted ? Color.accentColor : Color.primary)
-                .frame(width: 64)
+                .frame(width: zoomScale ? 90 : 64)
                 .focused($isFocused)
                 .onSubmit(commit)
                 .accessibilityLabel(accessibilityTitle)
@@ -290,7 +322,10 @@ public struct InlineNumericSliderField: View {
             text = format(value)
             return
         }
-        value = resolved
+        if resolved != value {
+            value = resolved
+            onEditingChanged(false)
+        }
         text = format(resolved)
     }
 }

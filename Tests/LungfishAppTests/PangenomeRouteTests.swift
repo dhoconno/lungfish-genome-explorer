@@ -3,6 +3,8 @@ import AppKit
 import LungfishCore
 import LungfishIO
 import LungfishKit
+import LungfishKitTestSupport
+@testable import LungfishCLI
 @testable import LungfishPangenomeUI
 import LungfishTestSupport
 import LungfishWorkflow
@@ -15,6 +17,32 @@ final class PangenomeRouteTests: XCTestCase {
     private func importItem() throws -> NSMenuItem {
         let items = MainMenu.createMainMenu().items.flatMap { $0.submenu?.items ?? [] }
         return try XCTUnwrap(items.first { $0.action == #selector(AppDelegate.openPangenomeExplorer(_:)) })
+    }
+
+    func testPangenomeImportRecordsTheRunnerCommand() throws {
+        let reporter = RecordingOperationReporter()
+        let project = URL(fileURLWithPath: "/tmp/Field study.lungfish", isDirectory: true)
+        let source = URL(fileURLWithPath: "/tmp/Trial data/Graph A.gbz")
+        let context = OperationRouteContext(projectURL: project, windowStateScopeID: UUID())
+        let launch = try XCTUnwrap(MainSplitViewController.beginPangenomeImport(
+            source: source, project: project, routeContext: context, reporter: reporter, onCancel: {}
+        ))
+        let item = try XCTUnwrap(reporter.item(launch.id))
+        XCTAssertEqual(item.title, "Import Pangenome")
+        XCTAssertEqual(item.operationType, .ingestion)
+        XCTAssertEqual(item.routeContext, context)
+        XCTAssertTrue(item.hasCancelCallback)
+        XCTAssertEqual(try RecordedCLICommand.arguments(of: item.cliCommand), launch.arguments)
+        let command = try RecordedCLICommand.parse(item.cliCommand, as: ImportCommand.PangenomeSubcommand.self)
+        XCTAssertEqual(command.source, source.path)
+        XCTAssertEqual(command.project, project.path)
+        XCTAssertEqual(command.globalOptions.outputFormat, .json)
+
+        reporter.lockHeldBy = "Another import"
+        XCTAssertNil(MainSplitViewController.beginPangenomeImport(
+            source: source, project: project, routeContext: context, reporter: reporter, onCancel: {}
+        ))
+        XCTAssertEqual(reporter.startedItems.count, 1)
     }
 
     func testImportRequiresAnOpenProject() throws {

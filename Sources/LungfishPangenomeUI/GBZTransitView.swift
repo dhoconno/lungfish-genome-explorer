@@ -116,26 +116,25 @@ struct GBZTransitView: View {
     }
 
     private func controls(_ view: GBZScale) -> some View {
-        let maximum = log(Double(max(2, view.bounds.count)))
         return HStack(spacing: 6) {
-            Text(GBZNavigator.label(view.range.count)).monospacedDigit().fixedSize()
             Button("Zoom map out", systemImage: "minus.magnifyingglass") { step(0.5) }
                 .disabled(view.range == view.bounds).help("Double the visible width")
-            Slider(value: Binding(get: {
-                maximum - log(Double(view.range.count))
-            }, set: { value in
-                let width = Int(exp(maximum - value).rounded())
-                let base = anchor
-                let next = GBZScale(view.bounds, width: width, anchor: base, fraction: scale.center(of: base))
-                if sliding { preview = next; pivot = base }
-                else { commit(next, focus: base) }
-            }), in: 0...maximum, onEditingChanged: { active in
-                sliding = active
-                if !active { handle(.finish) }
-            }).frame(minWidth: 75, idealWidth: 150, maxWidth: 185)
-                .accessibilityLabel("Subway map zoom")
-                .accessibilityValue("\(view.range.count) reference bases")
-                .help("Zoom from the whole contig to a single base")
+            InlineNumericSliderField(
+                accessibilityTitle: "Subway map width in bases",
+                value: Binding(get: { Double(view.range.count) }, set: { value in
+                    let width = Int(value.rounded())
+                    let base = anchor
+                    let next = GBZScale(view.bounds, width: width, anchor: base, fraction: scale.center(of: base))
+                    if sliding { preview = next; pivot = base }
+                    else { commit(next, focus: base) }
+                }),
+                in: 1...Double(view.bounds.count), suffix: "bp", sliderMaxWidth: 185,
+                zoomScale: true, onEditingChanged: { active in
+                    sliding = active
+                    if !active { handle(.finish) }
+                }
+            ).frame(minWidth: 208, maxWidth: 315)
+                .help("Slide to zoom or enter a width in reference bases")
             Button("Zoom map in", systemImage: "plus.magnifyingglass") { step(2) }
                 .disabled(view.range.count == 1).help("Halve the visible width")
             Button("Fit map") { model.fit() }.disabled(view.range == view.bounds)

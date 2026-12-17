@@ -51,7 +51,7 @@ struct SubwayModeBar: View {
                             Text("Underlines mark different segments or orientations at the same step offset. The comparison skips the focus and missing steps. These are graph steps, without a base alignment.")
                         } else if map, stops?.wrappedValue == false {
                             Text("Subway map").fontWeight(.semibold)
-                            Text("Pinch or Option-scroll to zoom around the pointer. Drag to pan. Click a reference base to inspect it. The slider spans one base to the whole contig.")
+                            Text("Pinch or Option-scroll to zoom around the pointer. Drag to pan. Click a reference base to inspect it. Enter a width in bases beside the zoom slider.")
                             if comparison == nil {
                                 Text("Up to five sampled walks connect the same two end segments as the reference. Examples can change with the interval. Select a name to highlight its line.")
                             } else {
