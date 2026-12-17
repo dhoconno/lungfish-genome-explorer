@@ -60,6 +60,45 @@ final class MappingHeaderCountWordsTests: XCTestCase {
         XCTAssertTrue(viewport.summaryLabel.toolTip?.contains("again") == true, "the tip carries the next step: \(viewport.summaryLabel.toolTip ?? "none")")
     }
 
+    func testFailedMeasurementWithEmptyStatsLeavesTheMappedCountUnknown() async throws {
+        let viewport = try openFixture(
+            editingStatsWith: ["DELETE FROM flag_stats", "DELETE FROM chromosome_stats", "DELETE FROM file_info"],
+            manifestCountsAreSet: false, measurementFails: true
+        )
+        await viewport.mappingRowsRefreshTask?.value
+
+        XCTAssertTrue(viewport.testSummaryText.hasPrefix("Original — Mapped count not recorded"))
+        XCTAssertTrue(viewport.testSummaryText.contains("Could not measure"))
+        XCTAssertFalse(viewport.testSummaryText.contains("0 alignments mapped"))
+        XCTAssertFalse(viewport.testSummaryText.contains("%"))
+    }
+
+    func testFailedMeasurementKeepsMeasuredZeroFromIdxstats() async throws {
+        let viewport = try openFixture(
+            editingStatsWith: [
+                "DELETE FROM flag_stats", "DELETE FROM file_info",
+                "UPDATE chromosome_stats SET mapped_reads = 0, unmapped_reads = 0"
+            ],
+            manifestCountsAreSet: false, measurementFails: true
+        )
+        await viewport.mappingRowsRefreshTask?.value
+
+        XCTAssertTrue(viewport.testSummaryText.hasPrefix("Original — 0 alignments mapped, 0 total"))
+        XCTAssertFalse(viewport.testSummaryText.contains("%"))
+    }
+
+    func testMissingDatabaseDoesNotCreateCountsOrFillInMissingUnmappedWithZero() async {
+        let track = AlignmentTrackInfo(id: "a", name: "A", sourcePath: "a.bam", indexPath: "a.bai", metadataDBPath: "a.db")
+        let missing = tempDir.appendingPathComponent("a.db")
+        let unknown = await AlignmentTrackStatsSnapshot.read(track: track, databaseURL: missing)
+        XCTAssertNil(unknown.mappedReads)
+        XCTAssertNil(unknown.totalReads)
+        let cached = await AlignmentTrackStatsSnapshot.read(track: track.withReadCounts(mapped: 7, unmapped: nil), databaseURL: missing)
+        XCTAssertEqual(cached.mappedReads, 7)
+        XCTAssertEqual(cached.basis, .manifest)
+        XCTAssertNil(cached.totalReads)
+    }
+
     // MARK: - No primary lines
 
     /// Flagstat's `mapped` and `total` lines count each supplementary alignment again, so a database without the
@@ -84,7 +123,8 @@ final class MappingHeaderCountWordsTests: XCTestCase {
     /// files that the fixture leaves to the test, and the stats database edited by `statements`.
     private func openFixture(
         editingStatsWith statements: [String],
-        manifestCountsAreSet: Bool
+        manifestCountsAreSet: Bool,
+        measurementFails: Bool = false
     ) throws -> MappingResultViewController {
         let directory = tempDir.appendingPathComponent("supplementary-one-contig", isDirectory: true)
         try FileManager.default.copyItem(at: Self.fixtureFolder, to: directory)
@@ -99,7 +139,10 @@ final class MappingHeaderCountWordsTests: XCTestCase {
         let result = try MappingResult.load(from: directory)
         let viewport = MappingResultViewController()
         _ = viewport.view
-        viewport.setAlignmentTrackSummaryBuilderForTesting { _, _, _ in [Self.measuredRow] }
+        viewport.setAlignmentTrackSummaryBuilderForTesting { _, _, _ in
+            if measurementFails { throw CocoaError(.fileReadUnknown) }
+            return [Self.measuredRow]
+        }
         viewport.configureForTesting(result: result, resultDirectoryURL: directory)
         return viewport
     }

@@ -11,6 +11,25 @@ import LungfishTestSupport
 
 final class AlignmentDataProviderTests: XCTestCase {
 
+    func testCapturedOutputAtLimitIsCompleteAndOneByteOverFails() async throws {
+        let directory = try makeTemporaryDirectory(prefix: "alignment-output-limit")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let row = "chr1\t1\t123"
+        let tool = try makeFakeSamtools(in: directory, script: "#!/bin/sh\nprintf '%s' '\(row)'\n")
+        let exact = try await AlignmentDataProvider.runSamtoolsProcess(
+            samtoolsPath: tool.path, arguments: [], timeout: 10, stdoutLimit: row.utf8.count
+        )
+        XCTAssertEqual(exact.stdout, row)
+        do {
+            _ = try await AlignmentDataProvider.runSamtoolsProcess(
+                samtoolsPath: tool.path, arguments: [], timeout: 10, stdoutLimit: row.utf8.count - 1
+            )
+            XCTFail("An incomplete record must never be parsed as a depth measurement")
+        } catch AlignmentFetchError.samtoolsFailed(let reason) {
+            XCTAssertTrue(reason.contains("limit"))
+        }
+    }
+
     func testFetchDepthUsesExplicitCustomIndex() async throws {
         let tempDir = try makeTemporaryDirectory(prefix: "alignment-depth-index")
         defer { try? FileManager.default.removeItem(at: tempDir) }

@@ -1,5 +1,5 @@
 # concurrency-hatches baseline: counts under Sources/. Counts may only fall.
-MainActor.assumeIsolated 240
+MainActor.assumeIsolated 236
 @unchecked Sendable 148
 nonisolated(unsafe) 44
 nonisolated(unsafe) static var 22

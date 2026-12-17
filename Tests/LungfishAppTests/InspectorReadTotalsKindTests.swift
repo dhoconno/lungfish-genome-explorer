@@ -33,12 +33,12 @@ final class InspectorReadTotalsKindTests: XCTestCase {
             .appendingPathComponent("Fixtures/mapping/supplementary-one-contig/fixture.lungfishref/alignments/fixture-track.stats.db")
     }
 
-    private func track(_ id: String) -> AlignmentTrackInfo {
+    private func track(_ id: String, hasDatabasePath: Bool = true) -> AlignmentTrackInfo {
         AlignmentTrackInfo(
             id: id, name: id,
             sourcePath: "alignments/\(id).sorted.bam",
             indexPath: "alignments/\(id).sorted.bam.bai",
-            metadataDBPath: "alignments/\(id).stats.db"
+            metadataDBPath: hasDatabasePath ? "alignments/\(id).stats.db" : nil
         )
     }
 
@@ -136,6 +136,7 @@ final class InspectorReadTotalsKindTests: XCTestCase {
 
         XCTAssertEqual(viewModel.totalMappedReads, 12)
         XCTAssertEqual(viewModel.totalUnmappedReads, 1)
+        XCTAssertEqual(viewModel.chromosomeCountText, "Not recorded")
         XCTAssertTrue(viewModel.totalMappedLabel.contains("alignments"), viewModel.totalMappedLabel)
     }
 
@@ -150,5 +151,105 @@ final class InspectorReadTotalsKindTests: XCTestCase {
         let note = viewModel.alignmentCountsNote
         XCTAssertTrue(note?.contains("again") == true, "the note says what to try next: \(note ?? "none")")
         XCTAssertNil(viewModel.mappedPercent, "there is no share of nothing")
+        XCTAssertEqual(viewModel.chromosomeCountText, "Not recorded")
+    }
+
+    func testScaleBAMWithoutMetadataPathDoesNotShowZerosOrAssumeCachedCountsAreReads() {
+        let scale = track("scale", hasDatabasePath: false).withReadCounts(mapped: 7_664_469, unmapped: 0)
+        let model = loadedViewModel([scale])
+
+        XCTAssertTrue(model.totalsAreUnmeasured)
+        XCTAssertNil(model.mappedPercent)
+        XCTAssertEqual(model.chromosomeCountText, "Not recorded")
+        XCTAssertNotNil(model.alignmentCountsNote)
+    }
+
+    func testMissingAndUnreadableDatabasesAreUnmeasured() throws {
+        try Data("invalid SQLite file".utf8).write(to: bundleURL.appendingPathComponent("alignments/bad.stats.db"))
+        let model = loadedViewModel([track("missing"), track("bad")])
+
+        XCTAssertEqual(model.totalsByKind.unmeasuredTracks, 2)
+        XCTAssertTrue(model.totalsAreUnmeasured)
+        XCTAssertEqual(model.chromosomeCountText, "Not recorded")
+        XCTAssertNil(model.mappedPercent)
+    }
+
+    func testMeasuredZerosStayVisible() throws {
+        let db = try AlignmentMetadataDatabase.create(at: bundleURL.appendingPathComponent("alignments/zero.stats.db"))
+        db.addFlagStat(category: "primary", qcPass: 0, qcFail: 0)
+        db.addFlagStat(category: "primary mapped", qcPass: 0, qcFail: 0)
+        db.addChromosomeStats(chromosome: "chr1", length: 100, mapped: 0, unmapped: 0)
+        let model = loadedViewModel([track("zero")])
+
+        XCTAssertFalse(model.totalsAreUnmeasured)
+        XCTAssertEqual(model.totalMappedReads, 0)
+        XCTAssertEqual(model.totalUnmappedReads, 0)
+        XCTAssertEqual(model.chromosomeCountText, "1")
+        XCTAssertNil(model.mappedPercent)
+        XCTAssertNil(model.alignmentCountsNote)
+    }
+
+    func testPartialCountsKeepReadsAndAlignmentsSeparateAndOmitOverallPercentage() throws {
+        try addReadTrack("fixture")
+        try addAlignmentOnlyTrack("records", mapped: 100, unmapped: 5)
+        let model = loadedViewModel([track("fixture"), track("records"), track("missing", hasDatabasePath: false)])
+
+        XCTAssertFalse(model.totalsAreUnmeasured)
+        XCTAssertEqual(model.totalMappedLabel, "Partial Mapped")
+        XCTAssertEqual(model.totalUnmappedLabel, "Partial Unmapped")
+        XCTAssertEqual(model.totalMappedReads, 10)
+        XCTAssertEqual(model.totalUnmappedReads, 1)
+        XCTAssertEqual(model.alignmentOnlyRows.map(\.value), [100, 5])
+        XCTAssertTrue(model.flagStatsTitle.contains("partial"))
+        XCTAssertTrue(model.chromosomeStatsTitle.contains("partial"))
+        XCTAssertTrue(model.alignmentCountsNote?.contains("2 of 3 tracks") == true)
+        XCTAssertNil(model.mappedPercent)
+        XCTAssertEqual(model.chromosomeCountText, "Not recorded")
+    }
+
+    func testMeasuredDerivativeCannotStandInForUnmeasuredSource() throws {
+        let db = try AlignmentMetadataDatabase.create(at: bundleURL.appendingPathComponent("alignments/child.stats.db"))
+        db.addChromosomeStats(chromosome: "chr1", length: 100, mapped: 10, unmapped: 1)
+        db.setFileInfo("derivation_source_track_id", value: "parent")
+        let model = loadedViewModel([track("parent", hasDatabasePath: false), track("child")])
+
+        XCTAssertTrue(model.totalsAreUnmeasured)
+        XCTAssertEqual(model.totalsByKind.unmeasuredTracks, 1)
+        XCTAssertEqual(model.chromosomeCountText, "Not recorded")
+        XCTAssertTrue(model.chromosomeStats.isEmpty)
+    }
+
+    func testUnmeasuredDerivativeDoesNotMakeSourcePartial() throws {
+        try addReadTrack("fixture")
+        let child = AlignmentTrackInfo(
+            id: "marked", name: "Marked",
+            sourcePath: "alignments/marked/child.bam", indexPath: "alignments/marked/child.bam.bai"
+        )
+        let model = loadedViewModel([track("fixture"), child])
+
+        XCTAssertEqual(model.totalMappedLabel, "Total Mapped")
+        XCTAssertEqual(model.totalMappedReads, 10)
+        XCTAssertEqual(model.chromosomeCountText, "1")
+        XCTAssertNotNil(model.mappedPercent)
+        XCTAssertNil(model.alignmentCountsNote)
+    }
+
+    func testMissingFlagRowsOnlyMarksTheFlagListPartial() throws {
+        try addReadTrack("fixture")
+        let db = try AlignmentMetadataDatabase.create(at: bundleURL.appendingPathComponent("alignments/idx.stats.db"))
+        db.addChromosomeStats(chromosome: "chr1", length: 100, mapped: 10, unmapped: 1)
+        let model = loadedViewModel([track("fixture"), track("idx")])
+
+        XCTAssertTrue(model.flagStatsTitle.contains("partial"))
+        XCTAssertFalse(model.chromosomeStatsTitle.contains("partial"))
+    }
+
+    func testChromosomeSharedByTwoMeasuredTracksCountsOnce() throws {
+        try addAlignmentOnlyTrack("first", mapped: 10, unmapped: 0)
+        try addAlignmentOnlyTrack("second", mapped: 20, unmapped: 1)
+        let model = loadedViewModel([track("first"), track("second")])
+
+        XCTAssertEqual(model.totalMappedReads, 30)
+        XCTAssertEqual(model.chromosomeCountText, "1")
     }
 }

@@ -514,8 +514,8 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
         MappingReferenceCountText.apply(to: referenceCountLabel, result: currentInput?.kind == .mappingResult ? currentResult : nil)
         if let summary = visibleAlignmentSummaryOverride {
             summaryLabel.stringValue = withSummaryWarning(Self.alignmentSummaryText(
-                track: summary.trackName, mapped: summary.mappedReads, total: summary.totalReads, areReads: summary.countsAreReads
-            ), tip: Self.alignmentSummaryTip(total: summary.totalReads, areReads: summary.countsAreReads))
+                track: summary.trackName, mapped: summary.mappedReads, total: summary.totalReads, basis: summary.basis
+            ), tip: Self.alignmentSummaryTip(mapped: summary.mappedReads, total: summary.totalReads, basis: summary.basis))
             return
         }
 
@@ -947,7 +947,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                     var summaries = recordRows
                     if !usesRecordRows {
                         do {
-                            summaries = try await builder(bamURL, stats.totalReads, readGroups)
+                            summaries = try await builder(bamURL, stats.totalReads ?? 0, readGroups)
                         } catch {
                             summaries = []
                             failures.append((track.name, error.localizedDescription))
@@ -958,7 +958,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                         MappingContigSummary(sampleID: sampleID, alignmentTrackID: track.id, readGroupIDs: readGroups, contigName: $0.contigName, contigLength: $0.contigLength, mappedReads: $0.mappedReads, mappedReadPercent: $0.mappedReadPercent, meanDepth: $0.meanDepth, coverageBreadth: $0.coverageBreadth, medianMAPQ: $0.medianMAPQ, meanIdentity: $0.meanIdentity)
                     }
                 }
-                if stats.mappedReads > 0, rows.count == rowsBeforeTrack, !failures.contains(where: { $0.track == track.name }) {
+                if let mapped = stats.mappedReads, mapped > 0, rows.count == rowsBeforeTrack, !failures.contains(where: { $0.track == track.name }) {
                     failures.append((track.name, MappingSummaryReturnedNoRows().localizedDescription))
                 }
             }
@@ -1334,7 +1334,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                     self.applyOriginalMappingRows(preferredSelectionName: preferred)
                 } else if track.metadataDBPath != nil {
                     self.alignmentTrackSummaryProgress = track.name
-                    self.applyVisibleAlignmentRows([], track: track, mappedReads: stats.mappedReads, totalReads: stats.totalReads, countsAreReads: stats.countsAreReads, preferredSelectionName: preferred)
+                    self.applyVisibleAlignmentRows([], track: track, mappedReads: stats.mappedReads, totalReads: stats.totalReads, basis: stats.basis, preferredSelectionName: preferred)
                 }
             }
             do {
@@ -1343,13 +1343,13 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                     // A no-RG sample is valid only when persisted identity proved
                     // this is the explicit single-sample fallback; aggregate
                     // metrics are then truthful for that one sample.
-                    let summaries = try await summaryBuilder(bamURL, stats.totalReads, sample.readGroupIDs)
+                    let summaries = try await summaryBuilder(bamURL, stats.totalReads ?? 0, sample.readGroupIDs)
                     sampleSummaries.append((sample.sampleID, sample.readGroupIDs, summaries))
                 }
                 // Some managed samtools wrappers surface a failed streamed
                 // subcommand as an empty, otherwise-successful parse. A track
                 // that holds mapped reads and measures none failed to measure.
-                if stats.mappedReads > 0, sampleSummaries.allSatisfy({ sample in
+                if let mapped = stats.mappedReads, mapped > 0, sampleSummaries.allSatisfy({ sample in
                     sample.summaries.allSatisfy { $0.mappedReads == 0 }
                 }) {
                     throw MappingSummaryReturnedNoRows()
@@ -1358,7 +1358,7 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                 self.alignmentTrackSummaryProgress = nil
                 self.applyVisibleAlignmentRows(
                     sampleSummaries, track: track, mappedReads: stats.mappedReads,
-                    totalReads: stats.totalReads, countsAreReads: stats.countsAreReads, preferredSelectionName: preferredSelectionName
+                    totalReads: stats.totalReads, basis: stats.basis, preferredSelectionName: preferredSelectionName
                 )
                 self.finishMappingRowsRefresh()
             } catch {
@@ -1373,9 +1373,9 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
     private func applyVisibleAlignmentRows(
         _ sampleSummaries: [(sampleID: String?, readGroupIDs: Set<String>, summaries: [MappingContigSummary])],
         track: AlignmentTrackInfo,
-        mappedReads: Int,
-        totalReads: Int,
-        countsAreReads: Bool,
+        mappedReads: Int?,
+        totalReads: Int?,
+        basis: AlignmentTrackStatsSnapshot.CountBasis,
         preferredSelectionName: String?
     ) {
         let filteredSummaries = sampleSummaries.flatMap { sample in
@@ -1395,13 +1395,13 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
                 )
             }
         }
-        let computedMappedReads = filteredSummaries.reduce(0) { $0 + $1.mappedReads }
-        // A total of 0 is none measured and stays 0, since showing the mapped count as the total printed 100%.
+        // An empty placeholder or an empty parse supplies no evidence of a measured zero.
+        let hasRows = sampleSummaries.contains { !$0.summaries.isEmpty }
         visibleAlignmentSummaryOverride = VisibleAlignmentSummary(
             trackName: track.name,
-            mappedReads: mappedReads > 0 ? mappedReads : computedMappedReads,
+            mappedReads: mappedReads ?? (hasRows ? filteredSummaries.reduce(0) { $0 + $1.mappedReads } : nil),
             totalReads: totalReads,
-            countsAreReads: countsAreReads || totalReads <= 0
+            basis: mappedReads == nil && hasRows ? .reads : basis
         )
         updateSummaryBar()
         configureMappingContigRows(filteredSummaries)
@@ -1650,9 +1650,9 @@ public class ReferenceBundleViewportController: NSViewController, SampleMetadata
 
 private struct VisibleAlignmentSummary: Equatable {
     let trackName: String
-    let mappedReads: Int
-    let totalReads: Int
-    let countsAreReads: Bool
+    let mappedReads: Int?
+    let totalReads: Int?
+    let basis: AlignmentTrackStatsSnapshot.CountBasis
 }
 
 extension ReferenceBundleViewportController {

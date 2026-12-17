@@ -574,7 +574,6 @@ public final class ReadStyleSectionViewModel {
             }
         )
 
-        var kinds = ReadTotalsByKind()
         var chromStatsList: [ChromosomeReadStat] = []
         var flagStatsList: [FlagStatEntry] = []
         var readGroupList: [ReadGroupEntry] = []
@@ -596,7 +595,7 @@ public final class ReadStyleSectionViewModel {
         // Duplicates; 336.1K for 170,398 reads with a primer-trimmed copy).
         let derivation = Self.alignmentDerivation(
             in: bundle,
-            trackIDs: databases.map(\.trackID),
+            trackIDs: trackIds,
             recordedSourceByTrackID: Dictionary(
                 databases.compactMap { entry in
                     entry.db.getFileInfo("derivation_source_track_id").map { (entry.trackID, $0) }
@@ -605,33 +604,20 @@ public final class ReadStyleSectionViewModel {
             )
         )
         let countedTrackIDs = Set(Self.distinctDataTrackIDs(
-            trackIDs: databases.map(\.trackID),
+            trackIDs: trackIds,
             derivationSourceByTrackID: derivation.sourceByTrackID,
             derivedTrackIDsWithUnknownSource: derivation.unknownSourceTrackIDs
         ))
+        // A track without a readable database is still a source, even if a derived copy has counts.
+        let missing = countedTrackIDs.subtracting(databases.map(\.trackID))
+        var kinds = ReadTotalsByKind(missingDatabases: missing.count)
         var seenReadGroupIDs: Set<String> = []
 
         for (trackId, db) in databases {
             let countsTowardTotals = countedTrackIDs.contains(trackId)
 
-            // Chromosome stats. A track whose flagstat has the primary lines adds reads to the totals. Its per-sequence rows
-            // count each supplementary alignment again, so a database without them adds its alignment records, apart (`alignmentRecordCounts`).
-            let reads = countsTowardTotals ? db.primaryReadCounts() : nil
-            let chromosomes = countsTowardTotals ? db.chromosomeStats() : []
-            if countsTowardTotals { kinds.add(reads: reads, alignments: reads == nil ? Self.alignmentRecordCounts(of: db) : []) }
-            for stat in chromosomes {
-                chromStatsList.append(ChromosomeReadStat(
-                    chromosome: stat.chromosome, length: stat.length, mappedReads: stat.mappedReads, unmappedReads: stat.unmappedReads
-                ))
-            }
-
-            // Flag stats
-            for fs in db.flagStats() where countsTowardTotals {
-                flagStatsList.append(FlagStatEntry(
-                    category: fs.category,
-                    qcPass: fs.qcPass,
-                    qcFail: fs.qcFail
-                ))
+            if countsTowardTotals {
+                Self.addStatistics(from: db, to: &kinds, chromosomes: &chromStatsList, flags: &flagStatsList)
             }
 
             // Read groups
@@ -673,6 +659,9 @@ public final class ReadStyleSectionViewModel {
             }
         }
 
+        if kinds.tracksWithChromosomes == countedTrackIDs.count, !chromStatsList.isEmpty {
+            kinds.chromosomeCount = Set(chromStatsList.lazy.map(\.chromosome)).count
+        }
         (totalMappedReads, totalUnmappedReads, totalsByKind) = (kinds.shownMapped, kinds.shownUnmapped, kinds)
         startMeanDepthMeasurement(for: &chromStatsList, databases: databases, countedTrackIDs: countedTrackIDs, in: bundle)
         chromosomeStats = chromStatsList
@@ -1259,7 +1248,7 @@ public struct AlignmentBundleSection: View {
 
             if !viewModel.flagStats.isEmpty {
                 Divider()
-                DisclosureGroup("Flag Statistics", isExpanded: $isFlagStatsExpanded) {
+                DisclosureGroup(viewModel.flagStatsTitle, isExpanded: $isFlagStatsExpanded) {
                     flagStatsSection
                         .padding(.top, 4)
                 }
@@ -1268,7 +1257,7 @@ public struct AlignmentBundleSection: View {
 
             if viewModel.chromosomeStats.count > 1 {
                 Divider()
-                DisclosureGroup("Per-Chromosome (\(viewModel.chromosomeStats.count))", isExpanded: $isChromStatsExpanded) {
+                DisclosureGroup(viewModel.chromosomeStatsTitle, isExpanded: $isChromStatsExpanded) {
                     chromosomeStatsSection
                         .padding(.top, 4)
                 }
@@ -1348,9 +1337,9 @@ public struct AlignmentBundleSection: View {
                 .frame(height: 6)
             }
 
-            statRow("Chromosomes", value: "\(viewModel.chromosomeStats.count)")
+            statRow("Chromosomes", value: viewModel.chromosomeCountText)
 
-            if viewModel.chromosomeStats.count == 1 {
+            if viewModel.chromosomeStats.count == 1, viewModel.totalsByKind.chromosomeCount != nil {
                 if let depth = viewModel.chromosomeStats.first?.estimatedCoverage {
                     statRow("Mean Depth", value: String(format: "%.1fx", depth))
                 } else if let status = viewModel.meanDepthStatus {
@@ -1385,7 +1374,7 @@ public struct AlignmentBundleSection: View {
     @ViewBuilder
     private var flagStatsSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(viewModel.flagStats) { stat in
+            ForEach(viewModel.flagStats.enumerated(), id: \.offset) { _, stat in
                 HStack {
                     Text(stat.category)
                         .font(LungfishInspectorStyle.controlFont)
@@ -1407,7 +1396,7 @@ public struct AlignmentBundleSection: View {
     @ViewBuilder
     private var chromosomeStatsSection: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(viewModel.chromosomeStats) { stat in
+            ForEach(viewModel.chromosomeStats.enumerated(), id: \.offset) { _, stat in
                 HStack {
                     Text(stat.chromosome)
                         .font(LungfishInspectorStyle.controlFont.monospaced())

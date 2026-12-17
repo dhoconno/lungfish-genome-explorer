@@ -126,35 +126,45 @@ public struct ViewerGraphicBundle: Sendable {
         return [chromosome.name] + chromosome.aliases + mapped
     }
 
-    /// The live view's map from a manifest contig name to the name the alignments hold it under, built as
-    /// `SequenceViewerView.buildAlignmentChromosomeAliasMap` builds it. Every alignment track's metadata database
-    /// gives its contig lengths, and a manifest contig no alignment names takes the first unused alignment name of
-    /// the same length, in sorted order where the live view takes set order. `opened` lists each database read,
-    /// for the record.
+    /// Use the same sequence names for an exported figure and the live alignment.
     public func alignmentChromosomeAliases() -> (map: [String: String], opened: [URL]) {
-        let chromosomes = manifest.genome?.chromosomes ?? []
-        var lengths: [String: Int64] = [:]
+        Self.alignmentChromosomeAliases(manifest: manifest, url: url)
+    }
+
+    package static func alignmentChromosomeAliases(
+        manifest: BundleManifest, url: URL
+    ) -> (map: [String: String], opened: [URL]) {
+        var lengths: [String: Set<Int64>] = [:]
         var opened: [URL] = []
         for track in manifest.alignments {
             guard let path = track.metadataDBPath else { continue }
-            let databaseURL = resolved(path)
+            let databaseURL = path.hasPrefix("/") ? URL(fileURLWithPath: path) : url.appendingPathComponent(path)
             guard let database = try? AlignmentMetadataDatabase(url: databaseURL) else { continue }
             opened.append(databaseURL)
             for stat in database.chromosomeStats() {
-                lengths[stat.chromosome] = stat.length
+                lengths[stat.chromosome, default: []].insert(stat.length)
             }
         }
-        let unmatched = Set(lengths.keys).subtracting(chromosomes.map(\.name)).sorted()
-        guard !unmatched.isEmpty else { return ([:], opened) }
+        return (uniqueAlignmentAliases(manifest.genome?.chromosomes ?? [], lengths: lengths), opened)
+    }
+
+    /// Reserve exact names first. A length can resolve a remaining pair only if it
+    /// identifies one sequence on each side and all tracks agree on its length.
+    static func uniqueAlignmentAliases(
+        _ chromosomes: [ChromosomeInfo], lengths: [String: Set<Int64>]
+    ) -> [String: String] {
+        let exact = Set(chromosomes.map(\.name)).intersection(lengths.keys)
+        let references = Dictionary(grouping: chromosomes.filter { !exact.contains($0.name) }, by: \.length)
+        var candidates: [Int64: [String]] = [:]
+        for (name, sizes) in lengths where !exact.contains(name) {
+            for size in sizes where size > 0 { candidates[size, default: []].append(name) }
+        }
         var map: [String: String] = [:]
-        var used = Set<String>()
-        for chromosome in chromosomes where lengths[chromosome.name] == nil {
-            if let match = unmatched.first(where: { !used.contains($0) && lengths[$0] == chromosome.length }) {
-                map[chromosome.name] = match
-                used.insert(match)
-            }
+        for (size, group) in references where group.count == 1 {
+            guard let names = candidates[size], names.count == 1, lengths[names[0]]?.count == 1 else { continue }
+            map[group[0].name] = names[0]
         }
-        return (map, opened)
+        return map
     }
 }
 

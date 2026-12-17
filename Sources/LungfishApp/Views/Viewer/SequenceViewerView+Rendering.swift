@@ -370,7 +370,7 @@ extension SequenceViewerView {
         // --- Read alignments below variants ---
         let showsConsensusAtCurrentScale = applyConsensusViewportPolicy(scale: scale)
 
-        if !alignmentDataProviders.isEmpty && showReads {
+        if hasAlignmentTracks && showReads {
             let tier = applyReadViewportPolicy(scale: scale)
             let coverageY = readTrackY
             let maxRowsLimit: Int? = limitReadRowsSetting ? max(1, maxReadRowsSetting) : nil
@@ -388,10 +388,7 @@ extension SequenceViewerView {
             )
 
             // Coverage strip is always visible.
-            let depthCovered = cachedDepthRegion?.chromosome == visibleRegion.chromosome
-                && (cachedDepthRegion?.start ?? Int.max) <= visibleRegion.start
-                && (cachedDepthRegion?.end ?? Int.min) >= visibleRegion.end
-            if !depthCovered && !isFetchingDepth && depthFetchConsecutiveFailures < maxDepthFetchRetries {
+            if needsDepthFetch(for: visibleRegion) {
                 fetchDepthAsync(bundle: bundle, region: visibleRegion)
             }
             lastRenderedCoverageY = coverageY
@@ -406,30 +403,11 @@ extension SequenceViewerView {
             // rect being the common case — can skip the O(depth points) draw entirely. A full
             // redraw's dirtyRect always covers bounds, hence always intersects this band.
             if dirtyRect.intersects(coverageRect) {
-                ReadTrackRenderer.drawCoverage(
-                    depthPoints: cachedDepthPoints,
-                    regionStart: visibleRegion.start,
-                    regionEnd: visibleRegion.end,
-                    frame: frame.figureFrame,
-                    context: context, figureTheme: figureTheme,
-                    rect: coverageRect,
-                    scaleMode: coverageScaleModeSetting,
-                    trailingBandWidth: frame.trailingInset
-                )
-            }
-            if isFetchingDepth && cachedDepthPoints.isEmpty {
-                let elapsed = depthFetchStartTime.map { Date().timeIntervalSince($0) } ?? 0
-                if elapsed > 0.15 {
-                    drawTrackLoadingBadge(
-                        context: context,
-                        message: "Loading depth...",
-                        yOffset: coverageRect.minY + 2
-                    )
-                }
+                drawDepthStrip(region: visibleRegion, frame: frame, context: context, rect: coverageRect)
             }
 
             var rowsY = drawCoverageLanes(below: coverageRect, frame: frame, context: context)
-            if showsConsensusAtCurrentScale {
+            if showsConsensusAtCurrentScale && !alignmentUnavailable {
                 let consensusOptions = currentConsensusOptionsSignature()
                 let requestedConsensusRegion = resolvedConsensusScientificRegion()
                 let consensusCovered = cachedConsensusRegion == requestedConsensusRegion
@@ -448,7 +426,9 @@ extension SequenceViewerView {
                 rowsY = consensusRect.maxY + consensusToReadGap
             }
 
-            // Cache rendering state for hit-testing.
+            if tier != .coverage {
+                rowsY += drawReadStatus(for: visibleRegion, context: context, y: rowsY)
+            }
             lastRenderedReadY = rowsY
 
             if tier == .coverage {
@@ -456,14 +436,11 @@ extension SequenceViewerView {
                     drawReadZoomHint(context: context, yOffset: rowsY + 2, scale: scale)
                 }
             } else {
-                let readsCovered = cachedReadRegion?.chromosome == visibleRegion.chromosome
-                    && (cachedReadRegion?.start ?? Int.max) <= visibleRegion.start
-                    && (cachedReadRegion?.end ?? Int.min) >= visibleRegion.end
-                if !readsCovered && !isFetchingReads {
+                if needsReadFetch(for: visibleRegion) {
                     fetchReadsAsync(bundle: bundle, region: visibleRegion)
                 }
 
-                if !cachedAlignedReads.isEmpty {
+                if !alignmentUnavailable && !cachedAlignedReads.isEmpty {
                     // Reuse the cached pack layout unless an input that actually
                     // changes row assignment changed. `packReads` is
                     // scale-dependent (it drops reads narrower than
@@ -525,8 +502,9 @@ extension SequenceViewerView {
                         // when zooming in from a wider view). Packing all reads wastes the limited
                         // 75-row budget on far off-screen reads, potentially leaving no rows for
                         // reads in the visible window.
+                        let bamChromosome = alignmentChromosomeName(for: visibleRegion.chromosome)
                         let readsForPacking = cachedAlignedReads.filter { read in
-                            read.chromosome == visibleRegion.chromosome
+                            (read.chromosome == visibleRegion.chromosome || read.chromosome == bamChromosome)
                                 && read.alignmentEnd > packStart
                                 && read.position < packEnd
                         }
@@ -737,26 +715,11 @@ extension SequenceViewerView {
         guard showReads else { return }
         let tier = applyReadViewportPolicy(scale: scale)
         let coverageRect = CGRect(x: 0, y: readTrackY, width: bounds.width, height: coverageStripHeight)
-        let depthCovered = cachedDepthRegion?.chromosome == region.chromosome
-            && (cachedDepthRegion?.start ?? Int.max) <= region.start
-            && (cachedDepthRegion?.end ?? Int.min) >= region.end
-        if !selectedReadGroupsSetting.isEmpty {
-            // samtools depth does not share the view command's RG predicate, so
-            // retaining a prior all-RG cache would misrepresent filtered reads.
-            fetchDetachedDepth(source: source, region: region)
-        } else if !depthCovered && !isFetchingDepth && depthFetchConsecutiveFailures < maxDepthFetchRetries {
+        // A read-group filter must clear prior unfiltered coverage.
+        if !selectedReadGroupsSetting.isEmpty || needsDepthFetch(for: region) {
             fetchDetachedDepth(source: source, region: region)
         }
-        ReadTrackRenderer.drawCoverage(
-            depthPoints: cachedDepthPoints,
-            regionStart: region.start,
-            regionEnd: region.end,
-            frame: frame.figureFrame,
-            context: context, figureTheme: figureTheme,
-            rect: coverageRect,
-            scaleMode: coverageScaleModeSetting,
-            trailingBandWidth: frame.trailingInset
-        )
+        drawDepthStrip(region: region, frame: frame, context: context, rect: coverageRect)
 
         let rowsY = coverageRect.maxY + coverageToConsensusGap
         lastRenderedReadY = rowsY

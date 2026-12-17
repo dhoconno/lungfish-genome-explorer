@@ -126,9 +126,26 @@ final class ViewerGraphicBundleSourceTests: XCTestCase {
         let aliases = try ViewerGraphicBundle(url: bundleURL).alignmentChromosomeAliases()
         XCTAssertEqual(aliases.map, ["chr1": "NC_000001.1"])
         XCTAssertEqual(aliases.opened.map(\.lastPathComponent), ["reads.stats.db"])
+        database.addChromosomeStats(chromosome: "another", length: 3000, mapped: 4, unmapped: 0)
+        XCTAssertEqual(try ViewerGraphicBundle(url: bundleURL).alignmentChromosomeAliases().map, [:])
         let plain = try ViewerGraphicBundle(url: try makeBundle("no-alignments")).alignmentChromosomeAliases()
         XCTAssertEqual(plain.map, [:])
         XCTAssertEqual(plain.opened, [])
+    }
+
+    func testAlignmentNamesRequireUnambiguousLengthsOnBothSides() {
+        func ref(_ name: String, _ length: Int64) -> ChromosomeInfo {
+            ChromosomeInfo(name: name, length: length, offset: 0, lineBases: 60, lineWidth: 61)
+        }
+        let same = [ref("A", 1000), ref("B", 1000)]
+        let distinct = [ref("A", 1000), ref("B", 2000)]
+        let resolve = ViewerGraphicBundle.uniqueAlignmentAliases
+        XCTAssertEqual(resolve(same, ["x": [1000], "y": [1000]]), [:])
+        XCTAssertEqual(resolve(same, ["x": [1000]]), [:])
+        XCTAssertEqual(resolve(same, ["A": [1000], "y": [1000]]), ["B": "y"])
+        XCTAssertEqual(resolve(distinct, ["x": [1000], "y": [2000]]), ["A": "x", "B": "y"])
+        XCTAssertEqual(resolve(distinct, ["x": [1000, 2000]]), [:])
+        XCTAssertEqual(resolve(distinct, ["x": [1000], "y": [1000]]), [:])
     }
 
     /// MD20 and the manager's addition. A bgzipped FASTA is read through `BgzipIndexedFASTAReader` and draws the

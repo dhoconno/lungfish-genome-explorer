@@ -13,15 +13,16 @@ import LungfishWorkflow
 /// counts supplementary records, and it measures no depth, breadth, MAPQ or
 /// identity. The table shows the record's rows or the summary builder's rows.
 struct AlignmentTrackStatsSnapshot: Sendable {
+    /// Manifest counts may describe either reads or records. The manifest stores no unit.
+    enum CountBasis: Sendable, Equatable { case reads, alignments, manifest }
+
     /// Primary reads that mapped and all primary reads, which flagstat's
     /// `primary mapped` and `primary` lines count. The `mapped` and `total`
     /// lines and idxstats count supplementary records too, so they read high.
-    /// `countsAreReads` is false for those alignment records and for the manifest's
-    /// counts, which a bundle from before the primary lines wrote from idxstats.
-    /// A total of 0 means that none was measured.
-    let mappedReads: Int
-    let totalReads: Int
-    let countsAreReads: Bool
+    /// A measured zero is distinct from an absent count.
+    let mappedReads: Int?
+    let totalReads: Int?
+    let basis: CountBasis
     /// Each canonical sample with its read groups, then any unmatched read
     /// groups as a sample with no identity. With no canonical sample, one
     /// entry with no identity and no read group, which is the whole BAM.
@@ -58,19 +59,23 @@ struct AlignmentTrackStatsSnapshot: Sendable {
     }
 
     private static func readNow(track: AlignmentTrackInfo, databaseURL: URL?) -> AlignmentTrackStatsSnapshot {
-        let manifestMapped = Int(clamping: track.mappedReadCount ?? 0)
-        let manifestTotal = manifestMapped + Int(clamping: track.unmappedReadCount ?? 0)
+        let manifestMapped = track.mappedReadCount.flatMap { $0 >= 0 ? Int(exactly: $0) : nil }
+        let manifestTotal = manifestMapped.flatMap { mapped -> Int? in
+            guard let value = track.unmappedReadCount, let unmapped = Int(exactly: value), unmapped >= 0 else { return nil }
+            let total = mapped.addingReportingOverflow(unmapped)
+            return total.overflow ? nil : total.partialValue
+        }
         guard let databaseURL, let database = try? AlignmentMetadataDatabase(url: databaseURL) else {
             return AlignmentTrackStatsSnapshot(
                 mappedReads: manifestMapped,
                 totalReads: manifestTotal,
-                countsAreReads: false,
+                basis: .manifest,
                 sampleReadGroups: [(nil, [])],
                 sampleCoversWholeBAM: false,
                 importedFromPath: nil
             )
         }
-        let counts = readCounts(in: database) ?? (manifestMapped, manifestTotal, false)
+        let counts = readCounts(in: database)
         let explicitSampleID = track.sampleNames.count == 1 ? track.sampleNames[0] : nil
         let resolution = try? BAMSampleIdentityResolver.resolve(
             readGroups: database.readGroups(),
@@ -95,9 +100,9 @@ struct AlignmentTrackStatsSnapshot: Sendable {
             samples = [(nil, [])]
         }
         return AlignmentTrackStatsSnapshot(
-            mappedReads: counts.mapped,
-            totalReads: counts.total,
-            countsAreReads: counts.areReads,
+            mappedReads: counts?.mapped ?? manifestMapped,
+            totalReads: counts?.total ?? manifestTotal,
+            basis: counts.map { $0.areReads ? .reads : .alignments } ?? .manifest,
             sampleReadGroups: samples,
             sampleCoversWholeBAM: samples.count == 1 && samples[0].sampleID != nil
                 && resolution?.unmatchedReadGroupIDs.isEmpty == true,
@@ -123,7 +128,7 @@ struct AlignmentTrackStatsSnapshot: Sendable {
         guard databaseMapped >= 0,
               databaseUnmapped >= 0,
               !databaseTotal.overflow,
-              databaseTotal.partialValue > 0 else {
+              databaseTotal.partialValue > 0 || !database.chromosomeStats().isEmpty else {
             return nil
         }
         return (Int(clamping: databaseMapped), Int(clamping: databaseTotal.partialValue), false)
@@ -171,9 +176,17 @@ extension ReferenceBundleViewportController {
     /// The summary bar line for the alignment track on show. The counts are reads or alignment records, and the line
     /// says which. Without a total a percentage would be one nobody measured, so the line gives none, says that the
     /// total is unknown and says what to try.
-    static func alignmentSummaryText(track: String, mapped: Int, total: Int, areReads: Bool) -> String {
-        let unit = areReads ? "reads" : "alignments"
-        guard total > 0 else {
+    static func alignmentSummaryText(
+        track: String, mapped: Int?, total: Int?, basis: AlignmentTrackStatsSnapshot.CountBasis
+    ) -> String {
+        guard let mapped else { return "\(track) — Mapped count not recorded" }
+        if basis == .manifest {
+            let count = total.map { "\(mapped.formatted()) of \($0.formatted())" } ?? "\(mapped.formatted()), total unknown"
+            return "\(track) — Cached mapped count \(count) (unit unknown)"
+        }
+        let unit = basis == .reads ? "reads" : "alignments"
+        if total == 0 { return "\(track) — 0 \(unit) mapped, 0 total" }
+        guard let total, total > 0 else {
             return "\(track) — \(mapped.formatted()) \(unit) mapped, total unknown so no percentage. Run the mapping or import the alignment again to count its reads."
         }
         let percent = String(format: "%.1f%%", Double(mapped) / Double(total) * 100)
@@ -182,11 +195,16 @@ extension ReferenceBundleViewportController {
 
     /// The tip of the summary line when its counts are alignments or its total is unknown, `nil` for measured reads. It
     /// holds the reason and the next step in full, since the line itself can clip on a narrow pane.
-    static func alignmentSummaryTip(total: Int, areReads: Bool) -> String? {
-        if total <= 0 {
+    static func alignmentSummaryTip(
+        mapped: Int?, total: Int?, basis: AlignmentTrackStatsSnapshot.CountBasis
+    ) -> String? {
+        if mapped != nil, basis == .manifest {
+            return "The bundle does not say whether the cached count represents reads or alignments. Import the alignment again to count its reads."
+        }
+        if total == nil {
             return "The total number of reads was not stored, so there is no percentage. Run the mapping or import the alignment again to count its reads."
         }
-        return areReads ? nil : "These counts are alignments, so a read that aligns in more than one place counts once for each place. Run the mapping or import the alignment again to count its reads."
+        return basis == .reads ? nil : "These counts are alignments, so a read that aligns in more than one place counts once for each place. Run the mapping or import the alignment again to count its reads."
     }
 
     /// The summary line with the words of an alignment summary build after it. The words of a build that

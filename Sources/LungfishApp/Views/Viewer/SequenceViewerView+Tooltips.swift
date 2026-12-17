@@ -924,14 +924,13 @@ extension SequenceViewerView {
     /// Returns coverage depth at a point for coverage-tier hover interactions.
     func coverageDepthAtPoint(_ point: NSPoint) -> (chromosome: String, position: Int, depth: Int)? {
         guard let frame = viewController?.referenceFrame else { return nil }
-        guard !cachedDepthPoints.isEmpty else { return nil }
 
         let rY = lastRenderedCoverageY
         let h = coverageStripHeight
         guard point.y >= rY, point.y <= rY + h else { return nil }
 
         let pos = Int(frame.genomicPosition(for: point.x))
-        let depth = ReadTrackRenderer.depthAt(position: pos, in: cachedDepthPoints)
+        guard let depth = measuredDepth(chromosome: frame.chromosome, position: pos) else { return nil }
         return (frame.chromosome, pos, depth)
     }
 }

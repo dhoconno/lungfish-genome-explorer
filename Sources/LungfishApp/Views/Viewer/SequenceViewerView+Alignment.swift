@@ -85,13 +85,10 @@ extension SequenceViewerView {
     func fetchDetachedDepth(source: DetachedAlignmentSource, region: GenomicRegion) {
         guard detachedEvidenceIsCurrent(source) else { return }
         guard selectedReadGroupsSetting.isEmpty else {
-            let reason = "Coverage is unavailable while read-group filtering is active."
-            let changed = !cachedDepthPoints.isEmpty || cachedDepthRegion != nil || detachedEvidenceFetchMessage != reason
-            cachedDepthPoints = []
-            cachedDepthRegion = nil
-            cachedCoverageStats = nil
-            isFetchingDepth = false
-            detachedEvidenceFetchMessage = reason
+            let reason = DepthStripState.filtered.message
+            let changed = !cachedDepthPoints.isEmpty || cachedDepthRegion != nil || detachedDepthFetchMessage != reason
+            if changed { resetDepthCache() }
+            detachedDepthFetchMessage = reason
             if changed { needsDisplay = true }
             return
         }
@@ -108,28 +105,29 @@ extension SequenceViewerView {
         let filters = (max(0, max(minMapQSetting, consensusMinMapQSetting)), max(0, consensusMinBaseQSetting), excludeFlagsSetting)
         detachedDepthFetchTask = Task.detached { [weak self] in
             let points: [ReadTrackRenderer.CoveragePoint]
-            let failureMessage: String?
+            let failure: DepthFailure?
             do {
                 points = try await provider.fetchDepth(
                     chromosome: expanded.chromosome, start: expanded.start, end: expanded.end,
                     minMapQ: filters.0, minBaseQ: filters.1, excludeFlags: filters.2
                 ).map { .init(position: $0.position, depth: $0.depth) }
-                failureMessage = nil
+                failure = nil
             } catch {
-                sequenceViewerLogger.error("fetchDetachedDepth: \(error.localizedDescription, privacy: .public)")
                 points = []
-                failureMessage = "Coverage evidence could not be fetched: \(error.localizedDescription)"
+                failure = DepthFailure(error)
             }
             guard !Task.isCancelled else { return }
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     let token = AsyncRequestToken(generation: tokenGeneration, identity: tokenIdentity)
-                    guard self.commitDepthFetch(token, points: points, region: expanded) else { return }
-                    // The gate is also the stale-error guard: a cancelled or
-                    // superseded depth failure must not overwrite replacement
-                    // evidence. A successful recovery clears prior notices.
-                    self.detachedEvidenceFetchMessage = failureMessage
+                    if let failure {
+                        guard self.abandonDepthFetch(token, failure: failure, viewport: region) else { return }
+                        self.detachedDepthFetchMessage = "Coverage evidence could not be fetched: \(failure.message)"
+                    } else {
+                        guard self.commitDepthFetch(token, points: points, region: expanded) else { return }
+                        self.detachedDepthFetchMessage = nil
+                    }
                     self.setNeedsDisplay(self.bounds)
                 }
             }
@@ -142,70 +140,6 @@ extension SequenceViewerView {
     /// Returns the original name if no alias is needed.
     func alignmentChromosomeName(for refChrom: String) -> String {
         alignmentChromosomeAliasMap[refChrom] ?? refChrom
-    }
-
-    /// Builds a map from reference chromosome names to BAM/CRAM chromosome names.
-    ///
-    /// BAM files often use different chromosome naming from the reference
-    /// (e.g., "MN908947.3" vs "MN908947", or "chr1" vs "1").
-    /// This method reads the AlignmentMetadataDatabase (populated from samtools idxstats
-    /// at import time) and matches chromosomes by exact sequence length.
-    static func buildAlignmentChromosomeAliasMap(
-        bundleChromosomes: [ChromosomeInfo],
-        alignmentTracks: [AlignmentTrackInfo],
-        bundleURL: URL,
-        sequenceViewerLogger: Logger
-    ) -> [String: String] {
-        let refChromNames = Set(bundleChromosomes.map(\.name))
-
-        // Collect BAM chromosome names and lengths from metadata databases
-        var bamChromLengths: [String: Int64] = [:]
-        for track in alignmentTracks {
-            guard let dbRelPath = track.metadataDBPath else { continue }
-            let dbURL = bundleURL.appendingPathComponent(dbRelPath)
-            guard let db = try? AlignmentMetadataDatabase(url: dbURL) else { continue }
-            for stat in db.chromosomeStats() {
-                bamChromLengths[stat.chromosome] = stat.length
-            }
-        }
-
-        guard !bamChromLengths.isEmpty else { return [:] }
-
-        let bamChromNames = Set(bamChromLengths.keys)
-
-        // Check if all BAM chromosomes already match reference names
-        let unmatched = bamChromNames.subtracting(refChromNames)
-        if unmatched.isEmpty { return [:] }
-
-        // Build alias map: ref name → BAM name, matching by exact length
-        var aliasMap: [String: String] = [:]
-        var usedBAMChroms = Set<String>()
-
-        for chrom in bundleChromosomes {
-            // Skip if BAM already has this exact name
-            if bamChromNames.contains(chrom.name) { continue }
-
-            // Find a BAM chromosome with matching length
-            var bestMatch: String?
-            for bamChrom in unmatched where !usedBAMChroms.contains(bamChrom) {
-                guard let bamLength = bamChromLengths[bamChrom] else { continue }
-                if bamLength == chrom.length {
-                    bestMatch = bamChrom
-                    break
-                }
-            }
-
-            if let match = bestMatch {
-                aliasMap[chrom.name] = match
-                usedBAMChroms.insert(match)
-            }
-        }
-
-        if !aliasMap.isEmpty {
-            sequenceViewerLogger.info("buildAlignmentChromosomeAliasMap: Built \(aliasMap.count) aliases (e.g., \(aliasMap.first?.key ?? "") → \(aliasMap.first?.value ?? ""))")
-        }
-
-        return aliasMap
     }
 
     /// Fetches variant annotations asynchronously from the VariantDatabase.
@@ -367,46 +301,29 @@ extension SequenceViewerView {
 
         Task.detached { [weak self] in
             var depthByPosition: [Int: Int] = [:]
-            var anyProviderFailed = false
+            var failure: DepthFailure?
             depthByPosition.reserveCapacity(8192)
 
             for (_, provider) in providers {
                 do {
-                    var points = try await provider.fetchDepth(
-                        chromosome: bamChromosome,
-                        start: expandedStart,
-                        end: expandedEnd,
-                        minMapQ: mapQFilter,
-                        minBaseQ: baseQFilter,
-                        excludeFlags: excludeFlags
-                    )
-
-                    if points.isEmpty, bamChromosome != region.chromosome {
-                        let fallback = try await provider.fetchDepth(
-                            chromosome: region.chromosome,
-                            start: expandedStart,
-                            end: expandedEnd,
-                            minMapQ: mapQFilter,
-                            minBaseQ: baseQFilter,
-                            excludeFlags: excludeFlags
+                    let points = try await SequenceViewerView.fetchWithAlignmentAlias(
+                        primary: bamChromosome, fallback: region.chromosome
+                    ) { chromosome in
+                        try await provider.fetchDepth(
+                            chromosome: chromosome, start: expandedStart, end: expandedEnd,
+                            minMapQ: mapQFilter, minBaseQ: baseQFilter, excludeFlags: excludeFlags
                         )
-                        if !fallback.isEmpty {
-                            sequenceViewerLogger.info(
-                                "fetchDepthAsync: Fallback chromosome lookup succeeded for '\(region.chromosome, privacy: .public)' after empty alias query '\(bamChromosome, privacy: .public)'"
-                            )
-                            points = fallback
-                        }
                     }
 
                     for point in points where point.depth > 0 {
                         depthByPosition[point.position, default: 0] += point.depth
                     }
                 } catch {
-                    anyProviderFailed = true
-                    sequenceViewerLogger.error("fetchDepthAsync: Failed to fetch depth: \(error)")
+                    if failure == nil { failure = DepthFailure(error) }
                 }
             }
 
+            let fetchFailure = failure
             let mergedPoints = depthByPosition
                 .map { ReadTrackRenderer.CoveragePoint(position: $0.key, depth: $0.value) }
                 .sorted { $0.position < $1.position }
@@ -415,17 +332,15 @@ extension SequenceViewerView {
                 MainActor.assumeIsolated {
                     guard let viewer = self else { return }
                     let token = AsyncRequestToken(generation: tokenGeneration, identity: tokenIdentity)
-                    if anyProviderFailed && mergedPoints.isEmpty {
-                        // A failed fetch's empty result is not coverage data.
-                        // Caching it as covered blanks the depth plot until the
-                        // bundle is reloaded; abandon so the next draw retries.
-                        if viewer.abandonDepthFetch(token) {
-                            sequenceViewerLogger.error("fetchDepthAsync: All providers failed for gen=\(tokenGeneration); leaving region uncovered for retry")
-                            viewer.setNeedsDisplay(viewer.bounds)
+                    if let failure = fetchFailure, mergedPoints.isEmpty {
+                        guard viewer.abandonDepthFetch(token, failure: failure, viewport: region) else { return }
+                        if viewer.depthFetchConsecutiveFailures == 1 {
+                            sequenceViewerLogger.error("fetchDepthAsync: \(failure.message, privacy: .public)")
                         }
+                        viewer.setNeedsDisplay(viewer.bounds)
                         return
                     }
-                    guard viewer.commitDepthFetch(token, points: mergedPoints, region: expandedRegion) else {
+                    guard viewer.commitDepthFetch(token, points: mergedPoints, region: expandedRegion, partial: fetchFailure != nil) else {
                         sequenceViewerLogger.info("fetchDepthAsync: Discarding stale result gen=\(tokenGeneration)")
                         return
                     }
@@ -730,6 +645,7 @@ extension SequenceViewerView {
                 }
             }
 
+            let successCount = outcomes.count
             let displayReads = outcomes.flatMap(\.reads)
             let budgetState = SequenceViewerView.readBudgetState(outcomes: outcomes, loadedAll: loadedAll)
             let count = displayReads.count
@@ -740,12 +656,18 @@ extension SequenceViewerView {
                 MainActor.assumeIsolated {
                     guard let viewer = self else { return }
                     let token = AsyncRequestToken(generation: tokenGeneration, identity: tokenIdentity)
+                    if successCount == 0 {
+                        guard viewer.abandonReadFetch(token, viewport: region) else { return }
+                        viewer.setNeedsDisplay(viewer.bounds)
+                        return
+                    }
                     viewer.pendingReadMismatchCache = mismatchCache
                     guard viewer.commitReadFetch(token, reads: displayReads, region: expandedRegion) else {
                         viewer.pendingReadMismatchCache = nil
                         sequenceViewerLogger.info("fetchReadsAsync: Discarding stale result gen=\(tokenGeneration)")
                         return
                     }
+                    viewer.cachedReadsArePartial = successCount < providers.count || viewer.hasMissingAggregateTracks
                     viewer.setReadBudgetState(budgetState)
                     viewer.readLoadPhase = nil
                     sequenceViewerLogger.info("fetchReadsAsync: Cached \(count) reads")
@@ -789,19 +711,13 @@ extension SequenceViewerView {
     ) async throws -> TrackReadFetchOutcome {
         if loadedAll {
             let ceiling = ReadViewportPolicy.loadAllReadCeiling
-            var reads = try await provider.fetchReads(
-                chromosome: primaryChromosome, start: start, end: end,
-                excludeFlags: excludeFlags, minMapQ: minMapQ, maxReads: ceiling, readGroups: readGroups
-            )
-            if reads.isEmpty, primaryChromosome != fallbackChromosome {
-                let fallbackReads = try await provider.fetchReads(
-                    chromosome: fallbackChromosome, start: start, end: end,
+            let reads = try await fetchWithAlignmentAlias(
+                primary: primaryChromosome, fallback: fallbackChromosome
+            ) { chromosome in
+                try await provider.fetchReads(
+                    chromosome: chromosome, start: start, end: end,
                     excludeFlags: excludeFlags, minMapQ: minMapQ, maxReads: ceiling, readGroups: readGroups
                 )
-                if !fallbackReads.isEmpty {
-                    sequenceViewerLogger.info("fetchReadsAsync: Fallback chromosome lookup succeeded for '\(fallbackChromosome, privacy: .public)' after empty alias query '\(primaryChromosome, privacy: .public)'")
-                    reads = fallbackReads
-                }
             }
             return TrackReadFetchOutcome(
                 reads: reads, estimatedTotal: reads.count, isEstimated: false,
@@ -809,28 +725,15 @@ extension SequenceViewerView {
             )
         }
 
-        func fetch(_ chromosome: String) async throws -> DepthCappedReadSketch {
+        let sketch: DepthCappedReadSketch = try await fetchWithAlignmentAlias(
+            primary: primaryChromosome, fallback: fallbackChromosome,
+            isEmpty: { $0.reads.isEmpty && $0.estimatedTotalReads == 0 }
+        ) { chromosome in
             try await provider.fetchDepthCappedReads(
                 chromosome: chromosome, start: start, end: end,
                 excludeFlags: excludeFlags, minMapQ: minMapQ, readGroups: readGroups,
                 maxDisplayedDepth: maxDisplayedDepth
             )
-        }
-        var sketch: DepthCappedReadSketch
-        do {
-            sketch = try await fetch(primaryChromosome)
-        } catch {
-            // `samtools depth` rejects a contig missing from the header, so an
-            // alias mismatch surfaces as an error rather than an empty result.
-            guard primaryChromosome != fallbackChromosome,
-                  let fallback = try? await fetch(fallbackChromosome) else { throw error }
-            sequenceViewerLogger.info("fetchReadsAsync: Fallback chromosome lookup succeeded for '\(fallbackChromosome, privacy: .public)' after failed alias query '\(primaryChromosome, privacy: .public)'")
-            sketch = fallback
-        }
-        if sketch.reads.isEmpty, sketch.estimatedTotalReads == 0, primaryChromosome != fallbackChromosome,
-           let fallback = try? await fetch(fallbackChromosome), !fallback.reads.isEmpty {
-            sequenceViewerLogger.info("fetchReadsAsync: Fallback chromosome lookup succeeded for '\(fallbackChromosome, privacy: .public)' after empty alias query '\(primaryChromosome, privacy: .public)'")
-            sketch = fallback
         }
         return TrackReadFetchOutcome(
             reads: sketch.reads,
@@ -842,11 +745,7 @@ extension SequenceViewerView {
     }
 
     func activeAlignmentProviders() -> [(trackId: String, provider: AlignmentDataProvider)] {
-        guard let visibleAlignmentTrackIDSetting,
-              alignmentDataProviders.contains(where: { $0.trackId == visibleAlignmentTrackIDSetting }) else {
-            return alignmentDataProviders
-        }
-
+        guard let visibleAlignmentTrackIDSetting else { return alignmentDataProviders }
         return alignmentDataProviders.filter { $0.trackId == visibleAlignmentTrackIDSetting }
     }
 

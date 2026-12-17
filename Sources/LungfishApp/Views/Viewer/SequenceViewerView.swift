@@ -113,6 +113,7 @@ public class SequenceViewerView: NSView {
     var detachedResourceSignatures: [URL: (Int, Date?)] = [:]
     var onDetachedEvidenceStale: ((String) -> Void)?
     var detachedEvidenceFetchMessage: String?
+    var detachedDepthFetchMessage: String?
     private var detachedEvidenceMonitorSources: [DispatchSourceFileSystemObject] = []
     private var detachedEvidenceMonitorGeneration = 0
     private var detachedEvidenceHashInFlight = false
@@ -193,6 +194,9 @@ public class SequenceViewerView: NSView {
             // cache key keys on, so this is the only place read identity
             // changes need to be tracked.
             cachedReadSetGeneration += 1
+            failedReadRegion = nil
+            cachedReadsArePartial = false
+            if cachedAlignedReads.isEmpty { setReadBudgetState(.none) }
             cachedPackKey = nil
             // maxReadSpan used to be recomputed by scanning up to 50,000 reads on
             // every draw() call, including every ~55ms loading-badge animation tick. The scan
@@ -273,6 +277,9 @@ public class SequenceViewerView: NSView {
 
     /// The region for which we have cached read data
     var cachedReadRegion: GenomicRegion?
+    var failedReadRegion: GenomicRegion?
+    var cachedReadsArePartial = false
+    var failedDepthRegion: GenomicRegion?
 
     /// Cached sparse depth points for the current visible region (coverage tier).
     var cachedDepthPoints: [ReadTrackRenderer.CoveragePoint] = []
@@ -510,7 +517,13 @@ public class SequenceViewerView: NSView {
     var selectedReadGroupsSetting: Set<String> = []
 
     /// Currently isolated alignment track ID. `nil` means aggregate all loaded alignments.
-    var visibleAlignmentTrackIDSetting: String? = nil
+    var visibleAlignmentTrackIDSetting: String? {
+        didSet {
+            if oldValue != visibleAlignmentTrackIDSetting, currentReferenceBundle != nil {
+                invalidateAlignmentFetchState()
+            }
+        }
+    }
 
     /// Alignment data providers for each imported alignment track
     var alignmentDataProviders: [(trackId: String, provider: AlignmentDataProvider)] = []
@@ -679,6 +692,8 @@ public class SequenceViewerView: NSView {
     /// success or invalidation.
     var depthFetchConsecutiveFailures = 0
     let maxDepthFetchRetries = 3
+    var depthFetchFailure: DepthFailure?
+    var cachedDepthIsPartial = false
 
     /// Maximum height allocated for the read track before requiring scrolling
 
@@ -1345,7 +1360,9 @@ public class SequenceViewerView: NSView {
 
     public override func accessibilityHelp() -> String? {
         let labels = coverageLanes.map(\.label)
-        return labels.isEmpty ? super.accessibilityHelp() : (["Coverage intervals. Open Saved Coverage Tables for keyboard navigation."] + labels).joined(separator: " ")
+        let help = labels.isEmpty ? super.accessibilityHelp() : (["Coverage intervals. Open Saved Coverage Tables for keyboard navigation."] + labels).joined(separator: " ")
+        guard let depth = depthAccessibilityHelp else { return help }
+        return [depth, help].compactMap { $0 }.joined(separator: " ")
     }
 
     isolated deinit {
@@ -1490,8 +1507,7 @@ public class SequenceViewerView: NSView {
     ) {
         detachedReadFetchTask?.cancel()
         detachedReadFetchTask = nil
-        detachedDepthFetchTask?.cancel()
-        detachedDepthFetchTask = nil
+        readLoadPhase = nil
         readFetchGeneration += 1
         readFetchGate.invalidate()
         cachedAlignedReads = []
@@ -1511,13 +1527,7 @@ public class SequenceViewerView: NSView {
 
         if invalidateDepth {
             depthFetchGeneration += 1
-            depthFetchGate.invalidate()
-            cachedDepthPoints = []
-            cachedDepthRegion = nil
-            cachedCoverageStats = nil
-            isFetchingDepth = false
-            depthFetchStartTime = nil
-            depthFetchConsecutiveFailures = 0
+            resetDepthCache()
         }
 
         if invalidateConsensus {
@@ -1677,12 +1687,16 @@ public class SequenceViewerView: NSView {
     func commitDepthFetch(
         _ token: AsyncRequestToken<ViewerAlignmentFetchIdentity>,
         points: [ReadTrackRenderer.CoveragePoint],
-        region: GenomicRegion
+        region: GenomicRegion,
+        partial: Bool = false
     ) -> Bool {
         guard depthFetchGate.isCurrent(token) else { return false }
+        depthFetchFailure = nil
+        failedDepthRegion = nil
+        cachedDepthIsPartial = partial || hasMissingAggregateTracks
         cachedDepthPoints = points
         cachedDepthRegion = region
-        cachedCoverageStats = ReadTrackRenderer.summarizeCoverage(
+        cachedCoverageStats = cachedDepthIsPartial ? nil : ReadTrackRenderer.summarizeCoverage(
             depthPoints: points,
             regionStart: region.start,
             regionEnd: region.end
@@ -1690,18 +1704,6 @@ public class SequenceViewerView: NSView {
         isFetchingDepth = false
         depthFetchStartTime = nil
         depthFetchConsecutiveFailures = 0
-        return true
-    }
-
-    /// Records a failed depth fetch WITHOUT caching its (empty) result as a
-    /// covered region, so the next draw retries instead of showing a blank
-    /// depth plot until the bundle is reloaded.
-    @discardableResult
-    func abandonDepthFetch(_ token: AsyncRequestToken<ViewerAlignmentFetchIdentity>) -> Bool {
-        guard depthFetchGate.isCurrent(token) else { return false }
-        isFetchingDepth = false
-        depthFetchStartTime = nil
-        depthFetchConsecutiveFailures += 1
         return true
     }
 
@@ -1743,7 +1745,7 @@ public class SequenceViewerView: NSView {
     var testIsFetchingConsensus: Bool { isFetchingConsensus }
     var testDetachedAlignmentSource: DetachedAlignmentSource? { detachedAlignmentSource }
     var testDetachedEvidenceMonitorEventCount: Int { detachedEvidenceMonitorEventCount }
-    var testDetachedEvidenceFetchMessage: String? { detachedEvidenceFetchMessage }
+    var testDetachedEvidenceFetchMessage: String? { detachedEvidenceFetchMessage ?? detachedDepthFetchMessage }
 
     func testSetDetachedEvidenceChecksumDidRun(_ hook: (@Sendable () -> Void)?) {
         detachedEvidenceChecksumDidRunForTesting = hook
@@ -2302,6 +2304,8 @@ public class SequenceViewerView: NSView {
         // Store the bundle reference
         self.detachedAlignmentSource = nil
         self.currentReferenceBundle = bundle
+        if previousBundleURL != nextBundleURL, let selected = visibleAlignmentTrackIDSetting,
+           bundle.alignmentTrack(id: selected) == nil { visibleAlignmentTrackIDSetting = nil }
 
         // Clear any existing sequence/annotations since we'll fetch on-demand
         self.sequence = nil
@@ -2338,23 +2342,17 @@ public class SequenceViewerView: NSView {
         // Clear read alignment state
         self.cachedAlignedReads = []
         self.cachedReadRegion = nil
-        self.cachedDepthPoints = []
-        self.cachedDepthRegion = nil
+        resetDepthCache()
         self.cachedConsensusSequence = nil
         self.cachedConsensusRegion = nil
         self.cachedConsensusOptionsSignature = ""
-        self.cachedCoverageStats = nil
         self.isFetchingReads = false
-        self.isFetchingDepth = false
         self.isFetchingConsensus = false
         self.readFetchStartTime = nil
-        self.depthFetchStartTime = nil
-        self.depthFetchConsecutiveFailures = 0
         self.readFetchGeneration = 0
         self.depthFetchGeneration = 0
         self.consensusFetchGeneration = 0
         self.readFetchGate.invalidate()
-        self.depthFetchGate.invalidate()
         self.consensusFetchGate.invalidate()
         self.activeAlignmentFetchIdentity = nil
         self.lastVariantBottomY = 0
@@ -2447,12 +2445,9 @@ public class SequenceViewerView: NSView {
 
         // Build alignment chromosome alias map from metadata databases
         if !alignmentDataProviders.isEmpty {
-            self.alignmentChromosomeAliasMap = Self.buildAlignmentChromosomeAliasMap(
-                bundleChromosomes: bundle.manifest.genome?.chromosomes ?? [],
-                alignmentTracks: bundle.manifest.alignments,
-                bundleURL: bundle.url,
-                sequenceViewerLogger: sequenceViewerLogger
-            )
+            self.alignmentChromosomeAliasMap = ViewerGraphicBundle.alignmentChromosomeAliases(
+                manifest: bundle.manifest, url: bundle.url
+            ).map
         }
 
         // Clear rendering caches
@@ -2526,27 +2521,21 @@ public class SequenceViewerView: NSView {
         self.invalidateGutterWidth()
         self.cachedAlignedReads = []
         self.cachedReadRegion = nil
-        self.cachedDepthPoints = []
-        self.cachedDepthRegion = nil
+        resetDepthCache()
         self.cachedConsensusSequence = nil
         self.cachedConsensusRegion = nil
         self.cachedConsensusOptionsSignature = ""
-        self.cachedCoverageStats = nil
         self.isFetchingBundleData = false
         self.isFetchingAnnotations = false
         self.isFetchingVariants = false
         self.isFetchingGenotypes = false
         self.isFetchingReads = false
-        self.isFetchingDepth = false
         self.isFetchingConsensus = false
         self.readFetchStartTime = nil
-        self.depthFetchStartTime = nil
-        self.depthFetchConsecutiveFailures = 0
         self.readFetchGeneration = 0
         self.depthFetchGeneration = 0
         self.consensusFetchGeneration = 0
         self.readFetchGate.invalidate()
-        self.depthFetchGate.invalidate()
         self.consensusFetchGate.invalidate()
         self.activeAlignmentFetchIdentity = nil
         self.cachedSampleCount = 0

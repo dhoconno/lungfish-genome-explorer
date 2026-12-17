@@ -19,6 +19,15 @@ struct ReadTotalsByKind: Equatable {
     /// Counted tracks that hold no count of either kind, so they add nothing and their totals are unknown.
     private(set) var unmeasuredTracks = 0
 
+    var countedTracks: Int { readTracks + alignmentTracks + unmeasuredTracks }
+    var tracksWithFlags = 0
+    var tracksWithChromosomes = 0
+    var chromosomeCount: Int?
+
+    init(missingDatabases: Int = 0) {
+        unmeasuredTracks = missingDatabases
+    }
+
     /// Adds one counted track, as reads when it has them and else as its per-sequence alignment records.
     mutating func add(reads: (mapped: Int64, unmapped: Int64)?, alignments: [(mapped: Int64, unmapped: Int64)]) {
         if let reads {
@@ -55,12 +64,32 @@ extension ReadStyleSectionViewModel {
         totalsByKind.readTracks == 0 && totalsByKind.alignmentTracks == 0 && totalsByKind.unmeasuredTracks > 0
     }
 
-    var totalMappedLabel: String { totalsAreAlignments ? "Total Mapped (alignments)" : "Total Mapped" }
-    var totalUnmappedLabel: String { totalsAreAlignments ? "Total Unmapped (alignments)" : "Total Unmapped" }
-    var mappedPercentLabel: String { totalsAreAlignments ? "Mapped % (alignments)" : "Mapped %" }
+    private var hasPartialCounts: Bool { totalsByKind.unmeasuredTracks > 0 && !totalsAreUnmeasured }
 
-    /// The share of the two totals that mapped, `nil` when both are zero.
+    private func countLabel(_ label: String) -> String {
+        let prefix = hasPartialCounts ? "Partial" : "Total"
+        return "\(prefix) \(label)" + (totalsAreAlignments ? " (alignments)" : "")
+    }
+
+    var totalMappedLabel: String { countLabel("Mapped") }
+    var totalUnmappedLabel: String { countLabel("Unmapped") }
+    var mappedPercentLabel: String { totalsAreAlignments ? "Mapped % (alignments)" : "Mapped %" }
+    var chromosomeCountText: String { totalsByKind.chromosomeCount.map { String($0) } ?? "Not recorded" }
+
+    /// A track can have flagstat but no chromosome rows, or the reverse.
+    var flagStatsTitle: String {
+        totalsByKind.tracksWithFlags < totalsByKind.countedTracks ? "Flag Statistics (partial)" : "Flag Statistics"
+    }
+
+    var chromosomeStatsTitle: String {
+        let count = chromosomeStats.count
+        return totalsByKind.tracksWithChromosomes < totalsByKind.countedTracks
+            ? "Per-Chromosome (partial, \(count) rows)" : "Per-Chromosome (\(count) rows)"
+    }
+
+    /// A share requires a complete denominator greater than zero.
     var mappedPercent: Double? {
+        guard !hasPartialCounts else { return nil }
         let total = totalMappedReads + totalUnmappedReads
         return total > 0 ? Double(totalMappedReads) / Double(total) * 100 : nil
     }
@@ -74,17 +103,43 @@ extension ReadStyleSectionViewModel {
         ]
     }
 
-    /// Words under the totals when a counted track has alignment records and no read counts. They say what the
-    /// numbers count and what to try. `nil` when every total is a read count.
+    /// Explain partial counts and distinguish reads from alignment records.
     var alignmentCountsNote: String? {
         if totalsAreUnmeasured {
             return "The statistics hold no read counts. Run the mapping or import the alignment again to count its reads."
         }
-        guard totalsByKind.alignmentTracks > 0 else { return nil }
-        if totalsByKind.readTracks > 0 {
-            return "Some tracks have no read counts. Their alignments are listed separately and not added to the reads. Run the mapping or import those alignments again to count their reads."
+        let measured = totalsByKind.readTracks + totalsByKind.alignmentTracks
+        let scope = hasPartialCounts ? "Counts available for \(measured) of \(measured + totalsByKind.unmeasuredTracks) tracks. " : ""
+        guard totalsByKind.alignmentTracks > 0 else {
+            return hasPartialCounts ? scope + "Import the missing alignments again to count their reads." : nil
         }
-        return "These totals count alignments, so a read that aligns in more than one place counts once for each place. Run the mapping or import the alignment again to count its reads."
+        if totalsByKind.readTracks > 0 {
+            return scope + "Some tracks have no read counts. Their alignments are listed separately and not added to the reads. Run the mapping or import those alignments again to count their reads."
+        }
+        return scope + "These totals count alignments, so a read that aligns in more than one place counts once for each place. Run the mapping or import the alignment again to count its reads."
+    }
+
+    /// Read counts come from primary records. Per-sequence rows count alignments, including supplementary records.
+    static func addStatistics(
+        from database: AlignmentMetadataDatabase,
+        to totals: inout ReadTotalsByKind,
+        chromosomes: inout [ChromosomeReadStat],
+        flags: inout [FlagStatEntry]
+    ) {
+        let flagRows = database.flagStats()
+        if !flagRows.isEmpty { totals.tracksWithFlags += 1 }
+        for row in flagRows {
+            flags.append(FlagStatEntry(category: row.category, qcPass: row.qcPass, qcFail: row.qcFail))
+        }
+        let reads = database.primaryReadCounts()
+        totals.add(reads: reads, alignments: reads == nil ? alignmentRecordCounts(of: database, flagStats: flagRows) : [])
+        let rows = database.chromosomeStats()
+        if !rows.isEmpty { totals.tracksWithChromosomes += 1 }
+        for row in rows {
+            chromosomes.append(ChromosomeReadStat(
+                chromosome: row.chromosome, length: row.length, mappedReads: row.mappedReads, unmappedReads: row.unmappedReads
+            ))
+        }
     }
 
     /// The alignment records of a database with no `primary` lines, as the one pair the Total rows add. They follow the
@@ -92,8 +147,10 @@ extension ReadStyleSectionViewModel {
     /// their difference holds the unmapped records that have no reference (idxstats' `*` row, which the database skips).
     /// The per-sequence sums come next, with the database's own correction on the unmapped side. A database with
     /// neither has no count, so the result is empty.
-    static func alignmentRecordCounts(of database: AlignmentMetadataDatabase) -> [(mapped: Int64, unmapped: Int64)] {
-        let flagStats = database.flagStats()
+    static func alignmentRecordCounts(
+        of database: AlignmentMetadataDatabase,
+        flagStats: [AlignmentMetadataDatabase.FlagStatRecord]
+    ) -> [(mapped: Int64, unmapped: Int64)] {
         func count(_ category: String) -> Int64? {
             flagStats.first { $0.category == category }.map { $0.qcPass + $0.qcFail }
         }

@@ -1091,10 +1091,6 @@ public final class AlignmentDataProvider: @unchecked Sendable {
 
     // MARK: - Process Execution
 
-    /// Maximum stdout data to buffer before truncating (500 MB).
-    /// Coverage histograms need ALL reads — the 30s timeout is the real safety net.
-    private static let maxStdoutSize = 500 * 1024 * 1024
-
     /// Runs samtools with the given arguments and returns its exit code, stdout
     /// and stderr. Cancelling the calling task stops samtools and its tree.
     private func runSamtools(arguments: [String], timeout: TimeInterval = 60) async throws -> (exitCode: Int32, stdout: String, stderr: String) {
@@ -1104,18 +1100,20 @@ public final class AlignmentDataProvider: @unchecked Sendable {
     static func runSamtoolsProcess(
         samtoolsPath: String,
         arguments: [String],
-        timeout: TimeInterval
+        timeout: TimeInterval, stdoutLimit: Int = 500 * 1024 * 1024
     ) async throws -> (exitCode: Int32, stdout: String, stderr: String) {
         let result: ToolProcessResult
         do {
-            result = try await ToolProcess.run(samtoolsSpec(samtoolsPath, arguments, timeout: timeout))
+            result = try await ToolProcess.run(samtoolsSpec(samtoolsPath, arguments, timeout: timeout, stdout: .capture(limit: stdoutLimit)))
         } catch {
             throw samtoolsError(error)
         }
         try requireCompleteOutput(result)
-        // Truncate if excessively large, keeping the first bytes as before.
-        let stdout = result.stdout.count > maxStdoutSize ? result.stdout.prefix(maxStdoutSize) : result.stdout
-        return (result.status, String(data: stdout, encoding: .utf8) ?? "", String(data: result.stderr, encoding: .utf8) ?? "")
+        // Dropping even one digit can turn a depth record into a different measurement.
+        if result.stdoutTruncated {
+            throw AlignmentFetchError.samtoolsFailed("The samtools output exceeded the capture limit. Try a smaller region.")
+        }
+        return (result.status, String(decoding: result.stdout, as: UTF8.self), String(decoding: result.stderr, as: UTF8.self))
     }
 
     /// Runs a sketch query without ever retaining an unbounded SAM stream.
