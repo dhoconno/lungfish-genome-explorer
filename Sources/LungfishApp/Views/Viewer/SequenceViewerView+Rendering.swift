@@ -554,33 +554,15 @@ extension SequenceViewerView {
                     if !layoutIsCurrent {
                         readContentHeight = 0
                     } else {
-                    // The read-drawing body below keeps its original indentation
-                    // so this change stays reviewable as a wrap, not a rewrite.
                     let rowCount = (cachedPackedReads.map(\.row).max() ?? -1) + 1
                     let contentHeight = ReadTrackRenderer.totalHeight(
                         rowCount: rowCount,
                         tier: tier,
                         verticalCompress: verticallyCompressContigSetting
                     )
-                    readContentHeight = contentHeight
-
-                    // Available vertical space: from rY to bottom of view
-                    let availableHeight = max(0, bounds.height - rowsY)
-                    let visibleHeight = min(contentHeight, availableHeight)
-
-                    // Clamp scroll offset
-                    let maxScroll = max(0, contentHeight - visibleHeight)
-                    if readScrollOffset > maxScroll { readScrollOffset = maxScroll }
-
-                    // Clip to visible read area and translate by scroll offset
-                    let clipRect = CGRect(x: 0, y: rowsY, width: bounds.width, height: visibleHeight)
-                    // Reads stay between the gutter and the right band. `clipRect` stays full width for culling and the scroll indicator.
-                    let dataClipRect = CGRect(x: frame.leadingInset, y: rowsY, width: max(0, bounds.width - frame.leadingInset - frame.trailingInset), height: visibleHeight)
-                    context.saveGState()
-                    context.clip(to: dataClipRect)
-                    context.translateBy(x: 0, y: -readScrollOffset)
-
                     let drawRect = CGRect(x: 0, y: rowsY, width: bounds.width, height: contentHeight)
+                    context.saveGState()
+                    let clipRect = clipReadStack(context, frame: frame, rect: drawRect)
                     let maskedPositions: Set<Int>
                     if displaySettings.consensusMaskingEnabled {
                         maskedPositions = ReadTrackRenderer.computeHighGapMaskedPositions(
@@ -630,13 +612,7 @@ extension SequenceViewerView {
 
                     context.restoreGState()
 
-                    // Draw scroll indicator if content exceeds visible area
-                    if contentHeight > visibleHeight && maxScroll > 0 {
-                        drawReadScrollIndicator(
-                            context: context, clipRect: clipRect,
-                            contentHeight: contentHeight, scrollOffset: readScrollOffset
-                        )
-                    }
+                    drawReadScrollIndicator(context: context, clipRect: clipRect, contentHeight: contentHeight, scrollOffset: readScrollOffset)
 
                     // Degradation cue: base-tier dots/letters classification needs either a
                     // loaded reference or per-read MD tags. With neither, every base renders as
@@ -702,6 +678,23 @@ extension SequenceViewerView {
         // Draw selection overlays on top of all content
         drawColumnSelectionHighlight(frame: frame, context: context)
         drawSelectedReadHighlights(frame: frame, context: context)
+    }
+
+    /// Bundle and detached reads share the same scroll offset, including hit testing.
+    /// The caller restores the graphics state before drawing fixed badges and overlays.
+    private func clipReadStack(_ context: CGContext, frame: ReferenceFrame, rect: CGRect) -> CGRect {
+        readContentHeight = rect.height
+        let dataClip = readDataClip(frame: frame)
+        readScrollOffset = min(max(0, readScrollOffset), rect.height - dataClip.height)
+        context.clip(to: dataClip)
+        context.translateBy(x: 0, y: -readScrollOffset)
+        return CGRect(x: 0, y: rect.minY, width: bounds.width, height: dataClip.height)
+    }
+
+    func readDataClip(frame: ReferenceFrame) -> CGRect {
+        CGRect(x: frame.leadingInset, y: lastRenderedReadY,
+               width: max(0, bounds.width - frame.leadingInset - frame.trailingInset),
+               height: min(readContentHeight, max(0, bounds.height - lastRenderedReadY)))
     }
 
     /// Read-only evidence rendering for a loose final BAM. This intentionally has
@@ -792,12 +785,6 @@ extension SequenceViewerView {
         }
         let rowCount = (packed.map(\.row).max() ?? -1) + 1
         let contentHeight = ReadTrackRenderer.totalHeight(rowCount: rowCount, tier: tier, verticalCompress: verticallyCompressContigSetting)
-        // Read hit-testing (`readAtPoint`) sizes its clickable area from
-        // `readContentHeight`. The bundle-backed path has always stored it, but
-        // this detached path never did, so the height stayed 0 and every read
-        // click in classifier evidence viewers fell through to plain sequence
-        // selection (never caught: tests selected reads programmatically).
-        readContentHeight = contentHeight
         let rect = CGRect(x: 0, y: rowsY, width: bounds.width, height: contentHeight)
         let settings = ReadTrackRenderer.DisplaySettings(
             showMismatches: showMismatchesSetting,
@@ -809,20 +796,19 @@ extension SequenceViewerView {
             showStrandColors: showStrandColorsSetting,
             colorMode: readColorModeSetting
         )
-        let dataClipRect = CGRect(x: frame.leadingInset, y: rect.minY, width: max(0, bounds.width - frame.leadingInset - frame.trailingInset), height: rect.height) // the clip wraps the read draws, not the badge
+        context.saveGState()
+        let clipRect = clipReadStack(context, frame: frame, rect: rect)
+        let contentClip = clipRect.offsetBy(dx: 0, dy: readScrollOffset)
         if tier == .packed {
-            context.saveGState()
-            context.clip(to: dataClipRect)
-            ReadTrackRenderer.drawPackedReads(packedReads: packed, overflow: overflow, frame: frame.figureFrame, referenceSequence: source.referenceSequence, referenceStart: 0, settings: settings, verticalCompress: verticallyCompressContigSetting, maxRowsLimit: maxRows, maskedPositions: [], layout: cachedPackedReadLayout, clipRect: rect, mismatchCache: cachedReadMismatchCache, context: context, figureTheme: figureTheme, rect: rect)
-            context.restoreGState()
+            ReadTrackRenderer.drawPackedReads(packedReads: packed, overflow: overflow, frame: frame.figureFrame, referenceSequence: source.referenceSequence, referenceStart: 0, settings: settings, verticalCompress: verticallyCompressContigSetting, maxRowsLimit: maxRows, maskedPositions: [], layout: cachedPackedReadLayout, clipRect: contentClip, mismatchCache: cachedReadMismatchCache, context: context, figureTheme: figureTheme, rect: rect)
         } else {
-            context.saveGState()
-            context.clip(to: dataClipRect)
-            ReadTrackRenderer.drawBaseReads(packedReads: packed, overflow: overflow, frame: frame.figureFrame, referenceSequence: source.referenceSequence, referenceStart: 0, settings: settings, verticalCompress: verticallyCompressContigSetting, maxRowsLimit: maxRows, maskedPositions: [], layout: cachedPackedReadLayout, clipRect: rect, mismatchCache: cachedReadMismatchCache, context: context, figureTheme: figureTheme, rect: rect)
-            context.restoreGState()
-            if source.referenceSequence == nil && ReadTrackRenderer.shouldShowNoReferenceBadge(hasReference: false, hasMDTags: packed.contains(where: { $0.read.mdTag != nil })) {
-                drawTrackLoadingBadge(context: context, message: ReadTrackRenderer.noReferenceBadgeMessage, yOffset: rowsY + 2, tooltip: Self.evidenceNoReferenceBadgeTooltip)
-            }
+            ReadTrackRenderer.drawBaseReads(packedReads: packed, overflow: overflow, frame: frame.figureFrame, referenceSequence: source.referenceSequence, referenceStart: 0, settings: settings, verticalCompress: verticallyCompressContigSetting, maxRowsLimit: maxRows, maskedPositions: [], layout: cachedPackedReadLayout, clipRect: contentClip, mismatchCache: cachedReadMismatchCache, context: context, figureTheme: figureTheme, rect: rect)
+        }
+        context.restoreGState()
+        drawReadScrollIndicator(context: context, clipRect: clipRect, contentHeight: contentHeight, scrollOffset: readScrollOffset)
+        if tier == .base, source.referenceSequence == nil,
+           ReadTrackRenderer.shouldShowNoReferenceBadge(hasReference: false, hasMDTags: packed.contains(where: { $0.read.mdTag != nil })) {
+            drawTrackLoadingBadge(context: context, message: ReadTrackRenderer.noReferenceBadgeMessage, yOffset: rowsY + 2, tooltip: Self.evidenceNoReferenceBadgeTooltip)
         }
     }
 

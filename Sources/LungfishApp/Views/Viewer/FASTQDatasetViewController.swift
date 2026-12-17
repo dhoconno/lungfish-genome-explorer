@@ -21,33 +21,6 @@ struct FASTQReadPreviewRecord {
     let scoresArePlaceholders: Bool
 }
 
-/// Turns the first records of a FASTQ file into preview rows, numbered from 1 in file order.
-/// Free function to avoid @MainActor isolation from the enclosing class.
-///
-/// `scoresArePlaceholders` is true for reads built from sequence counts, which carry a written Q40 that no instrument
-/// measured, so no row shows a Mean Q (`FASTQQualityScoreOrigin`, BIO-QUALITY F3). `datasetHoldsNoScores` is true when the
-/// dataset's statistics say "No quality scores", as for reads made from FASTA with Q2 on every base, so no row shows a Mean Q
-/// there either and its blank cell says so (READ-TABLE-FASTA-MEANQ-RED).
-private func makeFASTQReadPreviewRecords(
-    from fastqRecords: [FASTQRecord],
-    scoresArePlaceholders: Bool,
-    datasetHoldsNoScores: Bool
-) -> [FASTQReadPreviewRecord] {
-    fastqRecords.enumerated().map { offset, record in
-        FASTQReadPreviewRecord(
-            index: offset + 1,
-            readID: record.identifier,
-            sequence: record.sequence,
-            length: record.length,
-            // Per-read Mean Q uses the same error-probability definition as the
-            // dataset Mean Q card and seqkit, not an arithmetic Phred average.
-            meanQuality: scoresArePlaceholders || datasetHoldsNoScores || record.quality.isEmpty
-                ? nil : record.quality.errorProbabilityMeanQuality,
-            scoresArePlaceholders: scoresArePlaceholders
-        )
-    }
-}
-
 @MainActor
 public final class FASTQDatasetViewController: NSViewController {
     // MARK: - Layout Defaults
@@ -261,8 +234,7 @@ public final class FASTQDatasetViewController: NSViewController {
     private func cancelBackgroundTasks() {
         fastaPreviewTask?.cancel()
         fastaPreviewTask = nil
-        readPreviewTask?.cancel()
-        readPreviewTask = nil
+        stopReadPreview()
         ampliconsTabView?.cancelLoad()
     }
 
@@ -288,6 +260,13 @@ public final class FASTQDatasetViewController: NSViewController {
 
     public override func viewDidAppear() {
         super.viewDidAppear()
+        if middleTabControl.selectedSegment == 1 {
+            if readPreviewLoaded {
+                displayReadPreview()
+            } else if readPreviewTask == nil && readPreviewPlaceholder.isHidden {
+                loadReadPreview()
+            }
+        }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 self?.applyInitialSplitPositionsIfNeeded()
@@ -312,8 +291,8 @@ public final class FASTQDatasetViewController: NSViewController {
         // Reset read preview cache when the source changes
         readPreviewLoaded = false
         readPreviewRecords = []
-        readPreviewTask?.cancel()
-        readPreviewTask = nil
+        stopReadPreview()
+        readPreviewTable.reloadData()
         configureAmpliconsTab(bundle: sourceURL)
 
         summaryBar.update(with: statistics)
@@ -325,6 +304,7 @@ public final class FASTQDatasetViewController: NSViewController {
         if let derivativeManifest {
             setStatus("Derived: \(derivativeManifest.operation.displaySummary)")
         }
+        if middleTabControl.selectedSegment == 1 { loadReadPreview() }
     }
 
     /// The words on the Mean Q, Q20 and Q30 cards while the reads are asked whether they carry placeholder scores.
@@ -346,7 +326,8 @@ public final class FASTQDatasetViewController: NSViewController {
         sparklineStrip.update(with: statistics)
         previewCanvas.update(operation: selectedOperation?.previewKind ?? .none, statistics: statistics)
         if readPreviewLoaded || readPreviewTask != nil {
-            loadReadPreview()
+            readPreviewLoaded = false
+            if middleTabControl.selectedSegment == 1 { loadReadPreview() }
         }
         onStatisticsUpdated?(statistics)
     }
@@ -525,18 +506,21 @@ public final class FASTQDatasetViewController: NSViewController {
         sidebarPane.addSubview(operationSidebarHeaderSeparator)
         sidebarPane.addSubview(operationScrollView)
 
+        // NSSplitView can temporarily assign the Operations pane a zero frame.
+        let trailing = operationSidebarHeader.trailingAnchor.constraint(lessThanOrEqualTo: sidebarPane.trailingAnchor, constant: -8)
+        let headerHeight = operationSidebarHeaderSeparator.topAnchor.constraint(
+            equalTo: sidebarPane.topAnchor, constant: LayoutDefaults.operationHeaderBandHeight
+        )
+        trailing.priority = .defaultHigh
+        headerHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
             operationSidebarHeader.centerYAnchor.constraint(
                 equalTo: sidebarPane.topAnchor,
                 constant: LayoutDefaults.operationHeaderBandHeight / 2
             ),
             operationSidebarHeader.leadingAnchor.constraint(equalTo: sidebarPane.leadingAnchor, constant: 8),
-            operationSidebarHeader.trailingAnchor.constraint(lessThanOrEqualTo: sidebarPane.trailingAnchor, constant: -8),
-
-            operationSidebarHeaderSeparator.topAnchor.constraint(
-                equalTo: sidebarPane.topAnchor,
-                constant: LayoutDefaults.operationHeaderBandHeight
-            ),
+            trailing,
+            headerHeight,
             operationSidebarHeaderSeparator.leadingAnchor.constraint(equalTo: sidebarPane.leadingAnchor),
             operationSidebarHeaderSeparator.trailingAnchor.constraint(equalTo: sidebarPane.trailingAnchor),
 
@@ -1243,7 +1227,8 @@ public final class FASTQDatasetViewController: NSViewController {
         readPreviewTable.style = .plain
         readPreviewTable.usesAlternatingRowBackgroundColors = true
         readPreviewTable.rowHeight = 20
-        readPreviewTable.headerView = NSTableHeaderView()
+        readPreviewTable.setAccessibilityIdentifier("fastq-read-preview-table")
+        readPreviewTable.setAccessibilityLabel("Read preview")
         readPreviewTable.allowsColumnReordering = false
 
         let colIndex = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("rp_index"))
@@ -1290,6 +1275,7 @@ public final class FASTQDatasetViewController: NSViewController {
         middleContentContainer.addSubview(readPreviewScrollView)
 
         readPreviewSpinner.style = .spinning
+        readPreviewSpinner.setAccessibilityLabel("Loading reads")
         readPreviewSpinner.controlSize = .regular
         readPreviewSpinner.isDisplayedWhenStopped = false
         readPreviewSpinner.translatesAutoresizingMaskIntoConstraints = false
@@ -1326,103 +1312,85 @@ public final class FASTQDatasetViewController: NSViewController {
         let showReads = sender.selectedSegment == 1
         let showAmplicons = sender.selectedSegment == FASTQAmpliconsTabView.segment
         middleSplitView.isHidden = showReads || showAmplicons
-        readPreviewScrollView.isHidden = !showReads
-        readPreviewPlaceholder.isHidden = true
         ampliconsTabView?.isHidden = !showAmplicons
-
-        if showReads && !readPreviewLoaded {
+        readPreviewPlaceholder.isHidden = true
+        readPreviewScrollView.isHidden = !showReads || !readPreviewLoaded
+        if !showReads {
+            stopReadPreview()
+        } else if readPreviewLoaded {
+            displayReadPreview()
+        } else if readPreviewTask == nil {
             loadReadPreview()
         }
     }
 
+    /// A restored Reads tab can finish loading before the split view has a frame.
+    /// Retile just this scroll view when it first shows and after a reload.
+    private func displayReadPreview() {
+        readPreviewScrollView.isHidden = middleTabControl.selectedSegment != 1
+        if let header = readPreviewTable.headerView {
+            header.frame.size.height = ContentTypography.current().tableHeaderHeight()
+        }
+        readPreviewScrollView.tile()
+        readPreviewTable.reloadData()
+    }
+
+    private func stopReadPreview() {
+        readPreviewTask?.cancel()
+        finishReadPreview()
+    }
+
+    private func finishReadPreview() {
+        readPreviewTask = nil
+        readPreviewSpinner.stopAnimation(nil)
+        readPreviewSpinner.isHidden = true
+    }
+
+    private func showReadPreviewFailure(_ message: String) {
+        readPreviewLoaded = false
+        readPreviewPlaceholder.stringValue = message
+        readPreviewPlaceholder.isHidden = false
+        readPreviewScrollView.isHidden = true
+        setStatus("Read preview failed")
+    }
+
     func loadReadPreview() {
+        stopReadPreview()
         guard let url = fastqURL else {
-            readPreviewPlaceholder.stringValue = "No FASTQ file available for preview."
-            readPreviewPlaceholder.isHidden = false
-            readPreviewScrollView.isHidden = true
+            showReadPreviewFailure("No FASTQ file available for preview.")
             return
         }
 
-        readPreviewTask?.cancel()
+        readPreviewLoaded = false
+        readPreviewPlaceholder.isHidden = true
+        readPreviewScrollView.isHidden = true
         readPreviewSpinner.isHidden = false
         readPreviewSpinner.startAnimation(nil)
-        readPreviewPlaceholder.isHidden = true
-        setStatus("Loading read preview...")
 
-        let sourceURL = url.standardizedFileURL
-        let datasetHoldsNoScores = statistics.map(FASTQStatisticsDisplayRules.hasNoQualityScores) ?? false
-        // The cards ask the counted-reads reader with the dataset's source, the bundle, so the table asks with it
-        // too: a previewed file outside the bundle's folders would show 40.0 beside "No quality scores"
-        // (FLUIDIGM-READTABLE-PREVIEW-URL).
-        let datasetURL = (self.sourceURL ?? url).standardizedFileURL
-        readPreviewTask = Task.detached(priority: .utility) { [weak self] in
+        let source = url.standardizedFileURL
+        let dataset = (sourceURL ?? url).standardizedFileURL
+        let noScores = statistics.map(FASTQStatisticsDisplayRules.hasNoQualityScores) ?? false
+        readPreviewTask = Task(priority: .utility) { [weak self] in
+            let records: [FASTQReadPreviewRecord]
             do {
-                // A file the reader cannot parse yields no reads, as the failed
-                // seqkit run did, so it ends in the same message as an empty file.
-                let fastqRecords: [FASTQRecord]
-                do {
-                    fastqRecords = try await Self.firstRecords(from: sourceURL, limit: 1_000)
-                } catch is FASTQError {
-                    fastqRecords = []
-                }
-
-                guard !fastqRecords.isEmpty else {
-                    DispatchQueue.main.async { [weak self] in
-                        MainActor.assumeIsolated {
-                            guard let self else { return }
-                            self.readPreviewSpinner.stopAnimation(nil)
-                            self.readPreviewSpinner.isHidden = true
-                            self.readPreviewPlaceholder.stringValue = "Failed to extract reads from FASTQ file."
-                            self.readPreviewPlaceholder.isHidden = false
-                            self.readPreviewScrollView.isHidden = true
-                            self.setStatus("Read preview failed")
-                        }
-                    }
-                    return
-                }
-
-                let records = makeFASTQReadPreviewRecords(
-                    from: fastqRecords,
-                    scoresArePlaceholders: FASTQQualityScoreOrigin.readsCarryPlaceholderScores(fastqURL: datasetURL),
-                    datasetHoldsNoScores: datasetHoldsNoScores
-                )
-
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
-                        guard self.fastqURL?.standardizedFileURL == sourceURL else { return }
-                        self.readPreviewRecords = records
-                        self.readPreviewLoaded = true
-                        self.readPreviewTable.reloadData()
-                        self.readPreviewSpinner.stopAnimation(nil)
-                        self.readPreviewSpinner.isHidden = true
-                        self.readPreviewTask = nil
-                        self.setStatus("Read preview: \(records.count) reads loaded")
-                    }
-                }
-            } catch is CancellationError {
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
-                        self.readPreviewSpinner.stopAnimation(nil)
-                        self.readPreviewSpinner.isHidden = true
-                        self.readPreviewTask = nil
-                    }
-                }
+                records = try await Self.previewRows(source: source, dataset: dataset, noScores: noScores)
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self else { return }
-                        self.readPreviewSpinner.stopAnimation(nil)
-                        self.readPreviewSpinner.isHidden = true
-                        self.readPreviewPlaceholder.stringValue = "Failed to load read preview: \(error.localizedDescription)"
-                        self.readPreviewPlaceholder.isHidden = false
-                        self.readPreviewScrollView.isHidden = true
-                        self.readPreviewTask = nil
-                        self.setStatus("Read preview failed")
-                    }
-                }
+                guard !Task.isCancelled, let self else { return }
+                self.finishReadPreview()
+                self.showReadPreviewFailure("Failed to load read preview: \(error.localizedDescription)")
+                return
             }
+            // The replacement may use the same URL. Only the current task may finish the UI.
+            guard !Task.isCancelled, let self else { return }
+            self.finishReadPreview()
+            guard !records.isEmpty else {
+                self.showReadPreviewFailure("Failed to extract reads from FASTQ file.")
+                return
+            }
+            self.readPreviewRecords = records
+            self.readPreviewLoaded = true
+            self.displayReadPreview()
+            self.setStatus("Read preview: \(records.count) reads loaded")
         }
     }
 

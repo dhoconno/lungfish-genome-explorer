@@ -1185,7 +1185,7 @@ extension SequenceViewerView {
 
     /// Draws dark blue overlay highlights on selected reads.
     func drawSelectedReadHighlights(frame: ReferenceFrame, context: CGContext) {
-        guard !selectedReadIDs.isEmpty else { return }
+        guard showReads, !selectedReadIDs.isEmpty else { return }
 
         let metrics = ReadTrackRenderer.layoutMetrics(verticalCompress: verticallyCompressContigSetting)
         let tier = lastRenderedReadTier
@@ -1195,7 +1195,7 @@ extension SequenceViewerView {
         let rY = lastRenderedReadY
 
         context.saveGState()
-
+        context.clip(to: readDataClip(frame: frame))
         for (row, read) in cachedPackedReads {
             guard selectedReadIDs.contains(read.id) else { continue }
 

@@ -1841,8 +1841,28 @@ extension SequenceViewerView {
             }
             invalidateAnnotationTile()
         } else {
-            // Check if mouse is in genotype row area for vertical scrolling
             let location = convert(event.locationInWindow, from: nil)
+            let isVertical = abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX)
+
+            // Read rows are drawn below the sample lanes. A cached genotype track
+            // can still be present even when no variants are visible at this locus.
+            let rY = lastRenderedReadY
+            let readAvailHeight = bounds.height - rY
+            let readVisibleHeight = min(readContentHeight, max(0, readAvailHeight))
+            let inReadArea = showReads && !cachedPackedReads.isEmpty && readContentHeight > readVisibleHeight
+                && location.y >= rY && location.y < rY + readVisibleHeight
+
+            if isVertical && inReadArea {
+                // Vertical scroll in read track area — scroll through read rows
+                let maxScroll = max(0, readContentHeight - readVisibleHeight)
+                let deltaScale: CGFloat = event.hasPreciseScrollingDeltas ? 1.0 : 8.0
+                let proposedOffset = max(0, min(maxScroll, readScrollOffset + verticalSign * event.scrollingDeltaY * deltaScale))
+                guard abs(proposedOffset - readScrollOffset) > 0.1 else { return }
+                readScrollOffset = proposedOffset
+                setNeedsDisplay(bounds)
+                return
+            }
+
             let genotypeTopY = variantTrackY + effectiveSummaryBarHeight + effectiveSummaryToRowGap
             let hasLoadedGenotypeRows = {
                 guard sampleDisplayState.showGenotypeRows,
@@ -1850,9 +1870,9 @@ extension SequenceViewerView {
                 return !data.sampleNames.isEmpty && !data.sites.isEmpty
             }()
             let inGenotypeArea = showVariants && hasLoadedGenotypeRows
-                && location.y >= genotypeTopY && location.y <= bounds.height
+                && location.y >= genotypeTopY && location.y < min(lastVariantBottomY, bounds.height)
 
-            if inGenotypeArea && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
+            if isVertical && inGenotypeArea {
                 // Vertical scroll in genotype area — scroll through sample rows
                 let rowH = sampleDisplayState.rowHeight
                 guard rowH > 0 else { return }
@@ -1869,30 +1889,8 @@ extension SequenceViewerView {
                 return
             }
 
-            // Check if mouse is in read track area for vertical scrolling
-            let rY = lastRenderedReadY
-            let readAvailHeight = bounds.height - rY
-            let readVisibleHeight = min(readContentHeight, max(0, readAvailHeight))
-            let inReadArea = !cachedPackedReads.isEmpty && readContentHeight > readVisibleHeight
-                && location.y >= rY && location.y < rY + readVisibleHeight
-
-            if inReadArea && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-                // Vertical scroll in read track area — scroll through read rows
-                let maxScroll = max(0, readContentHeight - readVisibleHeight)
-                let deltaScale: CGFloat = event.hasPreciseScrollingDeltas ? 1.0 : 8.0
-                let proposedOffset = max(0, min(maxScroll, readScrollOffset + verticalSign * event.scrollingDeltaY * deltaScale))
-                guard abs(proposedOffset - readScrollOffset) > 0.1 else { return }
-                readScrollOffset = proposedOffset
-                setNeedsDisplay(bounds)
-                return
-            }
-
-            if abs(event.scrollingDeltaX) > 0 || abs(event.scrollingDeltaY) > 0 {
-                if hasLoadedGenotypeRows && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-                    // Avoid converting pure vertical scroll into horizontal pan in genotype mode.
-                    return
-                }
-            }
+            // Avoid converting vertical motion over samples into horizontal pan.
+            if hasLoadedGenotypeRows && isVertical { return }
 
             // Horizontal pan — update coordinates immediately, coalesce redraw at 60fps
             let panAmount = Self.horizontalPanAmount(
