@@ -443,6 +443,7 @@ final class ToolsMenuStructureTests: XCTestCase {
                 let importCenter = try XCTUnwrap(outline.firstIndex(of: "  Import Center\u{2026}  \u{21E7}\u{2318}I"))
                 XCTAssertEqual(Array(outline[importCenter...exportHeader]), [
                     "  Import Center\u{2026}  \u{21E7}\u{2318}I",
+                    "  Import Pangenome…  ⌥⇧⌘P",
                     "  Search Online Databases \u{25B8}",
                     "    Search NCBI\u{2026}",
                     "    Search SRA\u{2026}",

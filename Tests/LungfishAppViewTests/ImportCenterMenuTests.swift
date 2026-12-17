@@ -23,17 +23,21 @@ final class ImportCenterMenuTests: XCTestCase {
     }
 
     /// U12. Searching a database downloads records into the project, which is
-    /// file work, so the submenu follows Import Center… in File.
-    func testFileMenuHoldsSearchOnlineDatabasesRightAfterImportCenter() throws {
+    /// file work, so the submenu follows the import commands in File.
+    func testFileMenuHoldsSearchOnlineDatabasesRightAfterImports() throws {
         let _ = NSApplication.shared
         let mainMenu = MainMenu.createMainMenu()
         let fileMenu = try XCTUnwrap(mainMenu.items.first(where: { $0.title == "File" })?.submenu)
         let titles = fileMenu.items.map(\.title)
         let importCenter = try XCTUnwrap(titles.firstIndex(of: "Import Center…"))
-        XCTAssertEqual(titles[importCenter + 1], "Search Online Databases")
-        XCTAssertEqual(titles[importCenter + 2], "Export")
+        let pangenome = fileMenu.items[importCenter + 1]
+        XCTAssertEqual(pangenome.title, "Import Pangenome…")
+        XCTAssertEqual(pangenome.identifier?.rawValue, "file.pangenomeExplorer")
+        XCTAssertEqual(pangenome.action, #selector(AppDelegate.openPangenomeExplorer(_:)))
+        XCTAssertEqual(titles[importCenter + 2], "Search Online Databases")
+        XCTAssertEqual(titles[importCenter + 3], "Export")
 
-        let searchItem = fileMenu.items[importCenter + 1]
+        let searchItem = fileMenu.items[importCenter + 2]
         XCTAssertEqual(searchItem.identifier?.rawValue, MainMenuAccessibilityID.searchOnlineDatabases)
         XCTAssertEqual(searchItem.identifier?.rawValue, "file-menu-search-online-databases")
         let submenu = try XCTUnwrap(searchItem.submenu)

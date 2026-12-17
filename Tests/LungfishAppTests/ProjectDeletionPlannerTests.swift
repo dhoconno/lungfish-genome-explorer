@@ -155,7 +155,7 @@ final class ProjectDeletionPlannerTests: XCTestCase {
         XCTAssertTrue(extensions.contains("lungfishtax"))
     }
 
-    func testProjectObjectDirectoryExtensionsAreExactlyTheElevenKindsThePlannerNeverEnters() throws {
+    func testProjectObjectDirectoryExtensionsAreExactlyTheKindsThePlannerNeverEnters() throws {
         // A folder with one of these extensions is one opaque object. The set is read from
         // BundleKindRegistry, so a registry edit that moves a kind in or out of it fails here first.
         XCTAssertEqual(
@@ -163,7 +163,7 @@ final class ProjectDeletionPlannerTests: XCTestCase {
             [
                 "lungfishref", "lungfishfastq", "lungfishmsa", "lungfishtree", "lungfishprimers",
                 "lungfishprimeranalysis", "lungfishmhcref", "lungfishgenotype", "lungfish12s",
-                "lungfish12sref", "lungfishtax", "lungfishrnaseq",
+                "lungfish12sref", "lungfishtax", "lungfishrnaseq", "lungfishpan",
             ]
         )
         // A project, a run bundle, a retired workflow bundle and a workflow package are walked like any folder.

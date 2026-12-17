@@ -130,42 +130,43 @@ extension AppDelegate {
         textField.placeholderString = "e.g., BRCA1 or TP53"
         alert.accessoryView = textField
         alert.window.initialFirstResponder = textField
-
-        Task {
+        alert.beginSheetModal(for: window) { [self] response in
             @MainActor func current() -> Bool {
                 origin.mainSplitViewController?.activeFullSequenceViewerController === viewer
                     && viewer.installedSurface === surface && self.geneSearchIndex(for: viewer) === searchIndex
             }
-            guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn, current() else { return }
+            guard response == .alertFirstButtonReturn, current() else { return }
             let query = textField.stringValue.trimmingCharacters(in: .whitespaces)
             guard !query.isEmpty else {
                 showAlert(title: "Invalid Input", message: "Please enter a gene name.")
                 return
             }
-            let results = await searchIndex.searchOffMain(query: query, limit: 50)
-            guard current() else { return }
-            let candidates = results.filter { graph?.canShow($0) ?? true }
-            let chromosome = if let graph { graph.currentContig } else {
-                viewer.referenceFrame?.chromosome ?? viewer.viewerView.activeSequence?.name ?? viewer.viewerView.sequence?.name
-            }
-            guard let match = preferredGeneSearchResult(from: candidates, query: query, currentChromosome: chromosome) else {
-                let message = if results.isEmpty {
-                    await Self.geneNotFoundMessage(query: query, searchIndex: searchIndex)
-                } else {
-                    "No matching annotation can be shown on this pangenome reference."
-                }
+            Task { @MainActor in
+                let results = await searchIndex.searchOffMain(query: query, limit: 50)
                 guard current() else { return }
-                showAlert(title: "Gene Not Found", message: message)
-                return
-            }
-            let success = graph?.showFeature(match) ?? navigateSequenceViewer(
-                viewer, chromosome: match.chromosome, start: match.start, end: match.end
-            )
-            if success {
-                debugLog("goToGene: Navigated to \(match.name) at \(match.chromosome):\(match.start)-\(match.end)")
-            } else {
-                let shown = GenomicRegion(chromosome: match.chromosome, start: match.start, end: match.end).displayString
-                showAlert(title: "Navigation Error", message: "Could not navigate to \(match.name) at \(shown).")
+                let candidates = results.filter { graph?.canShow($0) ?? true }
+                let chromosome = if let graph { graph.currentContig } else {
+                    viewer.referenceFrame?.chromosome ?? viewer.viewerView.activeSequence?.name ?? viewer.viewerView.sequence?.name
+                }
+                guard let match = preferredGeneSearchResult(from: candidates, query: query, currentChromosome: chromosome) else {
+                    let message = if results.isEmpty {
+                        await Self.geneNotFoundMessage(query: query, searchIndex: searchIndex)
+                    } else {
+                        "No matching annotation can be shown on this pangenome reference."
+                    }
+                    guard current() else { return }
+                    showAlert(title: "Gene Not Found", message: message)
+                    return
+                }
+                let success = graph?.showFeature(match) ?? navigateSequenceViewer(
+                    viewer, chromosome: match.chromosome, start: match.start, end: match.end
+                )
+                if success {
+                    debugLog("goToGene: Navigated to \(match.name) at \(match.chromosome):\(match.start)-\(match.end)")
+                } else {
+                    let shown = GenomicRegion(chromosome: match.chromosome, start: match.start, end: match.end).displayString
+                    showAlert(title: "Navigation Error", message: "Could not navigate to \(match.name) at \(shown).")
+                }
             }
         }
     }
