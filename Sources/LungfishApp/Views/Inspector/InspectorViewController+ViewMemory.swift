@@ -6,6 +6,7 @@ import AppKit
 import LungfishCore
 import LungfishGenotypeUI
 import LungfishKit
+import LungfishPangenomeUI
 
 /// The Inspector's view of one item (plan row I, VS U7): the tab a person picked, the "Samples & Metadata" disclosure
 /// and the View tab's read style subsection. None acts on data, so each restores on any data key. The item keeps it in
@@ -234,6 +235,11 @@ extension InspectorViewController {
     /// app-wide look stays (the Appearance Reset).
     func resetOpenView() {
         guard let viewer = enclosingSplit?.viewerController else { return }
+        // A matrix starts at the explicitly saved view. Reset leaves the project untouched.
+        if let matrix = viewModel.pangenome, matrix.isMatrix {
+            matrix.session = matrix.saved
+            return
+        }
         if viewModel.contentMode == .genomics || viewModel.contentMode == .mapping {
             viewModel.annotationSectionViewModel.resetToDefaults()
             postAnnotationSettings()
@@ -266,6 +272,9 @@ extension InspectorViewController {
     /// at each validation of the menu.
     var openViewDiffersFromItsStart: Bool {
         guard let viewer = enclosingSplit?.viewerController else { return false }
+        if let matrix = viewModel.pangenome, matrix.isMatrix {
+            return matrix.session != matrix.saved
+        }
         if viewer.surfaceHost.viewMemoryDiffersFromStart { return true }
         if viewer.genotypeResultViewController?.viewMemoryDiffersFromStart == true { return true }
         // The minimums the viewer does not keep, which Reset View returns too (VS-INSP BIO SF-2).

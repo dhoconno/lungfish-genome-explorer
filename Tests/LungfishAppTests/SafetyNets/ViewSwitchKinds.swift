@@ -90,6 +90,7 @@ enum ViewSwitchKinds {
         // A cell map opens in the RNA-seq viewer's third child (5.5 O1 (a)), so its outcome carries a suffix, as the
         // mapping result's does, read from the observation's `cellMap` (5.5 T3).
         kind("Cell map", "RNASeqResultViewController (cell map) in genomics", "bundles/RNA-seq cell map", "k24-cellmap"),
+        kind("Pangenome", "NSHostingController<PangenomeViewport> in preview", "bundles/Pangenome families", "k25-pan"),
     ]
 
     private static func kind(

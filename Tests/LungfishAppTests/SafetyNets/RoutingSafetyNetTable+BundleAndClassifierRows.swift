@@ -237,6 +237,20 @@ extension RoutingSafetyNetTable {
                     )
                 )
             },
+            RoutingRow(family: .bundles, name: "Pangenome families", type: .registeredBundle) { context in
+                let bundle = try PangenomeRoutingFixture.make(in: context.root)
+                return RoutingRowFixture(
+                    item: RoutingSafetyNetItems.scanned(bundle),
+                    expected: RoutingObservation(
+                        viewports: ["NSHostingController<PangenomeViewport>"],
+                        mode: .preview,
+                        inspector: ["pangenome=\(context.render(bundle))"],
+                        provenance: "registeredBundle \(context.render(bundle))",
+                        inspectorTab: "preview selection of [document, selection, provenance]",
+                        inspectorBlocks: ["pangenomeSelection"]
+                    )
+                )
+            },
             RoutingRow(family: .bundles, name: "Registered kind with no registration", type: .registeredBundle) { context in
                 // A row whose kind no registration names says so where the viewer was. SidebarKindRegistryRouteTests
                 // opens a registered stub kind.

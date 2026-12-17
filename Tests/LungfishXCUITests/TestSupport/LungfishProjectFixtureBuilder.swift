@@ -187,6 +187,15 @@ enum LungfishProjectFixtureBuilder {
         )
     }
 
+    static let pangenomeRow = "PanFamilies"
+
+    static func addPangenome(to project: URL) throws {
+        let source = project.deletingLastPathComponent().appendingPathComponent("\(pangenomeRow).Rtab")
+        try "Gene\tNorth\tSouth\nshared\t1\t1\npilA\t1\t0\n"
+            .write(to: source, atomically: true, encoding: .utf8)
+        try runLungfishCLI(["import", "pangenome", source.path, "--project", project.path, "--format", "json"])
+    }
+
     static func makeAlignmentTreeBundleProject(named name: String = "AlignmentTreeFixture") throws -> URL {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory.appendingPathComponent(

@@ -11,8 +11,7 @@
 //
 // The window keeps no frame and no toolbar layout in the test runner's
 // defaults. A file Quick Look would draw is recorded rather than drawn, as in
-// the routing table, and no project is open, so a route that would ask for a
-// name stops where the routing table row says it does.
+// the routing table. Only the pangenome fixture needs its own open project.
 //
 // Every result table the window shows keeps its column layouts in a suite of
 // the window's own (`MetadataLayoutDefaults`), never the runner's defaults. A
@@ -97,6 +96,11 @@ final class ViewSwitchWindowHarness {
 
     /// Selects a sidebar row the way the sidebar does once its debounce ends.
     func select(_ item: SidebarItem) {
+        do {
+            try PangenomeRoutingFixture.bindProject(for: item, on: split)
+        } catch {
+            return XCTFail("Could not open the fixture project: \(error)")
+        }
         split.displayContent(for: item)
     }
 

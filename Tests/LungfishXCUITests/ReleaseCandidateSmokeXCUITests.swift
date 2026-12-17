@@ -179,6 +179,11 @@ final class ReleaseCandidateSmokeXCUITests: XCTestCase {
         robot.openProject(project)
         let any = robot.app.descendants(matching: .any)
         let naoMgsBlock = robot.app.staticTexts["NAO-MGS Result"].firstMatch
+        // Wait for an imported call in the matrix, since the pangenome loads asynchronously.
+        let familyMatrix = robot.app.outlines
+            .matching(NSPredicate(format: "label == %@", "Family presence by sample"))
+            .containing(NSPredicate(format: "label == %@", "pilA, North, Present"))
+            .firstMatch
         let kinds: [(name: String, row: String, viewer: XCUIElement)] = [
             ("Reference", "TestGenome", any["reference-bundle-view"].firstMatch),
             ("Kraken2", "kraken2", ReleaseSmokeFixtures.kraken2Viewer(in: robot.app)),
@@ -200,6 +205,7 @@ final class ReleaseCandidateSmokeXCUITests: XCTestCase {
             // previous viewer goes is then made on `rnaseq-cell-map-view` when the plain result opens.
             ("Cell map", ReleaseSmokeFixtures.cellMapRow, any["rnaseq-cell-map-view"].firstMatch),
             ("RNA-seq", ReleaseSmokeFixtures.rnaseqRow, any["rnaseq-result-view"].firstMatch),
+            ("Pangenome", LungfishProjectFixtureBuilder.pangenomeRow, familyMatrix),
         ]
         // A preview's status words come from the status bar under it, as the matrix rows "Nextflow script previews as
         // text", "PDF figure" and "PNG image" say them (RoutingSafetyNetTable+ContainerAndFileRows).
@@ -782,6 +788,7 @@ enum ReleaseSmokeFixtures {
         try addImagePreview(to: project)
         try addRNASeqResult(to: project)
         try addCellMap(to: project)
+        try LungfishProjectFixtureBuilder.addPangenome(to: project)
         return project
     }
 
@@ -1097,13 +1104,15 @@ enum ReleaseSmokeFixtures {
         try writeAnalysisMetadata(tool: "kraken2", in: result)
     }
 
-    /// The first sidebar row whose words contain `text`, opening the Analyses group when needed.
+    /// The first matching sidebar row, opening Imports or Analyses when needed.
     static func sidebarRow(containing text: String, in app: XCUIApplication) -> XCUIElement {
         let outline = app.outlines["sidebar-outline"].firstMatch
         let matching = NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", text, text)
         let item = outline.staticTexts.matching(matching).firstMatch
         if !item.waitForExistence(timeout: 5) {
-            let group = app.descendants(matching: .any)["sidebar-group-analyses"].firstMatch
+            let group = text == LungfishProjectFixtureBuilder.pangenomeRow
+                ? outline.staticTexts.matching(NSPredicate(format: "value == %@", "Imports")).firstMatch
+                : app.descendants(matching: .any)["sidebar-group-analyses"].firstMatch
             XCTAssertTrue(group.waitForExistence(timeout: 5))
             group.click()
             app.typeKey(.rightArrow, modifierFlags: [.option])

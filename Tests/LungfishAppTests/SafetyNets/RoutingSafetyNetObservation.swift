@@ -23,6 +23,7 @@ import SwiftUI
 @testable import LungfishTaxTriageUI
 import LungfishCore
 import LungfishGenotypeUI
+import LungfishPangenomeUI
 import LungfishIO
 import LungfishKit
 import LungfishPhylogeneticsUI
@@ -261,6 +262,10 @@ enum RoutingObserver {
     static func inspectorBlocks(_ inspector: InspectorViewController) -> [String] {
         let model = inspector.viewModel
         let document = model.documentSectionViewModel
+        if model.pangenome != nil {
+            if model.selectedTab == .selectedItem { return ["pangenomeSelection"] }
+            if model.selectedTab == .bundle { return ["pangenomeBundle"] }
+        }
         switch model.selectedTab {
         case .bundle:
             if model.primerAnalysisDocument != nil { return ["primerAnalysisBundle"] }
@@ -394,6 +399,9 @@ enum RoutingObserver {
     static func inspectorDocuments(_ inspector: InspectorViewController, paths: SafetyNetPathRenderer) -> [String] {
         let document = inspector.viewModel.documentSectionViewModel
         var entries: [String] = []
+        if let panel = inspector.viewModel.pangenome {
+            entries.append("pangenome=\(paths.render(panel.bundleURL) ?? "-")")
+        }
         if let bundleURL = document.bundleURL {
             entries.append("bundle=\(paths.render(bundleURL) ?? "-")")
         }

@@ -179,6 +179,7 @@ final class RoutingTableSafetyNetTests: XCTestCase {
             return try await loader(url)
         }
 
+        try PangenomeRoutingFixture.bindProject(for: fixture.item, on: split)
         split.displayContent(for: fixture.item)
 
         var observed = RoutingObserver.observe(split, paths: context.paths, loaded: recorder.urls)

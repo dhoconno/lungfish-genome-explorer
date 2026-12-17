@@ -76,7 +76,7 @@ enum ViewStateDrivers {
         GenotypeViewStateDriver(),
         FASTQViewStateDriver(), AssemblyViewStateDriver(), FASTACollectionViewStateDriver(),
         NvdViewStateDriver(), TaxTriageViewStateDriver(),
-        AlignmentViewStateDriver(), TreeViewStateDriver(),
+        AlignmentViewStateDriver(), TreeViewStateDriver(), PangenomeViewStateDriver(),
     ]
 }
 

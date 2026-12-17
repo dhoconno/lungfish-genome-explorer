@@ -67,3 +67,9 @@ When you zoom in, the map may trace a wider interval to include paths that skip 
 Choose **Local stops** to follow recorded steps around the selected segment. A split marks different recorded next steps. In **Routes**, select a row to compare it with the pinned path. Choose **Follow example** to pin its representative. **Graph details** shows local links. These views stay local even when the Subway map spans a whole contig.
 
 Use **Find sample** in the local inspector to search visits in either direction. An opposite direction alone cannot establish an inversion. Visit counts include repeats and reference paths. Haplotype counts exclude references, and a haplotype can take several routes. A path that bypasses the focus may be missing from these results.
+
+## Compare gene families
+
+Open an imported Rtab table and choose a minimum core frequency. A family present in three of four samples with known results meets a 75% threshold. Missing results stay separate from absences.
+
+Choose **Save View** to keep the current filters, pins and threshold in the project. Choose **View > Reset View** to return to the last saved settings. If you have never saved a view, this restores the initial settings.
