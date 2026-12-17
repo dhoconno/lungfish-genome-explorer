@@ -711,8 +711,15 @@ final class MainWindowSessionRoutingTests: XCTestCase {
 
         XCTAssertEqual(session.activeDocument?.url.standardizedFileURL, savedDocument.url.standardizedFileURL)
         XCTAssertEqual(session.activeDocument?.name, "second")
-        // The restore starts project work that the quit path would wait on. End it, so no task outlives the case.
+        // The saved selection is immediate, but hydration and the initial sidebar scan
+        // are asynchronous. Close their sources before draining the quit registry so
+        // a late scan cannot start another load after the temporary project is gone.
+        await controller.externalDocumentLoadTask?.value
+        controller.resetWindowForProjectChange()
+        controller.sidebarController.closeProject()
+        session.closeProject()
         await ProjectTaskTerminationRegistry.cancelAndWait()
+        XCTAssertFalse(ProjectTaskTerminationRegistry.hasPendingTasks)
     }
 }
 
