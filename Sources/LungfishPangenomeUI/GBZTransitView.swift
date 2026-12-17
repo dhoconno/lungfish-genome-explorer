@@ -8,6 +8,7 @@ import SwiftUI
 /// on every frame. Only matching data can become the settled display.
 struct GBZTransitView: View {
     let model: GBZState
+    var slim = false
     @State private var preview: GBZScale?
     @State private var pivot: Int?
     @State private var highlight: Int?
@@ -66,8 +67,9 @@ struct GBZTransitView: View {
                     Image(systemName: "info.circle").help(message).accessibilityLabel(message)
                 }
                 Spacer(minLength: 2)
-                controls(view)
-            }.lineLimit(1).controlSize(.small)
+                if !slim { controls(view) }
+            }.lineLimit(1).controlSize(.small).fixedSize(horizontal: false, vertical: true)
+            if slim { controls(view).controlSize(.small).lineLimit(1) }
             if map == nil, let failure = session.failure {
                 Label("Compare unavailable · " + failure, systemImage: "exclamationmark.triangle")
                     .lineLimit(2).help(failure)

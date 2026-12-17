@@ -11,25 +11,32 @@ struct SubwayModeBar: View {
     var comparison: Binding<Bool>? = nil
     @State private var help = false
 
+    private var modePicker: some View {
+        Picker("Graph view", selection: Binding(get: {
+            table?.wrappedValue == true ? 2 : map ? (stops?.wrappedValue == true ? 3 : comparison?.wrappedValue == true ? 4 : 0) : 1
+        }, set: { mode in
+            comparison?.wrappedValue = mode == 4
+            table?.wrappedValue = mode == 2
+            stops?.wrappedValue = mode == 3
+            map = mode != 1
+        })) {
+            if comparison != nil { Text("Compare").tag(4) }
+            Text("Subway map").tag(0)
+            if stops != nil { Text("Local stops").tag(3) }
+            if table != nil { Text("Routes").tag(2) }
+            Text("Graph details").tag(1)
+        }.labelsHidden()
+    }
+
     var body: some View {
         HStack {
-            Picker("Graph view", selection: Binding(get: {
-                table?.wrappedValue == true ? 2 : map ? (stops?.wrappedValue == true ? 3 : comparison?.wrappedValue == true ? 4 : 0) : 1
-            }, set: { mode in
-                comparison?.wrappedValue = mode == 4
-                table?.wrappedValue = mode == 2
-                stops?.wrappedValue = mode == 3
-                map = mode != 1
-            })) {
-                if comparison != nil { Text("Compare").tag(4) }
-                Text("Subway map").tag(0)
-                if stops != nil { Text("Local stops").tag(3) }
-                if table != nil { Text("Routes").tag(2) }
-                Text("Graph details").tag(1)
-            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            ViewThatFits(in: .horizontal) {
+                modePicker.pickerStyle(.segmented).fixedSize()
+                modePicker.pickerStyle(.menu).fixedSize()
+            }
             Spacer(minLength: 4)
             Button("How to read", systemImage: "questionmark.circle") { help.toggle() }
-                .buttonStyle(.borderless)
+                .buttonStyle(.borderless).fixedSize()
                 .popover(isPresented: $help) {
                     VStack(alignment: .leading, spacing: 10) {
                         if map && comparison?.wrappedValue == true && table?.wrappedValue != true && stops?.wrappedValue != true {
@@ -69,7 +76,8 @@ struct SubwayModeBar: View {
                     }.font(ContentTypographyModel.shared.font(for: .body))
                         .frame(width: 352, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding()
                 }
-        }.controlSize(.small).padding(.horizontal, 14).padding(.vertical, 6)
+        }.controlSize(.small).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14).padding(.vertical, 6)
     }
 }
 

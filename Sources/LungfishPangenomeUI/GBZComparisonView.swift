@@ -117,19 +117,20 @@ struct GBZComparisonView: View {
             let left = min(240, max(154, geo.size.width * 0.24))
             let minimum = max(20, ContentTypographyModel.shared.scaledPointSize(fromCanonicalPointSize: 19))
             let rowHeight = min(34, max(minimum, (geo.size.height - 58) / CGFloat(max(1,map.members.count))))
+            let freeze = Self.canFreeze(height: geo.size.height, rowHeight: rowHeight, fixed: fixed.count)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     Text("Haplotype").fontWeight(.medium).frame(width: left, alignment: .leading)
                     ruler
                 }.frame(height: 26)
-                ForEach(fixed, id: \.self) { i in
+                ForEach(freeze ? fixed : [], id: \.self) { i in
                     row(i, width: left).frame(height: rowHeight)
                 }
                 Divider()
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            ForEach(scrolling, id: \.self) { i in
+                            ForEach(freeze ? scrolling : fixed + scrolling, id: \.self) { i in
                                 row(i, width: left).frame(height: rowHeight).id(map.members[i].id)
                             }
                         }
@@ -141,6 +142,12 @@ struct GBZComparisonView: View {
                 legend(plotWidth: geo.size.width - left - 6)
             }
         }
+    }
+
+    /// Leave space for the ruler, key and two scrollable rows. In short
+    /// windows pins keep their order and scroll together with the reference.
+    static func canFreeze(height: CGFloat, rowHeight: CGFloat, fixed: Int) -> Bool {
+        height >= 62 + CGFloat(fixed + 2) * rowHeight
     }
 
     private func legend(plotWidth: CGFloat) -> some View {

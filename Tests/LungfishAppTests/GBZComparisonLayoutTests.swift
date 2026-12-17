@@ -1,10 +1,51 @@
 // SPDX-License-Identifier: MIT
 import AppKit
+import LungfishIO
+import LungfishTestSupport
 import SwiftUI
 @testable import LungfishPangenomeUI
 import XCTest
 
 extension PangenomeRouteTests {
+    func testComparisonKeepsScrollableRowsAtShortHeights() {
+        XCTAssertFalse(GBZComparisonView.canFreeze(height: 75, rowHeight: 20, fixed: 1))
+        XCTAssertFalse(GBZComparisonView.canFreeze(height: 145, rowHeight: 20, fixed: 3))
+        XCTAssertTrue(GBZComparisonView.canFreeze(height: 190, rowHeight: 20, fixed: 3))
+        XCTAssertFalse(GBZComparisonView.canFreeze(height: 190, rowHeight: 30, fixed: 3))
+    }
+
+    /// Optional real GBZ input, sized to the center pane of a 989 × 520 project.
+    func testCompactComparisonProject() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["LUNGFISH_COMPACT_BUNDLE"], let directory = env["LUNGFISH_COMPARE_LAYOUT"] else {
+            throw XCTSkip("Supply a small all-reference project bundle and a capture directory.")
+        }
+        _ = NSApplication.shared
+        let document = try PangenomeBundle.read(URL(fileURLWithPath: path, isDirectory: true))
+        guard case .gbz(let archive) = document.content else { return XCTFail("Expected a GBZ") }
+        let state = GBZState(archive, project: URL(fileURLWithPath: path).deletingLastPathComponent().deletingLastPathComponent())
+        let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: 400, height: 390),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: GBZView(model: state, pane: .content))
+        window.setContentSize(NSSize(width: 400, height: 390))
+        window.makeKeyAndOrderFront(nil)
+        let ready = await LungfishTestSupport.waitUntil(timeout: .seconds(20)) {
+            state.loaded && state.cohort.comparison?.blocks.isEmpty == false
+        }
+        XCTAssertTrue(ready)
+        let view = try XCTUnwrap(window.contentView)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.bounds.width, 400, accuracy: 1)
+        try await capture(window, at: URL(fileURLWithPath: directory).appendingPathComponent("compact.png"))
+        func scrollHeights(_ view: NSView) -> [CGFloat] {
+            if let scroll = view as? NSScrollView { return [scroll.contentSize.height] }
+            return view.subviews.flatMap { scrollHeights($0) }
+        }
+        XCTAssertGreaterThanOrEqual(scrollHeights(view).max() ?? 0, 40)
+    }
+
     /// An invented example for native design review without sharing project data.
     func testComparisonLayout() async throws {
         guard let directory = ProcessInfo.processInfo.environment["LUNGFISH_COMPARE_LAYOUT"] else {

@@ -58,6 +58,8 @@ private struct GBZHost: View {
     private var viewer: some View {
         let request = GBZInspection(generation: model.generation, selection: model.selection)
         return GeometryReader { geometry in
+            let compact = geometry.size.height < ContentTypographyModel.shared.scaledPointSize(fromCanonicalPointSize: 610)
+            let slim = geometry.size.width < ContentTypographyModel.shared.scaledPointSize(fromCanonicalPointSize: 640)
             let narrow = geometry.size.width < ContentTypographyModel.shared.scaledPointSize(fromCanonicalPointSize: 870)
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 7) {
@@ -70,20 +72,24 @@ private struct GBZHost: View {
                         Label(message, systemImage: "exclamationmark.triangle").font(detail)
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 9).background(.bar)
+                .padding(.horizontal, 14).padding(.vertical, compact ? 4 : 9).background(.bar)
                 Divider()
-                GBZNavigator(model: model)
+                GBZNavigator(model: model, compact: compact, slim: slim)
                 Divider()
                 if let gene = model.genes.selected, model.genes.showsPaths, gene.track == model.track {
                     GBZGenePanel(model: model, genes: model.genes, gene: gene)
                 } else if let message = model.loadError {
                     failure(message)
                 } else if let page = model.mountedPage {
-                    GBZOverview(model: model, page: page)
-                        .id(page.identity)
-                        .opacity(model.loaded ? 1 : 0)
-                        .allowsHitTesting(model.loaded).accessibilityHidden(!model.loaded)
-                    Divider()
+                    // In a short viewport keep one coordinate ruler. Local stops and
+                    // Graph details still expose the base and split inspector.
+                    if !(compact && showingTransit) {
+                        GBZOverview(model: model, page: page)
+                            .id(page.identity)
+                            .opacity(model.loaded ? 1 : 0)
+                            .allowsHitTesting(model.loaded).accessibilityHidden(!model.loaded)
+                        Divider()
+                    }
                     if let snapshot = model.mountedSnapshot {
                         let binding = binding(snapshot, id: request.generation)
                         VStack(spacing: 0) {
@@ -94,7 +100,7 @@ private struct GBZHost: View {
                             if model.showsCatalogue {
                                 PangenomeSubwayTable(graph: page.graph, snapshot: snapshot, selection: binding)
                             } else if map && !model.localStops {
-                                GBZTransitView(model: model)
+                                GBZTransitView(model: model, slim: slim)
                             } else if map {
                                 PangenomeSubwayView(graph: page.graph, snapshot: snapshot, selection: binding, reference: page.ruler.pathIndex, referenceName: model.mountedTrack.reference, anchor: page.referenceBoundary(at: model.mountedPosition, for: snapshot.focus))
                             } else {
@@ -102,6 +108,7 @@ private struct GBZHost: View {
                                 PangenomeGraphCanvas(graph: page.graph, snapshot: snapshot, selection: binding)
                             }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .disabled(!showingTransit && snapshot.key != request.selection)
                         .opacity(model.loaded || showingTransit ? 1 : 0.24)
                         .accessibilityHidden(!model.loaded && !showingTransit)
@@ -199,6 +206,7 @@ private struct GBZHost: View {
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
                 Button("Back", systemImage: "arrow.left") { model.goBack() }
+                    .labelStyle(.iconOnly)
                     .disabled(!model.canGoBack).help("Restore the previous position and selection")
                 Button("Forward", systemImage: "arrow.right") { model.goForward() }
                     .labelStyle(.iconOnly).disabled(!model.canGoForward).help("Forward to the next selection")
@@ -213,18 +221,13 @@ private struct GBZHost: View {
                 .popover(isPresented: $choosing) {
                     GBZTrackPicker(model: model, picking: $choosing, reference: model.track.reference)
                 }
-                Text("Go to").font(detail)
-                TextField("Feature, base or range", text: $model.text).textFieldStyle(.roundedBorder)
-                    .frame(minWidth: 75, idealWidth: 116, maxWidth: 155)
-                    .onSubmit { model.submit() }
-                    .help("Enter a feature name, feature_id=ID or a one-based position or range, such as contig:1,001-2,000")
-                    .accessibilityLabel("One-based position or range")
-                Button("Go") { model.submit() }
+                if !narrow { Text("Go to").font(detail); positionSearch }
                 if model.genes.project != nil {
-                    GBZGeneMenu(model: model, genes: model.genes)
+                    if narrow { GBZGeneMenu(model: model, genes: model.genes).labelStyle(.iconOnly) }
+                    else { GBZGeneMenu(model: model, genes: model.genes) }
                 }
                 Spacer(minLength: 0)
-                if !narrow { Text("Detail").font(detail).foregroundStyle(.secondary); pans }
+                if !narrow { detailControls }
                 Menu {
                     ForEach(model.recent, id: \.self) { item in
                         let name = item.track.reference + " · " + item.track.contig
@@ -240,13 +243,27 @@ private struct GBZHost: View {
                     .labelStyle(.iconOnly).help("Return to the suggested region")
             }
             if narrow {
-                HStack(spacing: 7) {
-                    Text("Detail").font(detail).foregroundStyle(.secondary)
-                    pans
-                    Spacer()
+                HStack(spacing: 5) {
+                    positionSearch
+                    Spacer(minLength: 0)
+                    detailControls
                 }
             }
-        }.controlSize(.small)
+        }.controlSize(.small).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var positionSearch: some View {
+        TextField("Feature, base or range", text: $model.text).textFieldStyle(.roundedBorder)
+            .frame(minWidth: 75, idealWidth: 116, maxWidth: 155)
+            .onSubmit { model.submit() }
+            .help("Enter a feature name, feature_id=ID or a one-based position or range, such as contig:1,001-2,000")
+            .accessibilityLabel("One-based position or range")
+        Button("Go") { model.submit() }
+    }
+
+    @ViewBuilder private var detailControls: some View {
+        Text("Detail").font(detail).foregroundStyle(.secondary).lineLimit(1)
+        pans
     }
 
     @ViewBuilder private var pans: some View {

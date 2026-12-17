@@ -138,6 +138,8 @@ struct GBZScan: Hashable {
 
 struct GBZNavigator: View {
     let model: GBZState
+    var compact = false
+    var slim = false
     @State private var profile: GBZProfile?
     @State private var source: PanGBZ.Track?
     private var scan: GBZScan? { model.referenceRead?.key }
@@ -146,7 +148,8 @@ struct GBZNavigator: View {
     @State private var gesture: GBZScale?
     @State private var pivot: Int?
     @State private var help = false
-    @State private var expanded = true
+    @State private var expansion: Bool?
+    private var expanded: Bool { expansion ?? !compact }
     @State private var hover: Double?
     private var bounds: ClosedRange<Int> { model.trackBounds }
     private var detail: Font { ContentTypographyModel.shared.font(for: .detail) }
@@ -168,14 +171,16 @@ struct GBZNavigator: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 7) {
                 Button {
-                    expanded.toggle()
+                    expansion = !expanded
                     hover = nil
                 } label: {
                     Label("Overview", systemImage: expanded ? "chevron.down" : "chevron.right").fontWeight(.semibold)
                 }.buttonStyle(.plain).fixedSize().help(expanded ? "Collapse overview" : "Show overview")
                     .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                Text("\(range.lowerBound)–\(range.upperBound)").monospacedDigit().lineLimit(1)
-                    .help("Visible reference interval in bases. Graph routes are local to the selected position.")
+                if !slim {
+                    Text("\(range.lowerBound)–\(range.upperBound)").monospacedDigit().lineLimit(1)
+                        .help("Visible reference interval in bases. Graph routes are local to the selected position.")
+                }
                 Button("About the overview", systemImage: "info.circle") { help.toggle() }
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
                     .popover(isPresented: $help) {
@@ -217,9 +222,11 @@ struct GBZNavigator: View {
                         Text("Preview · \(range.count.formatted()) bp")
                     }
                 }.monospacedDigit().lineLimit(1).foregroundStyle(.secondary)
-                GBZGeneLane(model: model, range: settled, compact: false, preview: gesture != nil)
+                GBZGeneLane(model: model, range: settled, compact: compact, preview: gesture != nil)
+            } else if compact {
+                GBZGeneLane(model: model, range: settled, compact: true, preview: gesture != nil)
             }
-        }.font(detail).padding(.horizontal, 14).padding(.vertical, 6)
+        }.font(detail).padding(.horizontal, 14).padding(.vertical, compact ? 3 : 6)
             .onChange(of: model.position) {
                 if let range = model.overviewRange, !range.contains(model.position) {
                     model.overviewRange = GBZScale(bounds, width: range.count, anchor: model.position).range
@@ -263,6 +270,17 @@ struct GBZNavigator: View {
             }
         } label: { Text("View " + Self.label(range.count)) }
         .fixedSize().help("Set the width of the overview around the selected base")
+        if slim {
+            Menu {
+                overviewButtons(range)
+            } label: { Label("Overview navigation", systemImage: "ellipsis.circle") }
+                .labelStyle(.iconOnly).fixedSize()
+        } else {
+            overviewButtons(range)
+        }
+    }
+
+    @ViewBuilder private func overviewButtons(_ range: ClosedRange<Int>) -> some View {
         if range != bounds {
             Button("Previous overview", systemImage: "chevron.left") { apply(scale.shifted(-0.75)) }
                 .labelStyle(.iconOnly).disabled(range.lowerBound == bounds.lowerBound)
