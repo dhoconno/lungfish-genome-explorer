@@ -1,0 +1,6 @@
+id: odgi-version
+tool: odgi
+tier: light
+runner: conda
+call: CondaManager.runTool(name: odgi, environment: odgi)
+compares: argv, exit, stdout, stderr

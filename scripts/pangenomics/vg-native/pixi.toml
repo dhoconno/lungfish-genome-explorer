@@ -1,0 +1,33 @@
+[workspace]
+name = "vg-native"
+channels = ["conda-forge"]
+platforms = ["osx-arm64"]
+
+[dependencies]
+cmake = "3.*"
+ninja = "*"
+meson = "*"
+bison = ">=3"
+autoconf = "*"
+automake = "*"
+libtool = "*"
+pkg-config = "*"
+libprotobuf = ">=5,<7"
+jansson = "*"
+llvm-openmp = "*"
+libboost-devel = "*"
+libpng = "*"
+fontconfig = "*"
+freetype = "*"
+glib = "*"
+pcre2 = "*"
+expat = "*"
+openssl = "3.*"
+xz = "*"
+zstd = "*"
+lz4-c = "*"
+make = "*"
+pybind11 = "*"
+python = "3.12.*"
+coreutils = "*"
+zlib = ">=1.3.2,<2"

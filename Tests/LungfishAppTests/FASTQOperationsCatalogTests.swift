@@ -259,10 +259,10 @@ final class FASTQOperationsCatalogTests: XCTestCase {
     }
 
     /// U7. Viral Recon is variant calling, not mapping.
-    func testMappingKeepsTheFourMappersAndVariantCallingHoldsViralRecon() {
+    func testMappingIncludesLinearAndGraphMappersAndVariantCallingHoldsViralRecon() {
         XCTAssertEqual(
             FASTQOperationDialogState.toolIDs(for: .mapping),
-            [.minimap2, .bwaMem2, .bowtie2, .bbmap]
+            [.minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe]
         )
         XCTAssertEqual(FASTQOperationDialogState.toolIDs(for: .variantCalling), [.viralRecon])
         XCTAssertEqual(FASTQOperationToolID.viralRecon.categoryID, .variantCalling)
@@ -308,6 +308,24 @@ final class FASTQOperationsCatalogTests: XCTestCase {
         let category = try XCTUnwrap(resolvedCategory)
         XCTAssertFalse(category.isEnabled)
         XCTAssertEqual(category.disabledReason, "Requires Metagenomics Pack")
+    }
+
+    func testGiraffeUsesOnlyThePangenomicsPack() async throws {
+        let graphTool = try XCTUnwrap(WorkflowLibraryCatalog.item(for: .giraffe))
+        let linearTool = try XCTUnwrap(WorkflowLibraryCatalog.item(for: .minimap2))
+        XCTAssertEqual(graphTool.title, "Map Reads to Pangenome")
+        XCTAssertTrue(graphTool.subtitle.contains("vg Giraffe"))
+        XCTAssertEqual(graphTool.maturity, .core)
+        XCTAssertEqual(graphTool.requiredPluginPackIDs, ["pangenomics"])
+        XCTAssertEqual(linearTool.requiredPluginPackIDs, ["read-mapping"])
+
+        let store = WorkflowLibraryEnablementStore()
+        let graphOnly = StubPackStatusProvider(states: ["pangenomics": .ready])
+        let linearOnly = StubPackStatusProvider(states: ["read-mapping": .ready])
+        let ready = await store.missingRequiredPluginPackIDs(for: graphTool, using: graphOnly)
+        let missing = await store.missingRequiredPluginPackIDs(for: graphTool, using: linearOnly)
+        XCTAssertTrue(ready.isEmpty)
+        XCTAssertEqual(missing, ["pangenomics"])
     }
 
     func testMappingCategoryUsesReadMappingPackID() async throws {

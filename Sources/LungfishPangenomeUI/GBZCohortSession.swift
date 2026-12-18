@@ -8,13 +8,13 @@ final class GBZCohortSession {
     struct Request: Equatable {
         let key: GBZScan
         let feature: GBZGeneHit?
-        let sources: [GBZGeneSource]
+        let sources: GBZCohortLabels.Sources
         @MainActor init(_ model: GBZState) {
             key = model.transitKey
             feature = model.genes.selected.flatMap {
                 $0.track == model.track && $0.range.overlaps(model.transitRange) ? $0 : nil
             }
-            sources = model.genes.sources
+            sources = GBZCohortLabels.Sources(model.genes)
         }
     }
 
@@ -22,7 +22,7 @@ final class GBZCohortSession {
     private(set) var map: GBZCohortMap?
     private(set) var failure: String?
     private(set) var index: GBZCohortIndex?
-    @ObservationIgnored private var annotations: (GBZGeneHit, [GBZGeneSource], GBZCohortLabels)?
+    @ObservationIgnored private var annotations: (GBZGeneHit, GBZCohortLabels.Sources, GBZCohortLabels)?
     var comparing = true
     private(set) var unavailable: String?
     var selectedID: String?

@@ -6,12 +6,23 @@ import LungfishTestSupport
 
 final class CondaPacksCommandTests: XCTestCase {
 
+    func testLocalVGIsAnExplicitPangenomicsInstallInput() throws {
+        let path = "/tmp/local build/bin/vg"
+        let install = try XCTUnwrap(CondaCommand.parseAsRoot([
+            "install", "--pack", "pangenomics", "--vg-binary", path, "--format", "json",
+        ]) as? CondaCommand.InstallSubcommand)
+        XCTAssertEqual(install.vgBinary, path)
+        XCTAssertThrowsError(try CondaCommand.parseAsRoot(["install", "--pack", "read-mapping", "--vg-binary", path]))
+        XCTAssertThrowsError(try CondaCommand.parseAsRoot(["install", "vg", "--vg-binary", path]))
+    }
+
     func testVisibleCLIPacksOnlyIncludeRequiredAndActivePacks() {
         XCTAssertEqual(
             CondaCommand.visiblePacksForTesting().map(\.id),
             [
                 "lungfish-tools",
                 "read-mapping",
+                "pangenomics",
                 "full-length-mhc-genotyping",
                 "pcr-primer-design",
                 "variant-calling",

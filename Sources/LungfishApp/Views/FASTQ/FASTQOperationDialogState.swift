@@ -52,6 +52,8 @@ final class FASTQOperationDialogState {
     var projectBarcodeDefinitionCandidates: [URL]
     var pendingLaunchRequest: FASTQOperationLaunchRequest?
     var pendingMappingRequest: MappingRunPlan?
+    var pendingPangenomeRequest: PangenomeReadMapping?
+    var canWritePangenomeResult = true
     var pendingMSAAlignmentRequest: MSAAlignmentRunRequest?
     var pendingAssemblyRequest: AssemblyRunRequest?
     var pendingClassificationConfigs: [ClassificationConfig]
@@ -464,10 +466,12 @@ final class FASTQOperationDialogState {
             pendingLaunchRequest = nil
             embeddedClassifierCapture = nil
             pendingViralReconRequest = nil
+            pendingPangenomeRequest = nil
             embeddedRunTrigger += 1
             return
         }
 
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingMSAAlignmentRequest = nil
         pendingAssemblyRequest = nil
@@ -878,7 +882,7 @@ final class FASTQOperationDialogState {
             }
             return .ontGenotyping(request: request)
 
-        case .mafft, .minimap2, .bwaMem2, .bowtie2, .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage,
+        case .mafft, .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage,
              .rnaSeqQuant:
             return nil
         }
@@ -950,6 +954,7 @@ final class FASTQOperationDialogState {
     /// explicit user choice, not an inference from `request.pairedEnd`.
     func captureAssemblyRequest(_ request: AssemblyRunRequest, runMode: MultiBundleRunMode = .perBundle) {
         outputDirectoryURL = request.outputDirectory
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingMSAAlignmentRequest = nil
         pendingAssemblyRequest = request
@@ -970,6 +975,7 @@ final class FASTQOperationDialogState {
     func captureClassificationConfigs(_ configs: [ClassificationConfig]) {
         guard let first = configs.first else { return }
         setAuxiliaryInput(first.databasePath, for: .database)
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingMSAAlignmentRequest = nil
         pendingAssemblyRequest = nil
@@ -985,6 +991,7 @@ final class FASTQOperationDialogState {
     func captureEsVirituConfigs(_ configs: [EsVirituConfig]) {
         guard let first = configs.first else { return }
         setAuxiliaryInput(first.databasePath, for: .database)
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingMSAAlignmentRequest = nil
         pendingAssemblyRequest = nil
@@ -1001,6 +1008,7 @@ final class FASTQOperationDialogState {
         if let databasePath = config.kraken2DatabasePath {
             setAuxiliaryInput(databasePath, for: .database)
         }
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingMSAAlignmentRequest = nil
         pendingAssemblyRequest = nil
@@ -1015,6 +1023,7 @@ final class FASTQOperationDialogState {
 
     func captureViralReconRequest(_ request: ViralReconRunRequest) {
         pendingLaunchRequest = nil
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingMSAAlignmentRequest = nil
         pendingAssemblyRequest = nil
@@ -1112,7 +1121,7 @@ final class FASTQOperationDialogState {
              .orientReads, .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .mafft, .minimap2, .bwaMem2, .bowtie2,
              .ampliconDownsample,
-             .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant:
+             .bbmap, .giraffe, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant:
             return selectedToolID.requiredInputKinds
         }
     }
@@ -1219,39 +1228,6 @@ final class FASTQOperationDialogState {
 
     var inputDatasetDisplayName: String {
         isFASTAInputMode ? "FASTA" : "FASTQ"
-    }
-
-    static func toolIDs(for category: FASTQOperationCategoryID) -> [FASTQOperationToolID] {
-        switch category {
-        case .qcReporting:
-            return [.refreshQCSummary]
-        case .demultiplexing:
-            return [.demultiplexBarcodes, .ontFluidigmSampleSplit]
-        case .trimmingFiltering:
-            return [.fastpTrim, .qualityTrim, .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeLowComplexityReads, .removeDuplicates]
-        case .decontamination:
-            return [.removeHumanReads, .removeRibosomalRNA, .removeContaminants]
-        case .readProcessing:
-            return [.mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads, .correctSequencingErrors]
-        case .searchSubsetting:
-            return [.subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence]
-        case .alignment:
-            return [.mafft]
-        case .mapping:
-            return [.minimap2, .bwaMem2, .bowtie2, .bbmap]
-        case .variantCalling:
-            return [.viralRecon]
-        case .assembly:
-            return [.spades, .megahit, .skesa, .flye, .hifiasm]
-        case .clustering:
-            return [.savont, .pbaa]
-        case .classification:
-            return [.kraken2, .esViritu, .taxTriage]
-        case .genotyping:
-            return [.ontGenotyping]
-        case .rnaSeq:
-            return [.rnaSeqQuant]
-        }
     }
 
     private static func uniquedToolIDs(_ toolIDs: [FASTQOperationToolID]) -> [FASTQOperationToolID] {
@@ -1526,7 +1502,7 @@ final class FASTQOperationDialogState {
             }
             return nil
 
-        case .refreshQCSummary, .minimap2, .bwaMem2, .bowtie2, .bbmap, .viralRecon, .kraken2, .esViritu, .taxTriage, .removeHumanReads:
+        case .refreshQCSummary, .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .kraken2, .esViritu, .taxTriage, .removeHumanReads:
             return nil
         }
     }
@@ -1549,6 +1525,7 @@ final class FASTQOperationDialogState {
         // The run trigger is left alone: a sheet runs on any change of it, so only a Run click may change it (ASSEMBLY-SHEET-PICK-MAY-START-RUN).
         pendingLaunchRequest = nil
         pendingRNASeqQuantRequest = nil
+        pendingPangenomeRequest = nil
         pendingMappingRequest = nil
         pendingAssemblyRequest = nil
         pendingClassificationConfigs = []

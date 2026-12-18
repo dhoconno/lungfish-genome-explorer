@@ -1482,11 +1482,35 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
         XCTAssertEqual(state.outputMode, .groupedResult)
     }
 
-    func testMappingCategoryExposesAllV1Mappers() {
+    func testMappingCategoryExposesLinearAndGraphMappers() {
         XCTAssertEqual(
             FASTQOperationDialogState.toolIDs(for: .mapping),
-            [.minimap2, .bwaMem2, .bowtie2, .bbmap]
+            [.minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe]
         )
+    }
+
+    func testGiraffeStartsWithFASTQAndRequiresItsOwnGraphSettings() {
+        let state = FASTQOperationsDialogPresenter.makeState(
+            selectedInputURLs: [URL(fileURLWithPath: "/tmp/Study.lungfish/Reads/sample.fastq")],
+            initialCategory: .mapping,
+            initialToolID: .giraffe,
+            projectURL: URL(fileURLWithPath: "/tmp/Study.lungfish")
+        )
+        XCTAssertEqual(state.selectedToolID, .giraffe)
+        XCTAssertTrue(state.visibleToolIDs.contains(.giraffe))
+        XCTAssertNil(state.selectedToolID.mappingTool)
+        XCTAssertEqual(state.requiredInputKinds, [.fastqDataset])
+        XCTAssertFalse(state.showsOutputStrategyPicker)
+        XCTAssertFalse(state.isRunEnabled)
+        state.updateEmbeddedReadiness(true, for: .minimap2)
+        XCTAssertFalse(state.isRunEnabled)
+
+        let fasta = FASTQOperationDialogState(
+            initialCategory: .mapping,
+            selectedInputURLs: [URL(fileURLWithPath: "/tmp/reads.fasta")]
+        )
+        XCTAssertTrue(fasta.visibleToolIDs.contains(.minimap2))
+        XCTAssertFalse(fasta.visibleToolIDs.contains(.giraffe))
     }
 
     func testGenotypingDialogShowsBundledONTByDefaultAndHonorsExplicitLibraryDisable() throws {
@@ -1881,7 +1905,7 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
     }
 
     func testAllSharedMappingToolsUseGenericEmbeddedReadinessText() {
-        for toolID in [FASTQOperationToolID.minimap2, .bwaMem2, .bowtie2, .bbmap] {
+        for toolID in [FASTQOperationToolID.minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe] {
             XCTAssertEqual(
                 toolID.embeddedReadinessText,
                 "Complete the mapping settings to continue."
@@ -2293,7 +2317,7 @@ final class FASTQOperationDialogRoutingTests: XCTestCase {
 
     func testSpecialToolsUseEmbeddedConfigurationPresentation() {
         let embeddedTools: [FASTQOperationToolID] = [
-            .minimap2, .bwaMem2, .bowtie2, .bbmap,
+            .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe,
             .viralRecon,
             .spades, .megahit, .skesa, .flye, .hifiasm,
             .kraken2, .esViritu, .taxTriage,

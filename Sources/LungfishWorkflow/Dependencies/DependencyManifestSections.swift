@@ -118,7 +118,9 @@ public struct PackToolSpec: Sendable, Codable, Hashable, Identifiable {
     public let packID: String
     public let toolID: String
     public let environment: String
-    public let packageSpec: String
+    /// A local Apple Silicon build has a version pin and no conda package.
+    public let packageSpec: String?
+    public let localBinary: Bool?
     public let executables: [String]
     public let version: String
     public let license: String?
@@ -159,6 +161,7 @@ public struct PackToolSpec: Sendable, Codable, Hashable, Identifiable {
         self.toolID = toolID
         self.environment = environment
         self.packageSpec = packageSpec
+        self.localBinary = nil
         self.executables = executables
         self.version = version
         self.license = license
@@ -170,7 +173,7 @@ public struct PackToolSpec: Sendable, Codable, Hashable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case packID, toolID = "id", environment, packageSpec, executables, version, license, sourceUrl
-        case preserveExistingInstall
+        case preserveExistingInstall, localBinary
         case sourceBuild
         case pythonRuntime
     }
@@ -345,7 +348,7 @@ public extension ManagedToolLock {
     /// Every conda spec the manifest pins (managed tools + pack tools).
     var allCondaSpecs: [String] {
         tools.map(\.packageSpec) + packTools.flatMap {
-            $0.pythonRuntime?.basePackageSpecs ?? [$0.packageSpec]
+            $0.pythonRuntime?.basePackageSpecs ?? ($0.packageSpec.map { [$0] } ?? [])
         }
     }
 

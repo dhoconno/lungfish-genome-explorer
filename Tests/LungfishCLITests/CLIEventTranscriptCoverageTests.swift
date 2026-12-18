@@ -79,7 +79,7 @@ final class CLIEventTranscriptCoverageTests: XCTestCase {
         // LUNGFISH_RECAPTURE_CLI_EVENTS=1, lane A44 of Phase 2.10).
         "fetch genome",
         // `map` runs minimap2 and samtools from the golden storage (lane A46 of Phase 2.10).
-        "map",
+        "map", "map-pangenome",
         // `fastq ingest` runs clumpify from the managed bbtools environment, so a unit test cannot
         // capture its transcripts in process (lane A47 of Phase 2.10).
         "fastq ingest",

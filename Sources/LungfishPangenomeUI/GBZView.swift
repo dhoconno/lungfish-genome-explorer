@@ -140,7 +140,17 @@ private struct GBZHost: View {
         })
     }
 
-    @ViewBuilder private var inspector: some View {
+    private var inspector: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if model.loaded, model.loadError == nil {
+                GBZLocalSharingView(model: model)
+                Divider()
+            }
+            selectedItem
+        }
+    }
+
+    @ViewBuilder private var selectedItem: some View {
         let session = model.cohort
         if session.comparing, let id = session.selectedID,
            !model.genes.showsPaths, showingTransit, model.loadError == nil,
@@ -223,8 +233,8 @@ private struct GBZHost: View {
                 }
                 if !narrow { Text("Go to").font(detail); positionSearch }
                 if model.genes.project != nil {
-                    if narrow { GBZGeneMenu(model: model, genes: model.genes).labelStyle(.iconOnly) }
-                    else { GBZGeneMenu(model: model, genes: model.genes) }
+                    if narrow { GBZGeneMenu(reference: model.track.reference, genes: model.genes).labelStyle(.iconOnly) }
+                    else { GBZGeneMenu(reference: model.track.reference, genes: model.genes) }
                 }
                 Spacer(minLength: 0)
                 if !narrow { detailControls }
@@ -308,10 +318,11 @@ private struct GBZTrackSearch: Hashable, Sendable {
 }
 
 @MainActor
-private struct GBZTrackPicker: View {
+struct GBZTrackPicker: View {
     let model: GBZState
     @Binding var picking: Bool
     @State var reference: String
+    var onChoose: ((PanGBZ.Track) -> Void)? = nil
     @State private var text = ""
     @State private var tracks = [PanGBZ.Track]()
     @State private var loaded: GBZTrackSearch?
@@ -336,7 +347,8 @@ private struct GBZTrackPicker: View {
                 List(tracks.prefix(100), id: \.self) { track in
                     Button {
                         let position = track == model.track ? model.position : track.first
-                        model.open(track, at: position, span: model.span)
+                        if let onChoose { onChoose(track) }
+                        else { model.open(track, at: position, span: model.span) }
                         picking = false
                     } label: {
                         HStack {

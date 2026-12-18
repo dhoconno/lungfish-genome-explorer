@@ -155,8 +155,8 @@ final class GBZState {
         return page.ruler.visits.contains { $0.step == selection.stepIndex && $0.bases.contains(position) }
     }
 
-    init(_ archive: PanGBZ, project: URL? = nil) {
-        genes = GBZGenes(project: project)
+    init(_ archive: PanGBZ, project: URL? = nil, bundle: GBZAnnotationBundle? = nil) {
+        genes = GBZGenes(project: project, bundle: bundle)
         self.archive = archive
         track = archive.suggestedTrack
         position = archive.suggestedPosition

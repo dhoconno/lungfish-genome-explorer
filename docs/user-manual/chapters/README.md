@@ -21,6 +21,8 @@ chapters/
 ├── 08-workflows/
 ├── 09-genotyping/
 ├── 10-primer-design/             # Primer Design, chapters 01 to 05
+├── 11-rna-seq/
+├── 12-pangenomes/                # Compare, follow paths, find features and explore other formats
 └── appendices/                   # Part III, reference material,
                                   # including primer-design-settings.md
 ```

@@ -1,0 +1,6 @@
+id: gfatools-fasta
+tool: gfatools
+tier: light
+runner: conda
+call: CondaManager.runTool(name: gfatools, environment: gfatools)
+compares: argv, exit, stdout

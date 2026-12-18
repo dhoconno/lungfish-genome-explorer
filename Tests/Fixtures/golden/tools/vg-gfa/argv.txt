@@ -1,0 +1,5 @@
+<STORAGE_ROOT>/conda/envs/vg/bin/vg
+convert
+-g
+-f
+<SCRATCH>/in/graph.gfa

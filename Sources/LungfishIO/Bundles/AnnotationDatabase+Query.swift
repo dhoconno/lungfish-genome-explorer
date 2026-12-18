@@ -183,6 +183,7 @@ extension AnnotationDatabase {
         nameFilter: String = "",
         types: Set<String> = [],
         chromosome: String? = nil,
+        exactChromosome: Bool = false,
         regionStart: Int? = nil,
         regionEnd: Int? = nil,
         strand: String? = nil,
@@ -205,7 +206,7 @@ extension AnnotationDatabase {
         let queryParts = annotationTableQueryParts(
             nameFilter: nameFilter, types: types, chromosome: chromosome,
             regionStart: regionStart, regionEnd: regionEnd, strand: strand,
-            columnFilters: columnFilters
+            columnFilters: columnFilters, exactChromosome: exactChromosome
         )
         var conditions = queryParts.conditions
         if allowedChromosomes != nil {
@@ -399,7 +400,8 @@ extension AnnotationDatabase {
         regionStart: Int?,
         regionEnd: Int?,
         strand: String?,
-        columnFilters: [ColumnFilterClause]
+        columnFilters: [ColumnFilterClause],
+        exactChromosome: Bool = false
     ) -> (conditions: [String], bindings: [String]) {
         var conditions: [String] = []
         var bindings: [String] = []
@@ -418,7 +420,8 @@ extension AnnotationDatabase {
             }
         }
         if let chromosome, !chromosome.isEmpty {
-            conditions.append("chromosome = ? COLLATE NOCASE")
+            // Match a resolved contig exactly so SQLite can use the coordinate index.
+            conditions.append(exactChromosome ? "chromosome = ? COLLATE BINARY" : "chromosome = ? COLLATE NOCASE")
             bindings.append(chromosome)
         }
         if let regionStart {

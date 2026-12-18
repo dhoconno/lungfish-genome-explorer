@@ -75,8 +75,10 @@ package enum PangenomeBundle {
         let source: Facts
 
         let indexSHA256: String?
+        let annotationIndexSHA256: String?
 
-        init(_ document: PanDocument, origin: Origin, indexSHA256: String?) {
+        init(_ document: PanDocument, origin: Origin, indexSHA256: String?, annotationIndexSHA256: String?) {
+            self.annotationIndexSHA256 = annotationIndexSHA256
             self.indexSHA256 = indexSHA256
             if case .gbz = document.content { version = 3 }
             else { version = indexSHA256 == nil ? 1 : 2 }
@@ -102,6 +104,84 @@ package enum PangenomeBundle {
         return isRegular(manifestName, in: directory) && isRegular(dataName, in: directory)
     }
 
+    /// Candidates for the Mapping reference picker. Inspect the small manifests and
+    /// file sizes here. Opening and verifying the selected archive belongs to the run.
+    package static func indexedGBZs(in project: URL) throws -> [URL] {
+        try Task.checkCancellation()
+        guard validPath(project), ProjectRootTest.isProjectRoot(project) else {
+            throw PanError("Open a Lungfish project to choose a pangenome.")
+        }
+        let root = try openFolder(project)
+        defer { Darwin.close(root) }
+        guard isRegular(ProjectRootTest.metadataFileName, in: root) else {
+            throw PanError("The project metadata is missing or unreadable.")
+        }
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let imports = Darwin.openat(root, "Imports", flags)
+        guard imports >= 0 else {
+            if errno == ENOENT { return [] }
+            throw PanError("Imports must be a readable project folder without symbolic links.")
+        }
+
+        var candidates = [URL]()
+        // The stream takes ownership of the directory descriptor. Open each
+        // child relative to it, never following a link even during a rename.
+        func scan(_ directory: Int32, at folder: URL) throws {
+            guard let stream = Darwin.fdopendir(directory) else {
+                let error = failure()
+                Darwin.close(directory)
+                throw error
+            }
+            defer { Darwin.closedir(stream) }
+            while true {
+                try Task.checkCancellation()
+                errno = 0
+                guard let entry = Darwin.readdir(stream) else {
+                    if errno != 0 { throw failure() }
+                    break
+                }
+                let length = Int(entry.pointee.d_namlen)
+                let name = withUnsafeBytes(of: entry.pointee.d_name) {
+                    String(bytes: $0.prefix(length), encoding: .utf8)
+                }
+                guard let name, !name.hasPrefix(".") else { continue }
+                let url = folder.appendingPathComponent(name, isDirectory: true)
+                let isBundle = url.pathExtension.lowercased() == suffix
+                guard isBundle || BundleKindRegistry.descriptor(forLowercasedExtensionOf: url) == nil else { continue }
+                let child = Darwin.openat(directory, name, flags)
+                guard child >= 0 else { continue }
+                if isBundle {
+                    defer { Darwin.close(child) }
+                    if isIndexedGBZ(child, at: url) { candidates.append(url) }
+                } else {
+                    try scan(child, at: url)
+                }
+            }
+        }
+        try scan(imports, at: project.appendingPathComponent("Imports", isDirectory: true))
+        return candidates.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    private static func isIndexedGBZ(_ directory: Int32, at bundle: URL) -> Bool {
+        guard let manifest = try? readManifest(directory, at: bundle),
+              manifest.version == 3, manifest.source.type == .gbz,
+              manifest.indexSHA256?.count == 64, manifest.source.sourceBytes > 0 else { return false }
+        var data = stat(), index = stat()
+        return Darwin.fstatat(directory, dataName, &data, AT_SYMLINK_NOFOLLOW) == 0
+            && data.st_mode & S_IFMT == S_IFREG && data.st_size == manifest.source.sourceBytes
+            && Darwin.fstatat(directory, "loci.json", &index, AT_SYMLINK_NOFOLLOW) == 0
+            && index.st_mode & S_IFMT == S_IFREG && index.st_size > 0 && index.st_size <= 96 << 20
+    }
+
+    private static func readManifest(_ directory: Int32, at bundle: URL) throws -> Manifest {
+        let bytes = try NoFollowFileSystem.readRegularFile(
+            named: manifestName, inDirectory: directory, displayPath: bundle.path
+        )
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(Manifest.self, from: bytes)
+    }
+
     /// External bundles can be inspected before copying them into a project.
     /// The source hash covers the original data, independent of view state.
     package static func read(_ bundle: URL) throws -> PanDocument {
@@ -113,12 +193,7 @@ package enum PangenomeBundle {
         defer { Darwin.close(directory) }
         let manifest: Manifest
         do {
-            let bytes = try NoFollowFileSystem.readRegularFile(
-                named: manifestName, inDirectory: directory, displayPath: bundle.path
-            )
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            manifest = try decoder.decode(Manifest.self, from: bytes)
+            manifest = try readManifest(directory, at: bundle)
         } catch {
             throw PanError("Missing or unreadable pangenome manifest. Import the original source again.")
         }
@@ -174,7 +249,8 @@ package enum PangenomeBundle {
     /// A competing publisher may win the name and cause a retry with another destination.
     package static func importFile(
         _ source: URL, into project: URL,
-        beforePublish: ((_ staging: URL, _ destination: URL, _ document: PanDocument) throws -> Void)?
+        beforePublish: ((_ staging: URL, _ destination: URL, _ document: PanDocument,
+                         _ annotations: [AnnotationMember]) throws -> Void)?
     ) throws -> URL {
         try Task.checkCancellation()
         guard validPath(project), ProjectRootTest.isProjectRoot(project), validPath(source) else {
@@ -244,6 +320,7 @@ package enum PangenomeBundle {
             Darwin.close(stage)
         }
         let document: PanDocument
+        var annotations: PanBundleAnnotations.Staged?
         if let prepared {
             if case .cohort(let cohort) = prepared.content {
                 document = try PanCohort.stage(input: cohort.file, at: stage, original: prepared.location,
@@ -251,6 +328,8 @@ package enum PangenomeBundle {
             } else if case .gbz(let archive) = prepared.content {
                 document = try PanGBZ.stage(input: archive.file, at: stage, original: prepared.location,
                                             name: prepared.sourceName, prior: archive)
+                annotations = try PanBundleAnnotations.stage(from: source, into: stage,
+                                                             graph: archive, digest: document.digest)
             } else { document = prepared }
         } else {
             let file = try PanCohort.open(item, in: parent)
@@ -281,7 +360,8 @@ package enum PangenomeBundle {
             try store.create(snapshot, named: dataName, inOpenDirectory: stage, displayedAt: hidden)
         }
         try Task.checkCancellation()
-        let manifest = try encoder.encode(Manifest(document, origin: origin, indexSHA256: indexHash))
+        let manifest = try encoder.encode(Manifest(document, origin: origin, indexSHA256: indexHash,
+                                                   annotationIndexSHA256: annotations?.catalogSHA256))
         try store.create(manifest, named: manifestName, inOpenDirectory: stage, displayedAt: hidden)
 
         let stem = filenameStem(source)
@@ -293,7 +373,7 @@ package enum PangenomeBundle {
                 var info = stat()
                 if Darwin.fstatat(destination, leaf, &info, AT_SYMLINK_NOFOLLOW) == 0 { continue }
                 guard errno == ENOENT else { throw failure() }
-                try beforePublish(hidden, result, document)
+                try beforePublish(hidden, result, document, annotations?.members ?? [])
                 try Task.checkCancellation()
             }
             let status = name.withCString { from in

@@ -4556,8 +4556,10 @@ features:
     entry_points:
       - "File > Import Pangenome…"
       - "CLI: lungfish-cli import pangenome"
-    inputs: [gbz, gfa, gfa.gz, gfa.bgz, rtab, vcf, vcf.gz, vcf.bgz, msvcf, msvcf.gz, msvcf.bgz, lungfishpan]
-    outputs: [lungfishpan, fasta, tsv, svg, rtab]
+      - "Tools > Mapping > Map Reads to Pangenome…"
+      - "CLI: lungfish-cli map-pangenome"
+    inputs: [gbz, gfa, gfa.gz, gfa.bgz, rtab, vcf, vcf.gz, vcf.bgz, msvcf, msvcf.gz, msvcf.bgz, lungfishpan, fastq, fastq.gz, lungfishfastq]
+    outputs: [lungfishpan, fasta, tsv, svg, rtab, gaf, json]
     viewport_class: none
     sources:
       - Sources/LungfishApp/App/MainMenu.swift
@@ -4570,6 +4572,21 @@ features:
       - Sources/LungfishCLI/Commands/ImportCommand+Pangenome.swift
       - Sources/LungfishWorkflow/Ingestion/PangenomeImport.swift
       - Sources/LungfishPangenomeUI/PangenomeWorkspace.swift
+      - Sources/LungfishCLI/Commands/MapPangenomeCommand.swift
+      - Sources/LungfishWorkflow/Mapping/PangenomeReadMapping.swift
+      - Sources/LungfishWorkflow/Mapping/PanGiraffeIndex.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanReadEvidence.swift
+      - Sources/LungfishApp/App/AppDelegate+PangenomeMapping.swift
+      - Sources/LungfishApp/Views/FASTQ/PangenomeMappingPane.swift
+      - Sources/LungfishPangenomeUI/PanReadMappingView.swift
+      - Sources/LungfishWorkflow/Mapping/PangenomeReadMapping+Receipt.swift
+      - Sources/LungfishPangenomeUI/PanReadMappingCatalog.swift
+      - Sources/LungfishPangenomeUI/PanReadMappingInspector.swift
+      - Sources/LungfishPangenomeUI/PanPileupViewer.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanPileupIndex.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanPileupStorage.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanPileupWriter.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanPileupProjection.swift
       - Sources/LungfishPangenomeUI/PanExport.swift
       - Sources/LungfishIO/Formats/Pangenome/GBZGraph.swift
       - Sources/LungfishIO/Formats/Pangenome/GBZRecords.swift
@@ -4583,6 +4600,8 @@ features:
       - Sources/LungfishPangenomeUI/PangenomeAnnotations.swift
       - Sources/LungfishPangenomeUI/GBZGenePaths.swift
       - Sources/LungfishPangenomeUI/GBZGenes.swift
+      - Sources/LungfishPangenomeUI/GBZAnnotationIntegrity.swift
+      - Sources/LungfishPangenomeUI/GBZGeneLane.swift
       - Sources/LungfishPangenomeUI/GBZPanSurface.swift
       - Sources/LungfishPangenomeUI/GBZOverview.swift
       - Sources/LungfishPangenomeUI/GBZRegion.swift
@@ -4617,6 +4636,7 @@ features:
       - Sources/LungfishPangenomeUI/PangenomeGraphView.swift
       - Sources/LungfishPangenomeUI/FamilyMatrixView.swift
       - Sources/LungfishIO/Formats/Pangenome/PangenomeBundle.swift
+      - Sources/LungfishIO/Formats/Pangenome/PanBundleAnnotations.swift
       - Sources/LungfishIO/Formats/Pangenome/PanViewState.swift
       - Sources/LungfishIO/Formats/Pangenome/PanDocument.swift
       - Sources/LungfishIO/Formats/Pangenome/GeneMatrix.swift
@@ -4624,9 +4644,15 @@ features:
     module: [LungfishApp, LungfishIO, LungfishPangenomeUI, LungfishCLI, LungfishWorkflow]
     cli:
       - lungfish-cli import pangenome
+      - lungfish-cli map-pangenome
     operation_type: ingestion
     provenance: .lungfish-provenance.json
     tests:
+      - Tests/LungfishWorkflowTests/PangenomeReadMappingTests.swift
+      - Tests/LungfishIOTests/PanReadEvidenceTests.swift
+      - Tests/LungfishIOTests/PanBundleAnnotationsTests.swift
+      - Tests/LungfishIOTests/PanPileupIndexTests.swift
+      - Tests/LungfishPangenomeUITests/PanReadEvidenceDisplayTests.swift
       - Tests/LungfishAppTests/PangenomeRouteTests.swift
       - Tests/LungfishCLITests/ImportPangenomeCommandTests.swift
       - Tests/LungfishWorkflowTests/Ingestion/PangenomeImportTests.swift

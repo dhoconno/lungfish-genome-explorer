@@ -31,6 +31,14 @@ final class DependencyPlannerTests: XCTestCase {
         .init(packageSpec: spec, packID: "lungfish-tools", installedAt: Date(), state: .installed)
     }
 
+    func testPangenomicsNeverReconcilesTheLocalVGBuildThroughConda() {
+        let plan = DependencyPlanner.plan(inputs(.bundled, envs: ["vg": []], packs: ["pangenomics"]))
+        XCTAssertEqual(plan.installEnvironments.filter { $0.packID == "pangenomics" }.map(\.environment),
+                       ["gfatools", "minigraph", "odgi"])
+        XCTAssertFalse(plan.reinstallEnvironments.contains { $0.environment == "vg" })
+        XCTAssertFalse(plan.removeEnvironments.contains("vg"))
+    }
+
     func testFreshInstallPlansRequiredToolsOnly() {
         let plan = DependencyPlanner.plan(inputs(manifest()))
         XCTAssertEqual(plan.installEnvironments.map(\.environment), ["samtools"])

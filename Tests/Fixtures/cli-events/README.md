@@ -219,3 +219,5 @@ The other `.result` schemas have no file here. The test names each one with its 
 ## Shapes no run produced
 
 No command writes an `output` event today, and none sets `detail` on a `failed` event. The compatibility tests cover those shapes with lines written in the test file, and they say so there.
+
+The map-pangenome transcripts come from a local Pangenomics pack with vg 1.79.0, the manual's Practice.gbz and examples.fastq, and two threads. The successful run built its index. Adding --paired with just that one file produced the refusal. The project parent was normalized to /work.

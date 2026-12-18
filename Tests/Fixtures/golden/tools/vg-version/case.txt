@@ -1,0 +1,6 @@
+id: vg-version
+tool: vg
+tier: light
+runner: nativeProcess
+call: NativeToolRunner.runProcess(envs/vg/bin/vg)
+compares: argv, exit, stdout, stderr

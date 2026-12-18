@@ -74,6 +74,7 @@ Project-level commands.
 | Open Project Folder… | Cmd-O | Standard macOS |
 | Close | Cmd-W | Standard macOS |
 | Import Center… | Cmd-Shift-I | LGE's own |
+| Import Pangenome… | Cmd-Opt-Shift-P | LGE's own |
 
 **Import Center…** opens the window for bringing files into the project you have open. The File menu explains the absence of Save in its own words under **About Saving…**, which has no shortcut of its own. The menu's other items, **Open Recent**, the **Search Online Databases** submenu with **Search NCBI…**, **Search SRA…**, and **Search Pathoplexus…**, the **Export** submenu with its eight export commands and its **Provenance** submenu, and **Manage Project Storage…**, have no shortcuts. **12S Result…** in the Export submenu opens the format list for the 12S amplicon result in front, the same list the result window's Export button offers.
 
@@ -270,6 +271,17 @@ This row works whenever LGE is the front application.
 
 Press Command, Shift, and the slash key together, which is what a question mark takes on a US keyboard. The other Help items open documents rather than commands and carry no shortcuts. They are **Getting Started**, **Demo Projects…**, **VCF Variants Guide**, **AI Assistant Guide**, **Documentation**, **Release Notes**, and **Report an Issue…**. **Demo Projects…** opens the list of downloadable practice projects that [Demo projects](../01-foundations/06-the-lungfish-project.md#demo-projects) describes.
 
+## Inside Pangenome Explorer
+
+In [Compare](../12-pangenomes/01-first-comparison.md), select a block first. In [Graph details](../12-pangenomes/02-reading-paths.md), follow an example before stepping through it.
+
+| Action | Shortcut |
+|---|---|
+| Previous or next comparison block | Left or Right |
+| Previous or next haplotype row | Up or Down |
+| Previous or next graph step | Cmd-Opt-Left or Cmd-Opt-Right |
+| Show the annotation drawer with a linked reference | Ctrl-Cmd-B |
+
 ## Inside the sequence viewport
 
 Click into the sequence display itself before pressing any of these, because they reach the display only while it has focus.
@@ -451,6 +463,7 @@ Sorted by the final key, letters and numbers first in alphabetical order with De
 | Cmd-Shift-O | Genotype Sample, Sample Detail… | Selection menu, genotype result window |
 | Cmd-Opt-P | Genotype Call, Mark False Positive | Selection menu, genotype comparison matrix |
 | Cmd-Shift-P | Show Operations Panel | Operations menu |
+| Cmd-Opt-Shift-P | Import Pangenome… | File menu |
 | Cmd-Q | Quit Lungfish Genome Explorer | Application menu |
 | Cmd-R | Genotype Sample, Mark Sample Reviewed | Selection menu, genotype result window |
 | Cmd-Opt-R | Genotype Call, Clear Review | Selection menu, genotype comparison matrix |

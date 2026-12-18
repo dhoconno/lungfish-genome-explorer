@@ -35,23 +35,43 @@ struct GBZCohortLabels: Sendable {
     let summaries: [String: Consensus]
     let byReference: [String: [Label]]
 
+    struct Sources: Equatable, Sendable {
+        let active: GBZGeneSource?
+        let available: [GBZGeneSource]
+        let bundle: GBZAnnotationBundle?
+        let revision: UUID
+
+        @MainActor init(_ genes: GBZGenes) {
+            active = genes.source
+            available = genes.sources
+            bundle = genes.bundle
+            revision = genes.refreshID
+        }
+    }
+
     @concurrent static func load(
-        sources: [GBZGeneSource], tracks: [PanGBZ.Track], feature: GBZGeneHit
+        sources: Sources, tracks: [PanGBZ.Track], feature: GBZGeneHit
     ) async throws -> Self {
         try Task.checkCancellation()
         let match = Match(feature)
         var summaries = [String: Consensus]()
         let keys = feature.qualifiers.keys.filter { $0.hasPrefix("inferred_") && $0.hasSuffix("_groups") }
         var result = [String: [Label]]()
-        for (reference, sequences) in Dictionary(grouping: tracks, by: \.reference) {
+        let guides = Dictionary(grouping: tracks, by: \.reference)
+        var resolved = try PangenomeAnnotations.comparisonSources(
+            bundle: sources.bundle, active: sources.active, available: sources.available, references: Set(guides.keys))
+        if let active = sources.active, !active.isEmbedded,
+           PangenomeAnnotations.matches(source: active, reference: feature.track.reference) {
+            resolved[feature.track.reference] = active
+        }
+        for (reference, sequences) in guides {
             try Task.checkCancellation()
-            let candidates = sources.filter { PangenomeAnnotations.matches(source: $0, reference: reference) }
-            guard candidates.count == 1, let source = candidates.first else { continue }
+            guard let source = resolved[reference] else { continue }
             do {
-                let index = try await PangenomeAnnotations.index(source: source, tracks: sequences, confirmed: false)
-                let databases = index.databases.filter { feature.trackID == nil || $0.trackId == feature.trackID }
-                guard databases.count == 1, let database = databases.first?.db else { continue }
-                result[reference] = try match.read(database, tracks: index.tracks)
+                let index = try await PangenomeAnnotations.index(
+                    source: source, tracks: sequences, confirmed: false, onlyTrackID: feature.trackID)
+                guard index.databases.count == 1, let database = index.databases.first?.db else { continue }
+                result[reference] = try match.read(database, index: index)
                 if match.gene, keys.count == 1, let key = keys.first {
                     summaries[reference] = try match.summary(database, tracks: index.tracks, key: key)
                 }
@@ -128,7 +148,8 @@ private extension GBZCohortLabels {
             return summary
         }
 
-        func read(_ db: AnnotationDatabase, tracks: [String: PanGBZ.Track]) throws -> [Label]? {
+        func read(_ db: AnnotationDatabase, index: GBZFeatureIndex) throws -> [Label]? {
+            let tracks = index.tracks
             guard valid(type), valid(name) || (!gene && valid(id)) else { return nil }
             db.installExportQueryTimeout(seconds: 8, cancelCheck: { Task.isCancelled })
             defer { db.removeExportQueryTimeout() }
@@ -140,14 +161,15 @@ private extension GBZCohortLabels {
                 for (offset, row) in rows.enumerated() {
                     if offset.isMultiple(of: 64) { try Task.checkCancellation() }
                     guard row.type == type, let track = tracks[row.chromosome],
-                          row.start >= track.first - 1, row.end > row.start, row.end <= track.last else { continue }
+                          let range = index.guideRange(chromosome: row.chromosome, start: row.start, end: row.end)
+                    else { continue }
                     if !gene, row.name != name, row.name != id {
                         guard valid(id), let raw = row.attributes, raw.contains(id) || raw.contains("%") else { continue }
                     }
                     let attributes = row.attributes.map(AnnotationDatabase.parseAttributes) ?? [:]
                     let (label, identifier) = PangenomeAnnotations.identity(row, attributes: attributes)
                     guard let related = relationship(label, id: identifier) else { continue }
-                    let locus = Locus(contig: track.contig, range: (row.start + 1)...row.end,
+                    let locus = Locus(contig: track.contig, range: range,
                                       name: label, related: related)
                     var hints = Set<String>()
                     // parseAttributes has already decoded percent escapes once.

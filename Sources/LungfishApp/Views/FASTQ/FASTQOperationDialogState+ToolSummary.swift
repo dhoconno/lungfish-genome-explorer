@@ -88,6 +88,8 @@ extension FASTQOperationDialogState {
             return "Configure Bowtie2 short-read mapping against a reference sequence."
         case .bbmap:
             return "Configure BBMap reference-guided mapping against a reference sequence."
+        case .giraffe:
+            return "Map reads to the entire pangenome with vg Giraffe and see which chromosome copies match each alignment."
         case .viralRecon:
             return "Configure SARS-CoV-2 viral consensus and variant analysis."
         case .spades:

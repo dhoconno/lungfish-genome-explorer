@@ -482,8 +482,8 @@ final class PluginManagerViewModel {
     }
 
     /// Installs or reinstalls a plugin pack through the shared status service.
-    func installPack(_ pack: PluginPack, reinstall: Bool = false) {
-        startPluginPackOperation(pack: pack, reinstall: reinstall) { operationID in
+    func installPack(_ pack: PluginPack, reinstall: Bool = false, vgBinary: URL? = nil) {
+        startPluginPackOperation(pack: pack, reinstall: reinstall, vgBinary: vgBinary) { operationID in
             installingPacks.insert(pack.id)
             packProgressMessage[pack.id] = reinstall ? "Reinstalling..." : "Installing..."
 
@@ -495,7 +495,7 @@ final class PluginManagerViewModel {
                 }
 
                 do {
-                    try await installPackThroughRoute(pack: pack, reinstall: reinstall, operationID: operationID, provider: packStatusProvider)
+                    try await installPackThroughRoute(pack: pack, reinstall: reinstall, vgBinary: vgBinary, operationID: operationID, provider: packStatusProvider)
                     let finalStatus = await packStatusProvider.status(for: pack)
                     recordPluginPackStatus(finalStatus, operationID: operationID)
                     completePluginPackOperation(pack: pack, status: finalStatus, operationID: operationID)
@@ -525,8 +525,8 @@ final class PluginManagerViewModel {
 
     /// Registers the pack row, writes its opening log lines, and calls `launch`
     /// with the operation ID only when the row started.
-    private func startPluginPackOperation(pack: PluginPack, reinstall: Bool, launch: (UUID) -> Void) {
-        Self.beginPluginPackOperation(pack: pack, reinstall: reinstall, reporter: operationCenter) { operationID in
+    private func startPluginPackOperation(pack: PluginPack, reinstall: Bool, vgBinary: URL?, launch: (UUID) -> Void) {
+        Self.beginPluginPackOperation(pack: pack, reinstall: reinstall, vgBinary: vgBinary, reporter: operationCenter) { operationID in
             operationCenter.log(
                 id: operationID,
                 level: .info,

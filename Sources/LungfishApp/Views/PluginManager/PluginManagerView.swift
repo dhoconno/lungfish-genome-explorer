@@ -488,10 +488,7 @@ private struct PacksTabView: View {
                                             offlineGuidance: viewModel.offlinePackCommandGuidance(for: status.pack),
                                             isDependencyReconciliationRunning: viewModel.isDependencyReconciliationRunning,
                                             onInstallAll: {
-                                                viewModel.installPack(
-                                                    status.pack,
-                                                    reinstall: status.shouldReinstall
-                                                )
+                                                viewModel.installFromCard(status)
                                             },
                                             onRemoveAll: {
                                                 viewModel.removePack(status.pack)
@@ -577,7 +574,7 @@ struct PackCardPresentation: Equatable {
             let title = status.shouldReinstall
                 ? "Reinstall"
                 : (status.pack.isRequiredBeforeLaunch ? "Install" : "Install All")
-            primaryAction = .install(title: title)
+            primaryAction = .install(title: status.needsLocalVG ? "Choose vg…" : title)
         }
     }
 }
@@ -608,9 +605,7 @@ private struct PackCard: View {
     }
 
     /// How many of this pack's tools are ready to use.
-    private var installedCount: Int {
-        presentation.installedCount
-    }
+    private var installedCount: Int { presentation.installedCount }
 
     /// Whether this pack is currently ready to use.
     private var isReady: Bool {
@@ -637,9 +632,10 @@ private struct PackCard: View {
                         }
                     }
 
-                    Text(pack.description)
-                        .font(.callout)
-                        .foregroundStyle(Color.lungfishSecondaryText)
+                    Text(pack.description).font(.callout).foregroundStyle(Color.lungfishSecondaryText)
+                    if status.needsLocalVG, let recipe = URL(string: "https://github.com/dhoconno/lungfish-genome-explorer/tree/main/scripts/pangenomics/vg-native") {
+                        Link("How to get vg", destination: recipe).font(.callout)
+                    }
                 }
 
                 Spacer()
@@ -740,37 +736,7 @@ private struct PackCard: View {
             Divider()
                 .padding(.leading, 14)
 
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "externaldrive")
-                    .font(.caption)
-                    .foregroundStyle(Color.lungfishSecondaryText)
-                    .frame(width: 14, height: 14)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(offlineGuidance.exportCommand)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(Color.lungfishSecondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Text(offlineGuidance.installCommand)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(Color.lungfishSecondaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Spacer(minLength: 8)
-
-                Button("Copy") {
-                    onCopyOfflineCommands()
-                }
-                .controlSize(.mini)
-                .help("Copy offline export and install commands")
-                .accessibilityIdentifier(PluginManagerAccessibilityID.packCopyOfflineCommandsButton(pack.id))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            PackInstallGuidance(pack: pack, offlineGuidance: offlineGuidance, onCopyOfflineCommands: onCopyOfflineCommands)
         }
         .background(Color.lungfishCardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 10))

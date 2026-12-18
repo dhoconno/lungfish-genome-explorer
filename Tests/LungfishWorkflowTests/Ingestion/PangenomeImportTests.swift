@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import LungfishCore
 import LungfishIO
 import LungfishTestSupport
 @testable import LungfishWorkflow
@@ -84,6 +85,70 @@ final class PangenomeImportTests: XCTestCase {
         let migrated = try PangenomeImport.run(source: portable, project: root)
         try verify(try XCTUnwrap(receipt(migrated).steps.first).inputs, match: [portable])
         XCTAssertEqual(try PangenomeBundle.read(migrated).source, data)
+    }
+
+    func testAnnotatedGBZRecordsOnlyCopiedAnnotationInputsAndOutputs() throws {
+        let area = try TestTempDirectory.make()
+        defer { TestTempDirectory.cleanup(area) }
+        let root = try project(in: area)
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("LungfishIOTests/Resources/Pangenome/vg-fragments.gbz")
+        let original = try PangenomeImport.run(source: fixture, project: root)
+        let folder = original.appendingPathComponent("Annotations")
+        let guide = folder.appendingPathComponent("Guide.lungfishref")
+        let path = "annotations/models.db"
+        let database = guide.appendingPathComponent(path)
+        let fm = FileManager.default
+        try fm.createDirectory(at: database.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let bed = area.appendingPathComponent("example.bed")
+        try Data("toy\t10\t17\tExample\t0\t+\n".utf8).write(to: bed)
+        let count = try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: database)
+        let chromosome = ChromosomeInfo(name: "toy", length: 100, offset: 0, lineBases: 60, lineWidth: 61)
+        let manifest = BundleManifest(
+            formatVersion: "1.0", name: "Guide", identifier: "org.lungfish.example",
+            source: SourceInfo(organism: "Test", assembly: "ref"),
+            genome: GenomeInfo(path: "", indexPath: "", totalLength: 100, chromosomes: [chromosome]),
+            annotations: [AnnotationTrackInfo(
+                id: "models", name: "Models", path: path, databasePath: path, annotationType: .custom,
+                featureCount: count, source: "Test")])
+        try manifest.save(to: guide)
+        let track = ["id": "models", "path": path, "sha256": try ProvenanceFileHasher.sha256(of: database)]
+        let entry: [String: Any] = [
+            "assembly": "ref", "manifest": "Guide.lungfishref/manifest.json", "tracks": [track],
+            "manifestSHA256": try ProvenanceFileHasher.sha256(of: guide.appendingPathComponent("manifest.json"))
+        ]
+        let catalog: [String: Any] = [
+            "schemaVersion": 1, "graphSHA256": try PangenomeBundle.read(original).digest, "assemblies": [entry]
+        ]
+        try JSONSerialization.data(withJSONObject: catalog).write(to: folder.appendingPathComponent("index.json"))
+        try fm.copyItem(at: database, to: guide.appendingPathComponent("annotations/unlisted.db"))
+
+        // Reimport alongside the source to exercise the numbered destination.
+        let copy = try PangenomeImport.run(source: original, project: root)
+        XCTAssertNotEqual(original, copy)
+        let record = try receipt(copy)
+        let step = try XCTUnwrap(record.steps.first)
+        let names = ["Annotations/index.json", "Annotations/Guide.lungfishref/manifest.json",
+                     "Annotations/Guide.lungfishref/annotations/models.db"]
+        func verifyMembers(_ files: [ProvenanceFileDescriptor], in bundle: URL) throws {
+            let annotations = files.filter { $0.path.contains("/Annotations/") }
+            XCTAssertEqual(annotations.count, names.count)
+            for name in names {
+                let descriptor = try XCTUnwrap(annotations.first {
+                    $0.path.hasSuffix("/" + bundle.lastPathComponent + "/" + name)
+                })
+                let file = bundle.appendingPathComponent(name)
+                XCTAssertEqual(descriptor.fileSize, try ProvenanceFileHasher.fileSize(of: file))
+                XCTAssertEqual(descriptor.checksumSHA256, try ProvenanceFileHasher.sha256(of: file))
+            }
+        }
+        try verifyMembers(record.files.filter { $0.role == .input }, in: original)
+        try verifyMembers(step.inputs, in: original)
+        try verifyMembers(record.outputs, in: copy)
+        try verifyMembers(step.outputs, in: copy)
+        XCTAssertFalse(fm.fileExists(atPath: copy.appendingPathComponent(
+            "Annotations/Guide.lungfishref/annotations/unlisted.db").path))
     }
 
     func testReceiptFailureRemovesStagingAndLeavesEarlierImportIntact() throws {

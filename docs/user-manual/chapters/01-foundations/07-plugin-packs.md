@@ -80,11 +80,30 @@ If your startup disk is short of space, choose a storage folder before installin
 
 3. Read the tools listed on a pack card. Every tool shows one of four status labels. **Ready** means installed and working. **Needs install** means not installed yet. **Needs reinstall** means installed but failing its integrity check, a test that the installed files are complete and undamaged, which running the install again repairs. **Storage unavailable** means the external drive the install lives on is unplugged. Two rows on the Third-Party Tools card are reference data rather than programs. They read **Needs download** when no copy is on disk and **Needs refresh** when a copy is there but not ready, and the card's **Install** button fetches them. A pack is ready when every row inside it reads Ready.
 
-4. Click **Install All** on the Metagenomics card, the pack a first classification run needs. If the Third-Party Tools card still says **Install**, click that first. It says **Install** because it installs as one unit, and a card whose tools need repair says **Reinstall**. A card that is already fully installed shows no install button. Every card installs the same way, and a pack installs whole, with no way to skip one of its tools. Progress appears in the card as LGE downloads the tools and builds their environments. Keep the Mac awake until the card finishes, because a sleeping Mac pauses the download. There is no need to restart LGE afterwards. You can click **Install All** on a second card while the first runs, but LGE lets only one install write at a time, so the second waits.
+4. Click **Install All** on the Metagenomics card, the pack a first classification run needs. If the Third-Party Tools card still says **Install**, click that first. It says **Install** because it installs as one unit, and a card whose tools need repair says **Reinstall**. A card that is already fully installed shows no install button. A pack installs whole, with no way to skip one of its tools. Every card installs the same way except Pangenomics, which also [needs a copy of vg from you](#install-pangenomics-with-your-own-copy-of-vg). Progress appears in the card as LGE downloads the tools and builds their environments. Keep the Mac awake until the card finishes, because a sleeping Mac pauses the download. There is no need to restart LGE afterwards. You can click **Install All** on a second card while the first runs, but LGE lets only one install write at a time, so the second waits.
 
 5. Open the **Databases** tab, find **Viral** under the **Kraken2 Databases** heading, and click **Download**. Viral, about 540 MB, is the smallest Kraken 2 database and reports viruses only, so it suits a first run on viral reads. The row shows a progress bar with a **Cancel** button until the download finishes.
 
 The Metagenomics pack should now read Ready on every tool, and the Viral row should read **Installed**. Each pack install also appears as a row in the [Operations Panel](06-the-lungfish-project.md#the-operations-panel), and the row shows the command it ran, `lungfish-cli conda install --pack` with the pack id, or the same with `--reinstall` for a Reinstall. You do not need to type it. LGE runs the integrity check again when you install or remove a pack and when a pack's files change, so a pack that no longer passes shows **Reinstall** again. An installed optional pack shows **Remove All** where Install was. It asks nothing, removes the pack's environments, and the card then offers **Install All** again. The downloaded files stay in the package cache, so it may free less disk space than the card lists. For GATK Core, Variant Phasing, and Single-Cell Analysis it removes nothing and shows no message, so remove their environments with **Remove** on the **Installed** tab, as the [known defect](../appendices/troubleshooting.md#defect-pack-remove-all) explains. The Third-Party Tools pack has no Remove All, since LGE needs it to run.
+
+### Install Pangenomics with your own copy of vg
+
+The Pangenomics pack maps reads to a pangenome graph with vg Giraffe. LGE does not include or download vg, so this card shows **Choose vg…** in place of **Install All**. There is no ready-made vg download for LGE yet. **How to get vg** on the card opens [a build recipe](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/scripts/pangenomics/vg-native). Someone with software building experience must use it to make vg 1.79.0 for Apple Silicon. You can browse graphs and open saved read mappings without this pack.
+
+1. Ask for the complete `dist` folder from the build. It holds `bin/vg`, `lib` and `manifest.json`. LGE runs the program you choose, so accept a build only from someone you trust.
+2. On the **Packs** tab, find **Pangenomics** and click **Choose vg…**.
+3. Select the file named `vg` in the `dist/bin` folder and click **Install Pangenomics**. LGE copies vg with its libraries, checks them, and downloads gfatools, minigraph and odgi.
+4. Wait until all four tools read **Ready**.
+
+The other three tools need an internet connection. If one of them fails to install, the whole pack stops and vg is not kept. Check the connection and try again with the same `dist` folder. **Reinstall** and a new install after **Remove All** can ask for the file again, so keep that folder.
+
+In Terminal, add `--vg-binary` with the path to your copy. This example expects the `dist` folder in the folder where Terminal is working.
+
+```bash
+lungfish-cli conda install --pack pangenomics --vg-binary ./dist/bin/vg
+```
+
+Next, see [Map Reads to a Pangenome Graph](../12-pangenomes/05-map-reads.md).
 
 ### Experimental packs and features
 
@@ -134,7 +153,7 @@ Docker (used by pipelines)
 
 ### Install a pack without internet access
 
-A Mac kept off the network, or one behind rules that block outside downloads as many hospital networks are, cannot reach the servers packs come from. LGE lets you carry a pack across by hand. Every pack card carries two grayed command lines and a **Copy** button that puts both on the clipboard.
+A Mac kept off the network, or one behind rules that block outside downloads as many hospital networks are, cannot reach the servers packs come from. LGE lets you carry a pack across by hand. Every pack card except Pangenomics carries two grayed command lines and a **Copy** button that puts both on the clipboard. Pangenomics cannot be carried across this way, because each Mac needs its own copy of vg.
 
 <!-- SHOT: plugin-manager-offline-commands -->
 
@@ -191,11 +210,12 @@ The Databases tab downloads, updates, and removes reference databases, and its f
 
 ### The packs, and what is in them
 
-Thirteen optional packs can be installed from the Plugin Manager. Ten show all the time. The other three, GATK Core, Variant Phasing, and Wastewater Surveillance, are experimental, and their cards appear only after you turn experimental features on, as [Experimental packs and features](#experimental-packs-and-features) shows.
+Fourteen optional packs can be installed from the Plugin Manager. Eleven show all the time. The other three, GATK Core, Variant Phasing, and Wastewater Surveillance, are experimental, and their cards appear only after you turn experimental features on, as [Experimental packs and features](#experimental-packs-and-features) shows.
 
 | Pack id | Shown as | Approximate size | Tools |
 |---|---|---|---|
 | `read-mapping` | Read Mapping | 260 MB | minimap2, BWA-MEM2, Bowtie2 |
+| `pangenomics` | Pangenomics | 350 MB | vg, gfatools, minigraph, odgi |
 | `variant-calling` | Variant Calling | 260 MB | LoFreq, iVar, Medaka, Clair3 |
 | `assembly` | Genome Assembly | 950 MB | SPAdes, MEGAHIT, SKESA, Flye, hifiasm |
 | `metagenomics` | Metagenomics | 1.2 GB | Kraken 2, Bracken, EsViritu, RiboDetector |
@@ -211,7 +231,7 @@ Thirteen optional packs can be installed from the Plugin Manager. Ten show all t
 
 PrimalScheme on the PCR Primer Design card is an LGE build of PrimalScheme 3, the third version of the program. The four Single-Cell Analysis tools share one environment, so its card installs them together.
 
-All thirteen optional packs together come to about 9.5 GB, on top of the 2.7 GB Third-Party Tools pack. The PCR Primer Design pack alone is about 2.8 GB, because Olivar and varVAMP each install into a separate environment with its own supporting libraries.
+All fourteen optional packs together come to about 9.8 GB, on top of the 2.7 GB Third-Party Tools pack. The PCR Primer Design pack alone is about 2.8 GB, because Olivar and varVAMP each install into a separate environment with its own supporting libraries.
 
 ### What each pack is for
 
@@ -220,6 +240,7 @@ Most packs hold more than one tool for the same kind of job, because no single t
 | Pack | What its tools do | Where to choose among them |
 |---|---|---|
 | Read Mapping | Place each read where it best matches a reference genome, with three mappers here and BBMap from the Required Setup pack, four in all | [Mapping Reads to a Reference](../04-alignments/01-mapping-reads-to-a-reference.md#choosing-a-tool) |
+| Pangenomics | Map reads to a GBZ pangenome graph with vg Giraffe. The pack also installs gfatools, minigraph and odgi, which mapping does not use | [Map Reads to a Pangenome Graph](../12-pangenomes/05-map-reads.md) |
 | Variant Calling | List the positions where a sample's reads differ from the reference, with LoFreq and iVar for Illumina reads and Medaka and Clair3 for Nanopore reads. bcftools, which calls genotypes in human samples, comes with the Required Setup pack instead | [Calling Variants](../05-variants/01-calling-variants-from-amplicons.md#choosing-a-tool) and [Nanopore Variant Calling](../05-variants/04-nanopore-variant-calling.md#choosing-a-tool) |
 | Genome Assembly | Rebuild a genome from reads alone, with SPAdes, MEGAHIT, and SKESA for short reads and Flye and hifiasm for long reads | [When to Assemble](../07-assembly/01-when-to-assemble.md#choosing-a-tool) |
 | Metagenomics | Name the organisms in a mixed sample with Kraken 2 and Bracken or, for viruses, EsViritu. RiboDetector is also installed, and only the command-line `fastq ribodetector` runs it, since the app's ribosomal RNA removal uses Deacon from the Third-Party Tools pack, as [Decontaminating Sequencing Reads](../03-reads/05-decontamination.md#choosing-a-tool) explains | [Read Classification](../06-classification/01-what-is-classification.md#choosing-a-tool) |
@@ -279,11 +300,11 @@ Two more reference sets handle human and ribosomal sequence, and they do not app
 
 When LGE stops an operation because a required tool is missing, the error names the tool and tells you how to install it. For example, LGE reports “minimap2 is not installed. Install the Read Mapping plugin pack from the Plugin Manager, or run `lungfish-cli conda install --pack read-mapping`.” In the Plugin Manager, open **Packs**, install **Read Mapping**, and try the operation again. When `lungfish-cli` reports a missing required tool, it names the tool and exits with status 126.
 
-If you expected the tool to be installed, check its status on the pack’s card. For **Needs install**, click the card’s **Install All** or **Install** button. For **Needs reinstall**, click **Reinstall**. On **Installed**, a package count of zero or a row that stays on “Loading packages...” can be a sign of an incomplete installation. Try **Reinstall** on the pack card. You can also click **Remove** on the affected environment row and install the pack again. If **Orphaned Environments** lists leftovers from an interrupted installation, click **Remove** in that section to clear them. **Check for Tool Updates…** compares the installed tools with the versions your copy of LGE expects. For network problems and Terminal options, see [Tools and databases are missing](../appendices/troubleshooting.md#tools-and-databases-are-missing).
+If you expected the tool to be installed, check its status on the pack’s card. For **Needs install**, click the card’s **Install All** or **Install** button. Pangenomics shows **Choose vg…** there instead. For **Needs reinstall**, click **Reinstall**. On **Installed**, a package count of zero or a row that stays on “Loading packages...” can be a sign of an incomplete installation. Try **Reinstall** on the pack card. You can also click **Remove** on the affected environment row and install the pack again. If **Orphaned Environments** lists leftovers from an interrupted installation, click **Remove** in that section to clear them. **Check for Tool Updates…** compares the installed tools with the versions your copy of LGE expects. For network problems and Terminal options, see [Tools and databases are missing](../appendices/troubleshooting.md#tools-and-databases-are-missing).
 
 ### Disk usage
 
-The Third-Party Tools pack uses about 2.7 GB, and Human Read Removal Data uses about 3.3 GB. All thirteen optional packs add about 9.5 GB, for roughly 15 GB altogether. One database download can be much larger. Standard is about 72 GB and PlusPF is about 77 GB.
+The Third-Party Tools pack uses about 2.7 GB, and Human Read Removal Data uses about 3.3 GB. All fourteen optional packs add about 9.8 GB, for roughly 16 GB altogether. One database download can be much larger. Standard is about 72 GB and PlusPF is about 77 GB.
 
 To free space, open **Databases** and click **Remove** on the row for a database you no longer use. If another copy of LGE shares that database’s disk space through APFS clones, the space you get back can be smaller than the listed size. LGE keeps tools and databases in the storage folder, outside individual projects.
 

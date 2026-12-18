@@ -712,7 +712,9 @@ Terms appear in alphabetical order. Each entry opens with the term's general mea
 
 **Paired-end**{#paired-end}. A sequencing protocol that reads each DNA fragment from both ends, producing two reads per fragment, called mates. The mates usually arrive as two FASTQ files whose names differ only in a `_1`/`_2` or `_R1`/`_R2` suffix, and LGE stores them together in one read bundle as a single interleaved file. See also mate, read pair, interleaved FASTQ, single-end.
 
-**Pangenome**{#pangenome}. All the reference sequences a tool's database holds, treated as one combined mapping target rather than as separate genomes, which is how EsViritu compares reads against its whole viral collection in a single pass. See also reference genome, mapping, EsViritu.
+**Visit to a segment**{#segment-visit}. One pass through a stretch of DNA on a recorded path. A path that returns to the segment adds another visit. See [the example with three paths](chapters/12-pangenomes/02-reading-paths.md#what-it-is).
+
+**Pangenome**{#pangenome}. A collection of genetic sequences across individuals or strains. A graph can show shared DNA and alternative routes. A gene family table records which families occur in each sample. In EsViritu the reference sequences in a database form a combined mapping target. See [Your First Pangenome Comparison](chapters/12-pangenomes/01-first-comparison.md).
 
 **Paralog**{#paralog}. A related copy of a gene elsewhere in the same genome, made by an old duplication, which shares much of its sequence with the gene you want. A primer or a read can land on a paralog instead of the target, which is why the macaque genes *Mamu-A2* to *Mamu-A4* and *Mamu-B* complicate primers meant for *Mamu-A1*. See also primer, MHC, locus.
 

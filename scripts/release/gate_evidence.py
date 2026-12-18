@@ -2453,6 +2453,19 @@ def canonical_dependency_manifest(contract):
         raise EvidenceError("canonical dependency manifest lacks tool pins")
     seen = set()
     for tool in tools + pack_tools:
+        if isinstance(tool, dict) and tool.get("localBinary") is True:
+            # The local Apple Silicon vg build is not a conda package. Reject hybrid
+            # or unknown recipes instead of exempting an arbitrary package from pinning.
+            identity = (tool.get("packID"), tool.get("id"))
+            if (identity != ("pangenomics", "vg") or tool not in pack_tools or tool in tools
+                    or identity in seen or tool.get("environment") != "vg" or tool.get("executables") != ["vg"]
+                    or not isinstance(tool.get("version"), str) or not re.fullmatch(r"\d+\.\d+\.\d+", tool["version"])
+                    or any(key in tool for key in ("packageSpec", "sourceBuild", "pythonRuntime"))
+                    or any(item.get("packID") == "pangenomics" and item.get("id") == "vg"
+                           for item in data.get("explicitLocks", []))):
+                raise EvidenceError("canonical dependency manifest has invalid local vg pin")
+            seen.add(identity)
+            continue
         if not isinstance(tool, dict) or any(not isinstance(tool.get(key), str) or not tool[key].strip() for key in ("id", "version", "environment", "packageSpec")):
             raise EvidenceError("canonical dependency manifest has incomplete tool pins")
         spec = tool["packageSpec"]

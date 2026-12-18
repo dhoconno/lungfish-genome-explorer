@@ -13,7 +13,17 @@ extension ToolGoldenCase {
 
     static let nativeCases: [ToolGoldenCase] = samtoolsCases + htslibCases + readToolCases
         + bbtoolsCases + variantCases + otherNativeCases + heavyNativeCases
-        + nativeProcessCases + fileOutputCases + pipelineCases
+        + nativeProcessCases + fileOutputCases + pipelineCases + vgCases
+
+    static let vgCases: [ToolGoldenCase] = {
+        let vg = ToolGoldenRunner.nativeProcess(environment: "vg", executable: "vg")
+        return [
+            .init("vg-version", tool: "vg", runner: vg, argv: ["version", "-s"], compareStderr: true),
+            .init("vg-error", tool: "vg", runner: vg, argv: ["--no-such-option"], compareStderr: true),
+            .init("vg-gfa", tool: "vg", runner: vg, argv: ["convert", "-g", "-f", "{in}/graph.gfa"],
+                  generated: [graphInput]),
+        ]
+    }()
 
     // MARK: samtools
 

@@ -511,6 +511,25 @@ class DependencyEvidenceTests(unittest.TestCase):
             with self.assertRaises(gate.EvidenceError):
                 gate.verify_manifest(path, digest, source, 'stable', self.contract('manifest', root))
 
+    def test_only_the_local_vg_recipe_can_omit_a_conda_spec(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            path = root / gate.MANAGED_LOCK_RELATIVE
+            path.parent.mkdir(parents=True)
+            tool = dict(id='tool', version='1', environment='tool',
+                        packageSpec='bioconda::tool=1=test_0', executables=['tool'])
+            local = dict(packID='pangenomics', id='vg', version='1.79.0', environment='vg',
+                         localBinary=True, executables=['vg'])
+            data = dict(packID='fixture', version='1', dependencySet='fixture', tools=[tool], packTools=[local])
+            path.write_text(json.dumps(data))
+            gate.canonical_dependency_manifest(self.contract('manifest', root))
+            for change in [dict(id='other'), dict(packID='other'), dict(environment='other'),
+                           dict(version='latest'), dict(localBinary=False), dict(packageSpec='bioconda::vg=1=test_0'),
+                           dict(executables=['other']), dict(sourceBuild={}), dict(pythonRuntime={})]:
+                path.write_text(json.dumps(dict(data, packTools=[dict(local, **change)])))
+                with self.subTest(change=change), self.assertRaises(gate.EvidenceError):
+                    gate.canonical_dependency_manifest(self.contract('manifest', root))
+
     def test_python_runtime_requires_pinned_base_and_hash_bound_requirements(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

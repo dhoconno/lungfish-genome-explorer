@@ -1,6 +1,6 @@
 # Pangenome Explorer Guide
 
-Open a project and choose **File > Import Pangenome…**. Select the imported pangenome in the project sidebar. A sequence graph connects stretches of DNA called segments. A walk records the segments a path visits and the direction it takes through each one.
+Open a project and choose **File > Import Pangenome…**. Select the imported pangenome in the project sidebar. A sequence graph connects stretches of DNA called segments. A walk records the segments a path visits and the direction it takes through each one. A visit is one pass through a segment. A path that passes twice counts twice, even before you map any reads.
 
 ## Go to a position in a GBZ graph
 
@@ -10,7 +10,7 @@ Use **Back** and **Forward** to revisit selections. Choose the house button to r
 
 ## Find a gene, transcript or exon
 
-Use the arrow beside **Annotations** to choose an annotated .lungfishref bundle from this project. If prompted, confirm only after checking that the assembly and coordinates agree. Lungfish does not convert positions between assemblies.
+If the pangenome includes annotations, LGE loads the matching assembly’s tracks automatically. Use the arrow beside **Annotations** to check the source or choose another annotated .lungfishref bundle from this project. If prompted, confirm only after checking that the assembly and coordinates agree. Lungfish does not convert positions between assemblies.
 
 Enter a feature name in the position field and choose **Go**. For example, try **HLA-A** with an annotated human reference. In the annotation drawer, select a row to visit that feature. Check its type, strand and coordinates in the inspector. Several records can share a name.
 
@@ -44,6 +44,22 @@ Select a block to see its positions and compare the number of bases on a differe
 
 Zoom in if marks are too narrow to read. If there are too few shared boundaries, zoom out within 100 kb or choose **Subway map** to trace individual paths.
 
+## Check for identical DNA
+
+Select a position on a supported GBZ graph. In **Selected Item**, expand **Local DNA groups**. Choose a reference window size and click **Compare DNA**. Each group contains chromosome copies with identical DNA between the two landmarks used for that comparison. Check the reported interval before comparing results.
+
+Try a second window size at the same position. Two copies that matched in the first window may differ in the extra sequence. Group numbers apply to the current comparison only. **Could not compare** means LGE could not establish a comparison for that copy. It tells you nothing about whether the DNA matches.
+
+## Map reads to a GBZ graph
+
+Mapping uses the entire imported graph, regardless of zoom. For exome or genome reads, use a whole-genome graph so that similar sequences elsewhere can compete. Import the reads into the project first. Select the FASTQ reads in the project sidebar and choose **Tools > Mapping > Map Reads to Pangenome…**. You need a writable project and the **Pangenomics** pack with vg Giraffe from **Tools > Plugin Manager…**. Choose the imported GBZ under **Reference**, check **Read type** and choose **Run**. Follow progress in **Operations**. Select the graph under **Imports** and choose **Read Mapping** to see the results. LGE saves them in the project's Analyses folder, in a folder starting with Pangenome-. Choose **Graph** to return to the graph.
+
+Three things are counted differently. A recorded path is one chromosome copy's route through the graph, and it can pass the same segment twice. A read is a sequenced end of a fragment. A pair contributes two read ends. Each end has one primary record, mapped or unmapped. The path counts leave out secondary alignments. A chromosome copy is one sample and copy number, such as **Birch · copy 0**, never a gene copy. Picture a segment that Atlas's path passes once and Birch's path passes twice. That is three passes, which other sections call "visits", from two copies. If 30 of your reads align across it, you get 30 alignments and still two copies.
+
+The counts sort primary alignments by which recorded paths they fit. They do not say which chromosome a read came from. **Match one copy's path** does not show that the sequence is unique to that copy, that the read was placed correctly or which alleles the sample carries. **Match several copies' paths** leaves those copies tied, even at high mapping quality. **No complete matching path** does not mean a new haplotype or an error.
+
+In **Chromosome copies**, an alignment that matches several copies appears in each of their rows. Never add up **This and other copies**. VoiceOver reads each row as one sentence, and its second number counts alignments, not copies. Real reads contain errors, so treat each count as a place to look.
+
 ## Compare a feature across the cohort
 
 Select a feature in **Annotations**. Use **Grouped** for an overview or **All** to see individual lanes. The reference stays visible. When the selected gene has candidate annotations, choose Feature for the local grouping or Across genes for candidates shared by all labelled genes in each assembly’s graph fragments. Conflicting means no candidate fits every label. Check individual annotations before interpreting a possible recombinant.
@@ -73,3 +89,11 @@ Use **Find sample** in the local inspector to search visits in either direction.
 Open an imported Rtab table and choose a minimum core frequency. A family present in three of four samples with known results meets a 75% threshold. Missing results stay separate from absences.
 
 Choose **Save View** to keep the current filters, pins and threshold in the project. Choose **View > Reset View** to return to the last saved settings. If you have never saved a view, this restores the initial settings.
+
+## View individual graph alignments
+
+Open the graph and choose **Read Mapping > Alignments**. The guide supplies the coordinates. Choose **Find reads** to jump to coverage, drag to pan and pinch or Option-scroll to zoom. Only portions on guide segments appear. A gap may be an alternate route. Dashed repeat placements are omitted from depth and haplotype counts.
+
+Select a read to highlight every copy whose path fits the entire aligned route. Click a haplotype row to filter or choose **Follow read** to see it on another indexed guide. Check **Selected Item** for mapping quality and matching paths. Each read end counts once in depth at each base it covers. Shared matches do not identify the source chromosome.
+
+The track above the ruler shows features from the active guide’s embedded annotations or a matching project reference. Click a feature to inspect it or choose **Annotations** to search and filter. Use the arrow beside **Annotations** to check the source. **Follow read** switches to the new guide’s own annotations. A blank track does not establish that a gene is absent.

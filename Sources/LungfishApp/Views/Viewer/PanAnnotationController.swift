@@ -148,14 +148,16 @@ final class PanAnnotationController: AnnotationTableDrawerDelegate {
     }
 
     func canShow(_ result: AnnotationSearchIndex.SearchResult) -> Bool {
-        guard currentIndex != nil, !result.isVariant, let track = binding?.tracks[result.chromosome] else { return false }
-        return result.start >= track.first - 1 && result.end > result.start && result.end <= track.last
+        guard currentIndex != nil, !result.isVariant else { return false }
+        return binding?.guideRange(chromosome: result.chromosome, start: result.start, end: result.end) != nil
     }
 
     @discardableResult
     func show(_ result: AnnotationSearchIndex.SearchResult) -> Bool {
         guard canShow(result), let track = binding?.tracks[result.chromosome],
               let id = result.annotationRowId, let row = currentIndex?.drawerRecord(for: result),
+              row.chromosome == result.chromosome,
+              binding?.guideRange(chromosome: row.chromosome, start: row.start, end: row.end) != nil,
               let blocks = try? PangenomeAnnotations.blocks(row, span: (row.start + 1)...row.end)
         else { return false }
         let attributes = row.attributes.map(AnnotationDatabase.parseAttributes) ?? [:]

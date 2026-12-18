@@ -4751,7 +4751,7 @@ public struct ONTBarcodeDemuxGenotypingPipeline: Sendable {
                     "id": packTool.toolID,
                     "packID": packTool.packID,
                     "environment": packTool.environment,
-                    "packageSpec": packTool.packageSpec,
+                    "packageSpec": packTool.packageSpec as Any? ?? NSNull(),
                     "executables": packTool.executables,
                     "version": packTool.version,
                     "license": packTool.license as Any? ?? NSNull(),

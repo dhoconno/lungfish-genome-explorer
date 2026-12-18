@@ -1,0 +1,2 @@
+<STORAGE_ROOT>/conda/envs/vg/bin/vg
+--no-such-option

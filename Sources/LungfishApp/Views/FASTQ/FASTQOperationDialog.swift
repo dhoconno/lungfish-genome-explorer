@@ -76,6 +76,9 @@ struct FASTQOperationDialog: View {
 
             onRun()
         }
+        .onChange(of: state.pendingPangenomeRequest != nil) { _, captured in
+            if captured && state.selectedToolID == .giraffe { onRun() }
+        }
         .onChange(of: state.pendingViralReconRequest) { _, request in
             guard FASTQOperationDialogRunPresentation.shouldRunAfterEmbeddedRequestCapture(
                 selectedToolID: state.selectedToolID,

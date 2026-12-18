@@ -134,7 +134,7 @@ public struct DependencyReceiptStore: Sendable {
             )
         }
         for tool in manifest.packTools where result[tool.environment] == nil {
-            guard let parsed = CondaSpec(spec: tool.packageSpec) else { continue }
+            guard let spec = tool.packageSpec, let parsed = CondaSpec(spec: spec) else { continue }
             result[tool.environment] = PrimaryPackage(
                 name: parsed.name,
                 channel: parsed.channel,

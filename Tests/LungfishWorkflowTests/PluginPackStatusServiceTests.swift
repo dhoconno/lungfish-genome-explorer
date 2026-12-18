@@ -741,7 +741,7 @@ final class PluginPackStatusServiceTests: XCTestCase {
             id: "minimap2",
             displayName: "minimap2",
             environment: "minimap2",
-            installPackages: [minimap2Spec.packageSpec],
+            installPackages: [try XCTUnwrap(minimap2Spec.packageSpec)],
             executables: ["minimap2"],
             smokeTest: .command(arguments: ["--version"], timeoutSeconds: 10),
             version: minimap2Spec.version
@@ -806,14 +806,14 @@ final class PluginPackStatusServiceTests: XCTestCase {
         // Same version as the manifest pin, but a different build string: the version
         // comparison alone would pass, so this exercises the build-aware CondaSpec check.
         let minimap2Spec = try XCTUnwrap(ManagedToolLock.bundled.packTool(packID: "read-mapping", id: "minimap2"))
-        let parsedSpec = try XCTUnwrap(CondaSpec(spec: minimap2Spec.packageSpec))
+        let parsedSpec = try XCTUnwrap(CondaSpec(spec: try XCTUnwrap(minimap2Spec.packageSpec)))
         let requiredBuild = try XCTUnwrap(parsedSpec.build)
         let installedBuild = "\(requiredBuild)_stale"
         let requirement = PackToolRequirement(
             id: "minimap2",
             displayName: "minimap2",
             environment: "minimap2",
-            installPackages: [minimap2Spec.packageSpec],
+            installPackages: [try XCTUnwrap(minimap2Spec.packageSpec)],
             executables: ["minimap2"],
             smokeTest: .command(arguments: ["--version"], timeoutSeconds: 10),
             version: minimap2Spec.version

@@ -32,6 +32,7 @@ OPTIONS:
   --overwrite             Replace existing environments when using --offline
   --reinstall             With --pack, recreate the pack's environments instead
                           of installing only what is missing
+  --vg-binary <vg-binary> Trusted Apple Silicon bin/vg for --pack pangenomics
   --format <format>       Output format (values: text, json, tsv; default: text)
   -v, --verbose           Increase output verbosity (can be repeated: -v, -vv,
                           -vvv)

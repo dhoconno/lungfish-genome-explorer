@@ -1,0 +1,8 @@
+{"event":"start","message":"Map Reads to Pangenome","progress":0,"schemaVersion":2}
+{"event":"progress","message":"Checking the graph and the project","progress":0.02,"schemaVersion":2}
+{"event":"progress","message":"Checking FASTQ records and mate names","progress":0.06,"schemaVersion":2}
+{"event":"progress","message":"Building the graph index for this read type","progress":0.18,"schemaVersion":2}
+{"event":"progress","message":"Aligning reads with Giraffe","progress":0.42,"schemaVersion":2}
+{"event":"progress","message":"Checking which recorded paths follow each alignment","progress":0.73,"schemaVersion":2}
+{"event":"progress","message":"Checking the inputs and recording the result","progress":0.9,"schemaVersion":2}
+{"event":"complete","message":"Saved pangenome read mapping","output":"/work/Mapping.lungfish/Analyses/Pangenome-962C8030-4BBC-4370-8453-B4DB5C98D68C","outputs":["/work/Mapping.lungfish/Analyses/Pangenome-962C8030-4BBC-4370-8453-B4DB5C98D68C"],"progress":1,"schemaVersion":2}

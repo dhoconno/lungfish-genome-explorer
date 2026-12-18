@@ -318,10 +318,24 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
         try await install(pack: pack, reinstall: false, requirementIDs: requirementIDs, progress: progress)
     }
 
+    package func installLocalVG(from url: URL) async throws {
+        try await install(pack: .pangenomicsPack, reinstall: true, requirementIDs: ["vg"], vgBinary: url, progress: nil)
+    }
+
+    public func install(
+        pack: PluginPack,
+        reinstall: Bool,
+        vgBinary: URL,
+        progress: (@Sendable (PluginPackInstallProgress) -> Void)?
+    ) async throws {
+        try await install(pack: pack, reinstall: reinstall, requirementIDs: nil, vgBinary: vgBinary, progress: progress)
+    }
+
     private func install(
         pack: PluginPack,
         reinstall: Bool,
         requirementIDs: Set<String>?,
+        vgBinary: URL? = nil,
         progress: (@Sendable (PluginPackInstallProgress) -> Void)?
     ) async throws {
         if case .unavailable(let unavailableRoot) = storageAvailability() {
@@ -333,6 +347,12 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
         } ?? "\(pack.name) ready"
         var installTargets = await plannedInstallTargets(
             for: pack, requestedReinstall: reinstall, requirementIDs: requirementIDs)
+        if installTargets.contains(where: { $0.requirement.isLocalVG }) {
+            guard let vgBinary else {
+                throw ManagedVG.invalid("Select a trusted Apple Silicon build with --vg-binary /path/to/bin/vg.")
+            }
+            try ManagedVG.checkExecutable(vgBinary)
+        }
         guard !installTargets.isEmpty else {
             progress?(PluginPackInstallProgress(
                 requirementID: nil,
@@ -433,7 +453,12 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
                         message: message
                     ))
                 }
-                if let installAction {
+                if requirement.isLocalVG, let vgBinary, let version = requirement.version {
+                    itemProgress?(0, "Verifying the local vg build…")
+                    let destination = await condaManager.environmentURL(named: requirement.environment)
+                    try await ManagedVG.install(from: vgBinary, into: destination, version: version)
+                    itemProgress?(1, "vg installed")
+                } else if let installAction {
                     try await installAction(
                         requirement.installPackages,
                         requirement.environment,
@@ -497,7 +522,8 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
             let requirementsReady: Bool
             if let requirementIDs {
                 let bootstrapReady = await bootstrapIsReady()
-                requirementsReady = bootstrapReady && verificationStatuses.count == requirementIDs.count
+                let localOnly = verificationStatuses.allSatisfy { $0.requirement.isLocalVG }
+                requirementsReady = (bootstrapReady || localOnly) && verificationStatuses.count == requirementIDs.count
                     && verificationStatuses.allSatisfy(\.isReady)
             } else {
                 requirementsReady = verifiedStatus.state == .ready
@@ -1044,6 +1070,14 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
             components.append(fingerprintComponent(for: envURL))
             components.append(fingerprintComponent(for: envURL.appendingPathComponent("conda-meta", isDirectory: true)))
             components.append(fingerprintComponent(for: envURL.appendingPathComponent("bin", isDirectory: true)))
+            if requirement.isLocalVG {
+                components.append(fingerprintComponent(for: envURL.appendingPathComponent(ManagedVG.receiptPath)))
+                let lib = envURL.appendingPathComponent("lib")
+                components.append(fingerprintComponent(for: lib))
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: lib.path))?.sorted() ?? [] {
+                    components.append(fingerprintComponent(for: lib.appendingPathComponent(name)))
+                }
+            }
             if let overlay = requirement.sourceOverlay {
                 let recordURL = envURL.appendingPathComponent("share/lungfish/managed-tools/\(overlay.kind.rawValue).json")
                 components.append(fingerprintComponent(for: recordURL))
@@ -1153,6 +1187,16 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
             }
         }
 
+        if requirement.isLocalVG {
+            var failure: String?
+            if missingExecutables.isEmpty {
+                do { _ = try await condaManager.verifiedVGURL() }
+                catch { failure = error.localizedDescription }
+            }
+            return PackToolStatus(requirement: requirement, environmentExists: environmentExists,
+                                  missingExecutables: missingExecutables, smokeTestFailure: failure, storageUnavailablePath: nil)
+        }
+
         let sourceOverlayFailure = missingExecutables.isEmpty
             ? await sourceOverlayFailure(
                 for: requirement,
@@ -1197,39 +1241,6 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
             smokeTestFailure: smokeTestFailure,
             storageUnavailablePath: nil
         )
-    }
-
-    private func packageMetadataFailure(
-        for requirement: PackToolRequirement,
-        envURL: URL
-    ) -> String? {
-        guard requirement.sourceOverlay == nil, requirement.pythonRuntime == nil,
-              let requiredVersion = requirement.version else { return nil }
-        let requiredPackageNames = Set(requiredPackageNames(for: requirement))
-        guard !requiredPackageNames.isEmpty else { return nil }
-
-        let spec = requirement.installPackages.first.flatMap { CondaSpec(spec: $0) }
-
-        for package in CondaMetaReader.packages(inEnvironment: envURL) where requiredPackageNames.contains(package.name) {
-            if let spec {
-                if !spec.matches(package) {
-                    if package.version != spec.version {
-                        return "\(requirement.displayName) is version \(package.version), but Lungfish requires \(spec.version). Reinstall this tool."
-                    }
-                    if let requiredBuild = spec.build {
-                        return "\(requirement.displayName) is build \(package.build ?? "?"), but Lungfish requires \(requiredBuild). Reinstall this tool."
-                    }
-                }
-            } else if package.version != requiredVersion {
-                return "\(requirement.displayName) is version \(package.version), but Lungfish requires \(requiredVersion). Reinstall this tool."
-            }
-
-            if let subdir = package.subdir, !subdir.isEmpty, !packageSubdirIsCompatible(subdir) {
-                return "\(requirement.displayName) was installed for \(subdir), which is not compatible with this Mac. Reinstall this tool."
-            }
-        }
-
-        return nil
     }
 
     private func pythonRuntimeFailure(
@@ -1332,32 +1343,6 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
         return nil
     }
 
-    private func requiredPackageNames(for requirement: PackToolRequirement) -> [String] {
-        requirement.installPackages.compactMap { packageName(fromPackageSpec: $0) }
-    }
-
-    private func packageName(fromPackageSpec packageSpec: String) -> String? {
-        var spec = packageSpec.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let channelRange = spec.range(of: "::") {
-            spec = String(spec[channelRange.upperBound...])
-        }
-        let name = spec.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: true)
-            .first
-            .map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return name?.isEmpty == false ? name : nil
-    }
-
-    private func packageSubdirIsCompatible(_ subdir: String) -> Bool {
-        #if arch(arm64)
-        return subdir == "osx-arm64" || subdir == "noarch"
-        #elseif arch(x86_64)
-        return subdir == "osx-64" || subdir == "noarch"
-        #else
-        return true
-        #endif
-    }
-
     private func unavailableToolStatuses(for pack: PluginPack, root: URL) -> [PackToolStatus] {
         pack.toolRequirements.map { requirement in
             PackToolStatus(
@@ -1380,6 +1365,10 @@ public actor PluginPackStatusService: PluginPackStatusProviding {
         _ requirement: PackToolRequirement,
         condaManager: CondaManager = .shared
     ) async throws {
+        if requirement.isLocalVG {
+            _ = try await condaManager.verifiedVGURL()
+            return
+        }
         guard requirement.managedDatabaseID == nil, let smokeTest = requirement.smokeTest else { return }
         let service = PluginPackStatusService(condaManager: condaManager)
         if let failure = await service.runSmokeTest(smokeTest, for: requirement) {

@@ -108,6 +108,9 @@ def _tool_candidate(entry, kind, entry_id, fetcher):
         currentBuild=spec_build or None,
         releaseNotesURL=entry.get("sourceUrl"),
     )
+    if entry.get("localBinary"):
+        row["notes"] = "Local executable. Check the pinned release and its native build manually."
+        return row
     package_name = package_name or entry.get("id", "")
 
     try:

@@ -1,0 +1,9 @@
+<STORAGE_ROOT>/conda/bin/micromamba
+run
+-n
+odgi
+odgi
+view
+-i
+<SCRATCH>/work/test.og
+-g

@@ -2,7 +2,6 @@
 Sources/LungfishApp/App/AppDelegate+ImportCenter.swift 1312
 Sources/LungfishApp/App/AppDelegate+MenuActions.swift 1008
 Sources/LungfishApp/App/AppDelegate+SequenceMenu.swift 837
-Sources/LungfishApp/App/AppDelegate+ToolsMenu.swift 820
 Sources/LungfishApp/App/AppDelegate.swift 2682
 Sources/LungfishApp/App/MainMenu.swift 1363
 Sources/LungfishApp/Services/FASTQOperationExecutionService.swift 889
@@ -14,7 +13,7 @@ Sources/LungfishApp/Views/AI/AIAssistantPanel.swift 1012
 Sources/LungfishApp/Views/Assembly/AssemblyWizardSheet.swift 1164
 Sources/LungfishApp/Views/DatabaseBrowser/DatabaseBrowserViewController.swift 2453
 Sources/LungfishApp/Views/FASTQ/FASTQImportConfigSheet.swift 960
-Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift 1953
+Sources/LungfishApp/Views/FASTQ/FASTQOperationDialogState.swift 1930
 Sources/LungfishApp/Views/FASTQ/FASTQOperationToolPanes.swift 1012
 Sources/LungfishApp/Views/ImportCenter/ImportCenterViewModel.swift 993
 Sources/LungfishApp/Views/Inspector/InspectorView.swift 901
@@ -36,7 +35,7 @@ Sources/LungfishApp/Views/Mapping/ViralReconWizardSheet.swift 982
 Sources/LungfishApp/Views/Metagenomics/TaxTriageWizardSheet.swift 868
 Sources/LungfishApp/Views/Metagenomics/TaxonomyReadExtractionAction.swift 806
 Sources/LungfishApp/Views/Operations/OperationsPanelViewController.swift 1048
-Sources/LungfishApp/Views/PluginManager/PluginManagerView.swift 1271
+Sources/LungfishApp/Views/PluginManager/PluginManagerView.swift 1237
 Sources/LungfishApp/Views/PluginManager/PluginManagerViewModel.swift 1054
 Sources/LungfishApp/Views/PrimerDesign/PrimerDesignDialogState.swift 1049
 Sources/LungfishApp/Views/Results/Reference/ReferenceBundleViewportController.swift 1903
@@ -143,8 +142,8 @@ Sources/LungfishTaxonomyUI/TaxonomyViewController.swift 1728
 Sources/LungfishTwelveSUI/TwelveSAmpliconResultViewController.swift 1760
 Sources/LungfishWorkflow/Alignment/Minimap2Pipeline.swift 1253
 Sources/LungfishWorkflow/Conda/CondaManager.swift 1413
-Sources/LungfishWorkflow/Conda/CondaOfflinePackService.swift 1214
-Sources/LungfishWorkflow/Conda/PluginPackStatusService.swift 1552
+Sources/LungfishWorkflow/Conda/CondaOfflinePackService.swift 1201
+Sources/LungfishWorkflow/Conda/PluginPackStatusService.swift 1541
 Sources/LungfishWorkflow/Databases/DatabaseRegistry.swift 1592
 Sources/LungfishWorkflow/Demultiplex/DemultiplexingPipeline.swift 2643
 Sources/LungfishWorkflow/Engines/AppleContainerRuntime.swift 925

@@ -450,6 +450,29 @@ lungfish-cli import fastq \
   --project "$PROJECT"
 ```
 
+### `map-pangenome`
+
+Align one project FASTQ or two matched short-read files against the whole imported GBZ with the Pangenomics pack. The [practice exercise](../12-pangenomes/05-map-reads.md) explains how to interpret shared matches.
+
+```bash
+PROJECT="$HOME/Documents/My Project.lungfish"
+lungfish-cli map-pangenome "$PROJECT/Reads/examples.fastq" \
+  --graph "$PROJECT/Imports/Practice.lungfishpan" \
+  --project "$PROJECT" --preset short --threads 4
+```
+
+For matched short reads, use `--paired` with one strictly interleaved file or with two files in R1 then R2 order. Choose `--preset short` (default), `hifi` or `ont`. Set `--sample` to label the result. The default uses the first input's file name without its extension. Each successful run saves alignments, per-read evidence, a summary, a log and provenance under `Analyses`.
+
+### `import pangenome`
+
+Imports one GBZ, GFA, binary Rtab, sorted multisample VCF or complete `.lungfishpan` bundle into the project's **Imports** folder. Run this from the folder containing [Walk125.gbz](../../fixtures/pangenomes/Walk125.gbz){ download } and use your own project path.
+
+```bash
+lungfish-cli import pangenome Walk125.gbz --project "$HOME/Documents/My Project.lungfish"
+```
+
+Open **Walk125** in the project to [compare the practice haplotypes](../12-pangenomes/01-first-comparison.md). See [File Formats](file-formats.md#pangenome-explorer-local-preview) for version limits.
+
 ### `import fasta`
 
 Imports a FASTA, GenBank, or EMBL record, plain or compressed, as a `.lungfishref` bundle. Explained in [Importing and Viewing a Sequence](../02-sequences/01-importing-and-viewing.md).

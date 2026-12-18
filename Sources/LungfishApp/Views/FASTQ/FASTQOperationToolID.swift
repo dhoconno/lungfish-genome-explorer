@@ -43,6 +43,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
     case bwaMem2 = "bwa-mem2"
     case bowtie2
     case bbmap
+    case giraffe
     case viralRecon
     case spades
     case megahit
@@ -90,6 +91,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         case .bwaMem2: return "BWA-MEM2"
         case .bowtie2: return "Bowtie2"
         case .bbmap: return "BBMap"
+        case .giraffe: return "Map Reads to Pangenome"
         case .viralRecon: return "Viral Recon (SARS-CoV-2)"
         case .spades: return "SPAdes"
         case .megahit: return "MEGAHIT"
@@ -139,6 +141,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         case .bwaMem2: return "Map Illumina short reads with BWA-MEM2."
         case .bowtie2: return "Map Illumina short reads with Bowtie2."
         case .bbmap: return "Map reads to a reference sequence with BBMap."
+        case .giraffe: return "Map FASTQ reads to a GBZ graph with vg Giraffe."
         case .viralRecon: return "Run SARS-CoV-2 viral consensus and variant analysis."
         case .spades: return "Assemble reads into contigs."
         case .megahit: return "Assemble short reads with a compact de Bruijn graph."
@@ -171,7 +174,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
             return .alignment
         case .savont, .pbaa:
             return .clustering
-        case .minimap2, .bwaMem2, .bowtie2, .bbmap:
+        case .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe:
             return .mapping
         case .viralRecon:
             return .variantCalling
@@ -196,7 +199,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .removeRibosomalRNA, .removeLowComplexityReads,
              .removeDuplicates, .mergeOverlappingPairs, .repairPairedEndFiles,
              .reverseComplement, .translate, .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample,
-             .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence, .mafft, .viralRecon,
+             .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence, .mafft, .giraffe, .viralRecon,
              .spades, .megahit, .skesa, .flye, .hifiasm, .rnaSeqQuant:
             return [.fastqDataset]
         case .primerTrimming:
@@ -231,7 +234,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         if self == .savont || self == .pbaa { return .perInput }
         if self == .ontFluidigmSampleSplit { return .fixedBatch }
         if self == .ontGenotyping { return .fixedBatch }
-        if self == .rnaSeqQuant { return .fixedBatch }
+        if self == .rnaSeqQuant || self == .giraffe { return .fixedBatch }
         return categoryID == .classification ? .fixedBatch : .perInput
     }
 
@@ -250,7 +253,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
 
     var usesEmbeddedConfiguration: Bool {
         switch self {
-        case .minimap2, .bwaMem2, .bowtie2, .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage:
+        case .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage:
             return true
         case .refreshQCSummary, .demultiplexBarcodes, .ontFluidigmSampleSplit, .fastpTrim, .qualityTrim,
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
@@ -267,7 +270,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
         if self == .savont || self == .pbaa || self == .ampliconDownsample { return false }
         if self == .ontFluidigmSampleSplit { return false }
         if self == .ontGenotyping { return false }
-        if self == .rnaSeqQuant { return false }
+        if self == .rnaSeqQuant || self == .giraffe { return false }
         return categoryID != .classification && self != .removeRibosomalRNA
     }
 
@@ -281,7 +284,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
 
     var defaultEmbeddedReadiness: Bool {
         switch self {
-        case .minimap2, .bwaMem2, .bowtie2, .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage:
+        case .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage:
             return false
         case .refreshQCSummary, .demultiplexBarcodes, .ontFluidigmSampleSplit, .fastpTrim, .qualityTrim,
              .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeHumanReads,
@@ -295,7 +298,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
 
     var embeddedReadinessText: String {
         switch self {
-        case .minimap2, .bwaMem2, .bowtie2, .bbmap:
+        case .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe:
             return "Complete the mapping settings to continue."
         case .viralRecon:
             return "Complete the viral recon settings to continue."
@@ -326,7 +329,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
              .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
              .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .minimap2,
-             .bwaMem2, .bowtie2, .bbmap, .viralRecon, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant: return nil
+             .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant: return nil
         }
     }
 
@@ -341,7 +344,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .removeRibosomalRNA, .removeContaminants, .removeLowComplexityReads, .removeDuplicates,
              .mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads,
              .correctSequencingErrors, .subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID,
-             .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .viralRecon,
+             .extractReadsByMotif, .selectReadsBySequence, .savont, .pbaa, .ontGenotyping, .mafft, .giraffe, .viralRecon,
              .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2, .esViritu, .taxTriage, .rnaSeqQuant: return nil
         }
     }
@@ -358,7 +361,7 @@ enum FASTQOperationToolID: String, CaseIterable, Sendable {
              .flye, .hifiasm, .kraken2, .esViritu, .taxTriage:
             return true
         case .refreshQCSummary, .ontFluidigmSampleSplit, .fastpTrim, .qualityTrim, .savont, .pbaa, .ontGenotyping, .mergeOverlappingPairs,
-             .repairPairedEndFiles, .correctSequencingErrors, .viralRecon, .rnaSeqQuant, .ampliconDownsample:
+             .repairPairedEndFiles, .correctSequencingErrors, .giraffe, .viralRecon, .rnaSeqQuant, .ampliconDownsample:
             return false
         }
     }

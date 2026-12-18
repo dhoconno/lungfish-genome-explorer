@@ -24,6 +24,8 @@ package final class PangenomeWorkspace {
     var task: Task<Void, Never>?
     var past = [PanSelection]()
     var future = [PanSelection]()
+    /// Saved read mappings for this GBZ graph and the Read Mapping screen state.
+    package let readMappings = PanReadMappingState()
 
     func navigate(_ target: PanSelection) {
         guard let current = session.selection, target != current else { return }
@@ -41,7 +43,8 @@ package final class PangenomeWorkspace {
             cohortState = state
         } else { cohortState = nil }
         if case .gbz(let archive) = document.content {
-            let state = GBZState(archive, project: project)
+            let bundle = GBZAnnotationBundle(url: document.location.deletingLastPathComponent(), digest: document.digest)
+            let state = GBZState(archive, project: project, bundle: bundle)
             state.displaySelection = displaySelection
             gbzState = state
         } else { gbzState = nil }
@@ -62,7 +65,14 @@ package final class PangenomeWorkspace {
     package func deactivate() {
         task?.cancel()
         task = nil
+        readMappings.cancel()
         displaySelection = nil
+    }
+
+    /// Lists saved mappings for this graph again. The app calls this when a run finishes.
+    package func reloadMappings() {
+        guard gbzState != nil else { return }
+        readMappings.reload(project: project, digest: digest)
     }
 
     package var viewer: some View { PanWorkspace(model: self) }
@@ -116,7 +126,7 @@ private struct PanDataPane: View {
         Group {
             switch model.document.content {
             case .gbz:
-                GBZView(model: model.gbzState, pane: pane)
+                PanGBZPane(model: model, pane: pane)
             case .cohort:
                 PanCohortView(model: model.cohortState, pane: pane)
             case .graph(let graph):
@@ -136,6 +146,47 @@ private struct PanDataPane: View {
     }
 }
 
+/// Keeps the graph viewer mounted while the Read Mapping screen covers it, so
+/// its position, selection and loaded region survive the switch.
+private struct PanGBZPane: View {
+    @Bindable var model: PangenomeWorkspace
+    let pane: PanPane
+    private var mapping: Bool { model.readMappings.screen == .mappings }
+
+    var body: some View {
+        switch pane {
+        case .content:
+            ZStack {
+                graph(.content)
+                if mapping { PanReadMappingView(model: model) }
+            }
+        case .inspector:
+            if mapping { PanReadMappingInspector(model: model) } else { GBZView(model: model.gbzState, pane: .inspector) }
+        case .combined:
+            HStack(spacing: 0) {
+                ZStack {
+                    graph(.content)
+                    if mapping { PanReadMappingView(model: model) }
+                }
+                Divider()
+                Group {
+                    if mapping { PanReadMappingInspector(model: model) } else { GBZView(model: model.gbzState, pane: .inspector) }
+                }.frame(width: 285)
+            }
+        case .sidebar:
+            EmptyView()
+        }
+    }
+
+    private func graph(_ pane: PanPane) -> some View {
+        GBZView(model: model.gbzState, pane: pane)
+            .opacity(mapping ? 0 : 1)
+            .allowsHitTesting(!mapping)
+            .accessibilityHidden(mapping)
+            .disabled(mapping)
+    }
+}
+
 private struct PanWorkspace: View {
     @Bindable var model: PangenomeWorkspace
     @State private var mapping = false
@@ -152,6 +203,12 @@ private struct PanWorkspace: View {
             PanDataPane(model: model, pane: .content)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { model.reloadMappings() }
+        .task(id: model.annotationTrack?.reference) {
+            if let reference = model.annotationTrack?.reference {
+                await model.gbzState?.genes.discover(reference)
+            }
+        }
         .overlay {
             if let status = model.status {
                 HStack {
@@ -172,8 +229,14 @@ private struct PanWorkspace: View {
             Spacer(minLength: 0)
             if case .graph(let graph) = doc.content { navigation(graph) }
             if model.gbzState != nil {
-                Label("Indexed GBZ", systemImage: "point.3.connected.trianglepath.dotted")
-                    .foregroundStyle(.secondary).help("Explore a region of the project graph.")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        screenPicker.pickerStyle(.segmented)
+                        Label("Indexed GBZ", systemImage: "point.3.connected.trianglepath.dotted")
+                            .foregroundStyle(.secondary).help("Explore a region of the project graph.")
+                    }
+                    screenPicker.pickerStyle(.menu)
+                }
             } else if model.cohortState != nil {
                 Label("Indexed VCF", systemImage: "list.bullet.rectangle").foregroundStyle(.secondary)
                     .help("Browse variant records by their position on the source assembly.")
@@ -203,6 +266,20 @@ private struct PanWorkspace: View {
         }
         .controlSize(.small).padding(.horizontal, 12).frame(height: 36)
         .disabled(model.status != nil)
+    }
+
+    private var screenPicker: some View {
+        Picker("Show", selection: Binding(get: { model.readMappings.screen }, set: { next in
+            if next == .graph, model.readMappings.alignments, let graph = model.gbzState {
+                model.readMappings.pileup.showInGraph(graph)
+            }
+            model.readMappings.screen = next
+        })) {
+            Text("Graph").tag(PanReadMappingState.Screen.graph)
+            Text("Read Mapping").tag(PanReadMappingState.Screen.mappings)
+        }
+        .labelsHidden().fixedSize()
+        .help("Switch between the graph and the read mappings saved for it.")
     }
 
     @ViewBuilder private func navigation(_ graph: GFAGraph) -> some View {

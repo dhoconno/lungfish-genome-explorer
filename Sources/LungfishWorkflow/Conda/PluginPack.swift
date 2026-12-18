@@ -241,6 +241,7 @@ public extension PluginPack {
             ],
             estimatedSizeMB: 260
         ),
+        pangenomicsPack,
         PluginPack(
             id: "full-length-mhc-genotyping",
             name: "Full-length MHC Genotyping",

@@ -89,6 +89,11 @@ public struct ManagedToolVersionProbe: Sendable, Hashable {
         // The 2.3 build prints 2.2.1 from `version` and errors on `--version`.
         entry("bwa-mem2", "bwa-mem2", ["version"], .condaMetaOnly),
         entry("bowtie2", "bowtie2", ["--version"]),
+        entry("vg", "vg", ["version", "-s"]),
+        // Bioconda gfatools 0.5.5 prints two older component revisions (0.5-r235 and 0.4-r214).
+        entry("gfatools", "gfatools", ["version"], .condaMetaOnly),
+        entry("minigraph", "minigraph", ["--version"]),
+        entry("odgi", "odgi", ["version"]),
         entry("savont", "savont", ["--version"], .selfReportedWithHelpFallback),
         entry("blast", "blastn", ["-version"]),
         // `--about` prints `libprimer3 release 2.6.1`, the argv Primer3DesignRunner uses.

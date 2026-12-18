@@ -7,6 +7,12 @@ exclude_docs: |
   build/
   reviews/
   fixtures/
+  !fixtures/pangenomes/Calls.msvcf
+  !fixtures/pangenomes/Families.Rtab
+  !fixtures/pangenomes/Variation.gfa
+  !fixtures/pangenomes/Walk125.gbz
+  !fixtures/pangenomes/Practice.gbz
+  !fixtures/pangenomes/examples.fastq
   overrides/
 
 theme:
@@ -155,6 +161,13 @@ nav:
     - Reading and Exporting Bulk RNA-seq Counts: chapters/11-rna-seq/03-reading-and-exporting-bulk-counts.md
     - Single-Cell RNA-seq Counts: chapters/11-rna-seq/04-single-cell-counts.md
     - The Cell Map: chapters/11-rna-seq/05-the-cell-map.md
+
+  - Pangenomes:
+    - Your First Comparison with the MCM MHC: chapters/12-pangenomes/01-first-comparison.md
+    - From a Subway Map to One Base: chapters/12-pangenomes/02-reading-paths.md
+    - Importing Pangenomes and Finding Features: chapters/12-pangenomes/03-import-and-annotations.md
+    - GFA, Rtab and Multisample VCF: chapters/12-pangenomes/04-other-formats.md
+    - Map Reads to a Pangenome Graph: chapters/12-pangenomes/05-map-reads.md
 
   - Reference:
     - CLI Reference: chapters/appendices/cli-reference.md

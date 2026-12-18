@@ -110,6 +110,7 @@ public struct CondaOfflinePackService {
         output: URL,
         commandLine: [String]
     ) async throws -> CondaOfflinePackExportResult {
+        try Self.validatePortableEnvironments(pack.installEnvironmentNames)
         let runClock = ProvenanceRunClock()
         let sourceCondaRoot = condaRoot.standardizedFileURL
         let mutationLock = try CondaRootMutationLock.acquire(root: sourceCondaRoot)
@@ -1131,6 +1132,7 @@ public struct CondaOfflinePackService {
             throw CondaOfflinePackError.invalidPack("Offline pack manifest does not list any environments")
         }
 
+        try Self.validatePortableEnvironments(manifest.environments.map(\.name))
         for environment in manifest.environments {
             try validateEnvironmentName(environment.name)
             try validateRelativePath(environment.relativePath, description: "environment \(environment.name)")
@@ -1167,6 +1169,15 @@ public struct CondaOfflinePackService {
         }
     }
 
+    private static func validatePortableEnvironments(_ names: [String]) throws {
+        if ManagedToolLock.bundled.packTools.contains(where: {
+            $0.localBinary == true && names.contains($0.environment)
+        }) {
+            throw CondaOfflinePackError.invalidPack(
+                "Pangenomics requires a local Apple Silicon vg build on each Mac. Offline transfer is unavailable.")
+        }
+    }
+
     private func validateEnvironmentName(_ name: String) throws {
         guard !name.isEmpty,
               name != ".",
@@ -1186,29 +1197,5 @@ public struct CondaOfflinePackService {
         let filePath = file.standardizedFileURL.path
         guard filePath.hasPrefix(rootPath + "/") else { return file.lastPathComponent }
         return String(filePath.dropFirst(rootPath.count + 1))
-    }
-}
-
-public enum CondaOfflinePackError: Error, LocalizedError, Sendable {
-    case invalidPack(String)
-    case archiveFailed(operation: String, stderr: String)
-    case runtimeProbeFailed(ManagedToolSourceRuntimeProbe)
-    case failureProvenanceWriteFailed(originalFailure: String, provenanceFailure: String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .invalidPack(let message):
-            return message
-        case .archiveFailed(let operation, let stderr):
-            let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            if detail.isEmpty {
-                return "Failed to \(operation) offline conda pack archive"
-            }
-            return "Failed to \(operation) offline conda pack archive: \(detail)"
-        case .runtimeProbeFailed(let probe):
-            return "Managed Bracken runtime probe failed after offline import: \(URL(fileURLWithPath: probe.executablePath).lastPathComponent) exited \(probe.exitStatus)."
-        case .failureProvenanceWriteFailed(let originalFailure, let provenanceFailure):
-            return "Offline conda pack failed (\(originalFailure)), and required failure provenance could not be written: \(provenanceFailure)"
-        }
     }
 }

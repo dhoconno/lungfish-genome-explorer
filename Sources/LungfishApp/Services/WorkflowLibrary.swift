@@ -207,6 +207,9 @@ enum WorkflowLibraryCatalog {
     )
 
     static let builtIn: [WorkflowLibraryItem] = FASTQOperationToolID.allCases.map { toolID in
+        if toolID == .giraffe {
+            return WorkflowLibraryItem(toolID: toolID, maturity: .core, requiredPluginPackIDs: ["pangenomics"])
+        }
         if toolID == .savont {
             return WorkflowLibraryItem(
                 toolID: toolID,

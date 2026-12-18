@@ -27,7 +27,9 @@ Two ideas recur throughout. An index is a small companion file that lets a progr
 
 The examples come from the manual's practice data and from two [demo projects](../../GLOSSARY.md#demo-project), which [Practice data for this manual](../01-foundations/06-the-lungfish-project.md#practice-data-for-this-manual) explains how to download. Human Mapping and Variants (with results) supplies the mapping result, its alignment [track](../../GLOSSARY.md#track), meaning one BAM file drawn under a reference sequence, and its variant tracks. Genes and Sequences supplies the HBB record and, once you have run [Aligning Sequences](../02-sequences/04-aligning-sequences.md) and [Building Trees](../02-sequences/05-building-trees.md) in it, the alignment and tree bundles. Every line quoted here was read off disk rather than invented.
 
-## Pangenome Explorer (local Preview)
+## Pangenome Explorer {#pangenome-explorer-local-preview}
+
+New to graphs? Start with [the MCM MHC and a practice graph](../12-pangenomes/01-first-comparison.md). For other files, try [three short exercises](../12-pangenomes/04-other-formats.md). The examples below include human chromosome 6.
 
 Open a project you can write to. Choose **File > Import Pangenome…** (⌥⇧⌘P), select one graph, gene family table, multisample VCF or pangenome bundle and click **Import**. LGE checks the input and creates a new `.lungfishpan` bundle under **Imports** in the project sidebar. If the name is already in use, LGE adds a number. The source stays unchanged.
 
@@ -50,6 +52,8 @@ GFA and matrix snapshots have a 512 MiB input limit. Expanded graphs must fit 38
 
 ### Explore a whole-genome GBZ
 
+The experimental reader accepts GBZ v1 with named bidirectional sampled GBWT v5 paths, metadata v2 and untranslated GBWTGraph v3. Ask the provider for absolute zero-based fragment offsets and nonoverlapping fragments. Standalone GBWT and externally compressed archives need conversion.
+
 Import the .gbz file into a writable project. Allow enough space for another copy of the archive and a small index. Choose the imported graph under **Imports**. The opening view suggests a nearby split when possible.
 
 1. Choose the reference and contig at the top of the viewer. Paste a position or an inclusive range. Ranges wider than 5,000 bases set the overview. The detailed graph opens at the midpoint. For the public HPRC v2.1 graph, try **GRCh38** and `chr6:29,943,003`. The bracketed letter is the base at your position. The step may start earlier.
@@ -68,7 +72,7 @@ Keep an annotated `.lungfishref` bundle in the same project as your indexed GBZ.
 
 A path can visit a flank more than once. A row with one flank means a partner could not be identified. Paths touching neither flank are invisible to this query. A traversal alone cannot establish presence, absence or function.
 
-#### Move from a chromosome to a local graph
+### Move from a chromosome to a local graph
 
 **Overview** starts with the whole reference. Drag or scroll to pan. Click a point to inspect the graph there. Pinch or Option-scroll to zoom around the pointer. Use the magnifying glasses to zoom around the selected base, or choose a width such as **100 kb**, **25 kb** or **1 bp** from the overview menu. **Fit** restores the full reference. If you pan away, **Show selected base** brings the selection back into view. Try GRCh38 `chr6:29,443,003-30,443,003` to frame 1,000,001 bases.
 
@@ -83,7 +87,11 @@ Neither measure establishes a variant count, haplotype frequency or sequence qua
 
 **Detail** loads the local graph for up to 5,000 reference bases. Drag or scroll on its ruler to pan. A gesture previews coordinates before loading a new graph. At very high magnification the overview shows individual reference letters while the graph retains nearby context. Use **Back** to restore a previous zoom level, selected path or branch. In very dense regions LGE can retry at 100 bp and then 1 bp. A notice gives the actual and requested widths.
 
-#### Compare many haplotypes
+### Compare many haplotypes
+
+Use a continuous reference stretch up to 100 kb. The index needs every sample declared a reference, 2 to 64 sample and phase pairs, 2 to 256 archive paths, at most 40 million oriented visits and a node identifier span up to two million. Other resource limits can apply. **Subway map** also works on larger graphs.
+
+On eligible GBZ collections, [Compare](../12-pangenomes/01-first-comparison.md) shows one row per sample and phase. Use the width field beside **bp** to compare up to 100 kb at a time. The following human example uses the local route table, which also works on larger collections.
 
 Choose **Routes** for a sortable list of local paths. For a repeat-rich example in the public HPRC project, choose CHM13 and enter `chr2:90,038,523`. The viewer narrows the requested 1 kb to 100 bp. Sort by **Visits** or **Haplotypes**, filter by the next branch, or select a row to compare the example against the recording you follow. The filter applies only to the table. The inspector continues to describe your selection in the graph.
 
@@ -93,13 +101,13 @@ Each row groups identical walks over the displayed steps. L1 to L6 identify rout
 
 Drag to pan. Pinch or Option-scroll to zoom around the pointer. The slider runs from a whole contig to a single base. **Fit map** returns to the full contig. Click a position to inspect the reference. For a 25 kb example in HPRC, enter `chr6:29,931,701-29,956,700` on GRCh38. **25 kb bins** compares several neighboring windows, while **View 25 kb** sets the entire visible width.
 
-The top path is the reference. Select a path name to highlight it. Bends show differences in graph steps between ordered, shared segments. Hover over a bend to compare lengths. Nearby bends merge on screen. A detour can be longer than the reference segment it replaces.
+In **Sampled paths**, the top path is the reference. Select a path name to highlight it. Bends show differences in graph steps between ordered, shared segments. Hover over a bend to compare lengths. Nearby bends merge on screen. A detour can be longer than the reference segment it replaces.
 
 Small GBZ collections with every assembly marked as a reference can show the full cohort. In **Grouped**, select a chevron to reveal the group members. **All** lists every sample and phase. Select a name to inspect annotations, exact feature walks and paired window crossings. Select a recorded interval to open it on its own assembly. A group can contain different walks. Candidate groups come from the selected annotation and can change at another gene. A slash separates possible labels. Repeated matching annotations need independent copy-number confirmation.
 
 In **Sampled paths**, up to five other examples span the same boundary segments. Below 1 kb the map crops a wider context and lists lengths for that context. Examples can change with the interval. Paths missing an endpoint, repeating the left anchor or exceeding a read limit can be absent. A straight line cannot rule out variation in other paths. Above 100 kb or across gaps, the map shows reference density. See **Help > Pangenome Explorer Guide**.
 
-#### Read local stops
+### Read local stops
 
 For GBZ choose **Local stops**. For GFA choose **Subway map**.
 
@@ -138,11 +146,13 @@ Import a binary Rtab. In the center table a checkmark means present, a minus sig
 
 ### Keep a result
 
-For graphs and family tables, choose **Save View** to keep a graph selection and sample mapping or the matrix filters, pins, sort order and threshold. Adding or removing a graph bookmark saves the current view too. Otherwise changes are temporary. In a read-only project you can explore existing bundles but cannot save a view.
+For indexed GBZ, record the reference, contig, interval and source checksum. Keep the complete bundle with its index. The GBZ viewer has no direct export or saved views.
 
-The bundle contains `manifest.json`, `dataset.pan` and an import record named `.lungfish-provenance.json` that can include local file paths. The `dataset.pan` file holds the exact original bytes. If the source is on a separate drive, you can disconnect that drive after import. LGE saves later view changes in `.viewstate.json` and checks the source checksum before applying them. To use the data and saved view in a second project, import the entire bundle there. It includes all samples, even when a filter hides some of them.
+For GFA graphs and family tables, choose **Save View** to keep a graph selection and sample mapping or the matrix filters, pins, sort order and threshold. Adding or removing a graph bookmark saves the current view too. Otherwise changes are temporary. In a read-only project you can explore existing bundles but cannot save a view.
 
-For graphs and family tables, use **Export** to write the oriented segment, the complete anchor sequence where known, complete matching paths once per record and matching visits as TSV in the displayed direction, a local SVG diagram or the filtered matrix. A branch can differ from the anchor path. Check the visit list before exporting an anchor. TSV columns give one-based source steps and zero-based fragment offsets. Open labels as plain text in spreadsheet software. **Original File…** retrieves the exact input including compression and comments.
+The bundle contains `manifest.json`, `dataset.pan` and an import record named `.lungfish-provenance.json` that can include local file paths. For GFA and Rtab, `dataset.pan` holds the original bytes together with the initial session. For GBZ and multisample VCF, it holds the input file itself. If the source is on a separate drive, you can disconnect that drive after import. LGE saves later view changes in `.viewstate.json` and checks the source checksum before applying them. To use the data and saved view in a second project, import the entire bundle there. It includes all samples, even when a filter hides some of them.
+
+For GFA graphs and family tables, use **Export** to write the oriented segment, the complete anchor sequence where known, complete matching paths once per record and matching visits as TSV in the displayed direction, a local SVG diagram or the filtered matrix. A branch can differ from the anchor path. Check the visit list before exporting an anchor. TSV columns give one-based source steps and zero-based fragment offsets. Open labels as plain text in spreadsheet software. **Original File…** retrieves the exact input including compression and comments.
 
 Choose a destination outside the source bundle. Each export includes a companion `.lungfish-provenance.json` file with the source, checksum and settings. Check both files for identifying labels and paths before sharing.
 
@@ -932,7 +942,7 @@ This list maps an extension you found on disk to the section that covers it.
 | `.nwk` | [Standard tree format](#standard-tree-format) |
 | `.gz`, `.gzi` | [The reference bundle](#the-reference-bundle), under the `genome/` folder |
 | `.json`, `.db`, `.sqlite`, `.xlsx` | [What an LGE bundle is](#what-an-lge-bundle-is) for manifests, then the section of the bundle that holds the file |
-| .gfa, .gfa.gz, .gfa.bgz, .Rtab, .msVCF, cohort .vcf and .lungfishpan | [Pangenome Explorer](#pangenome-explorer-local-preview) |
+| .gbz, .gfa, .gfa.gz, .gfa.bgz, .Rtab, .msVCF, cohort .vcf and .lungfishpan | [Pangenome Explorer](#pangenome-explorer-local-preview) |
 | Any `.lungfish` ending | [What an LGE bundle is](#what-an-lge-bundle-is), then that bundle's own section |
 | `counts.tsv`, `deseq2.R`, `seurat.R`, `matrix.mtx` | The RNA-seq result bundle, under [The RNA-seq export folder](#the-rna-seq-export-folder) |
 | `plan.json`, `README.txt`, `run.dag`, `run-local.sh` | [The plan folder](#the-plan-folder) |

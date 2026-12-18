@@ -37,7 +37,7 @@ final class ONTBarcodeDemuxGenotypingPipelineTests: XCTestCase {
         XCTAssertEqual(minimap2["version"] as? String, packSpec.version)
         XCTAssertEqual(minimap2["environment"] as? String, packSpec.environment)
         XCTAssertEqual(minimap2["executables"] as? [String], packSpec.executables)
-        XCTAssertNotNil(CondaSpec(spec: packSpec.packageSpec)?.build, "manifest pack spec must carry a build string")
+        XCTAssertNotNil(CondaSpec(spec: try XCTUnwrap(packSpec.packageSpec))?.build, "manifest pack spec must carry a build string")
 
         // samtools is a managed (required-pack) tool: spec comes from manifest.tools.
         let samtools = try descriptor("samtools")

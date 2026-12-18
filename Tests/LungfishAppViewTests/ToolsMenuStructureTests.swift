@@ -76,7 +76,10 @@ final class ToolsMenuStructureTests: XCTestCase {
                 "BWA-MEM2\u{2026}",
                 "Bowtie2\u{2026}",
                 "BBMap\u{2026}",
+                "Map Reads to Pangenome\u{2026}",
             ])
+            XCTAssertEqual(mappingMenu.items.last?.action, #selector(ToolsMenuActions.launchFASTQOperationToolFromMenu(_:)))
+            XCTAssertEqual(mappingMenu.items.last?.representedObject as? FASTQOperationToolID, .giraffe)
             XCTAssertEqual(mappingMenu.items.first?.action, #selector(ToolsMenuActions.launchFASTQOperationToolFromMenu(_:)))
             XCTAssertEqual(mappingMenu.items.first?.representedObject as? FASTQOperationToolID, .minimap2)
 
@@ -514,7 +517,7 @@ final class ToolsMenuStructureTests: XCTestCase {
                 tool(.extractReadsByMotif), tool(.selectReadsBySequence),
             ])
             + separator
-            + submenu("Mapping", [tool(.minimap2), tool(.bwaMem2), tool(.bowtie2), tool(.bbmap)])
+            + submenu("Mapping", [tool(.minimap2), tool(.bwaMem2), tool(.bowtie2), tool(.bbmap), tool(.giraffe)])
             + submenu("Variant Calling", ["Call Variants\u{2026}", tool(.viralRecon)])
             + submenu("Assembly", [tool(.spades), tool(.megahit), tool(.skesa), tool(.flye), tool(.hifiasm)])
             + submenu("Clustering", [tool(.savont), tool(.pbaa)])

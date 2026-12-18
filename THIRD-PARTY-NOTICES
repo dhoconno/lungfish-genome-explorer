@@ -6576,6 +6576,10 @@ openpyxl                           3.1.5        MIT                             
 read-mapping/minimap2              2.31         MIT                                              https://github.com/lh3/minimap2
 read-mapping/bwa-mem2              2.3          MIT                                              https://github.com/bwa-mem2/bwa-mem2
 read-mapping/bowtie2               2.5.5        GPL-3.0                                          https://bowtie-bio.sourceforge.net/bowtie2/manual.shtml
+pangenomics/vg                     1.79.0       MIT                                              https://github.com/vgteam/vg
+pangenomics/gfatools               0.5.5        MIT                                              https://github.com/lh3/gfatools
+pangenomics/minigraph              0.21         MIT                                              https://github.com/lh3/minigraph
+pangenomics/odgi                   0.9.4        MIT                                              https://github.com/pangenome/odgi
 full-length-mhc-genotyping/savont  0.6.3        MIT                                              https://github.com/bluenote-1577/savont
 full-length-mhc-genotyping/blast   2.16.0       Public Domain                                    https://blast.ncbi.nlm.nih.gov/
 pcr-primer-design/primer3          2.6.1        GPL-2.0-or-later                                 https://github.com/primer3-org/primer3

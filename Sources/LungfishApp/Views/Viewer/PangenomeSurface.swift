@@ -4,6 +4,7 @@ import LungfishIO
 import LungfishKit
 import LungfishOperations
 import LungfishPangenomeUI
+import LungfishWorkflow
 import SwiftUI
 
 /// Registered project result. The shell retains its project sidebar, inspector tabs and toolbar.

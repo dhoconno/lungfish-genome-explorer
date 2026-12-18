@@ -151,3 +151,38 @@ struct FASTQOperationsCatalog: Sendable {
         return "Requires \(pack.name) Pack"
     }
 }
+
+extension FASTQOperationDialogState {
+    static func toolIDs(for category: FASTQOperationCategoryID) -> [FASTQOperationToolID] {
+        switch category {
+        case .qcReporting:
+            return [.refreshQCSummary]
+        case .demultiplexing:
+            return [.demultiplexBarcodes, .ontFluidigmSampleSplit]
+        case .trimmingFiltering:
+            return [.fastpTrim, .qualityTrim, .adapterRemoval, .primerTrimming, .trimFixedBases, .filterByReadLength, .removeLowComplexityReads, .removeDuplicates]
+        case .decontamination:
+            return [.removeHumanReads, .removeRibosomalRNA, .removeContaminants]
+        case .readProcessing:
+            return [.mergeOverlappingPairs, .repairPairedEndFiles, .reverseComplement, .translate, .orientReads, .correctSequencingErrors]
+        case .searchSubsetting:
+            return [.subsampleByProportion, .subsampleByCount, .ampliconDownsample, .extractReadsByID, .extractReadsByMotif, .selectReadsBySequence]
+        case .alignment:
+            return [.mafft]
+        case .mapping:
+            return [.minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe]
+        case .variantCalling:
+            return [.viralRecon]
+        case .assembly:
+            return [.spades, .megahit, .skesa, .flye, .hifiasm]
+        case .clustering:
+            return [.savont, .pbaa]
+        case .classification:
+            return [.kraken2, .esViritu, .taxTriage]
+        case .genotyping:
+            return [.ontGenotyping]
+        case .rnaSeq:
+            return [.rnaSeqQuant]
+        }
+    }
+}

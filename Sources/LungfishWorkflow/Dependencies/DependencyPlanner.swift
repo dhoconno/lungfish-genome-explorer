@@ -127,7 +127,9 @@ public enum DependencyPlanner {
                                isRequired: true, preserveExistingInstall: false, executables: $0.executables)
         }
         for packTool in manifest.packTools where inputs.installedPackIDs.contains(packTool.packID) {
-            desired.append(DesiredEnvironment(environment: packTool.environment, spec: packTool.packageSpec,
+            // Local builds are installed only from an explicit user selection.
+            guard let spec = packTool.packageSpec else { continue }
+            desired.append(DesiredEnvironment(environment: packTool.environment, spec: spec,
                                               packID: packTool.packID, isRequired: false,
                                               preserveExistingInstall: packTool.preserveExistingInstall ?? false,
                                               executables: packTool.executables,

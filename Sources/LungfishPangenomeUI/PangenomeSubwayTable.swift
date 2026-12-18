@@ -201,7 +201,7 @@ private struct SubwayCatalogueView: View {
                      + " · " + total.formatted() + " of " + routes.visits.formatted()
                      + (routes.visits == 1 ? " visit" : " visits"))
                     .monospacedDigit().font(heading)
-                    .help("Visits include references and repeats. One haplotype can appear on several routes.")
+                    .help("Each pass through the selected segment counts once. One path can pass through it more than once.")
             }
             if routes.uncataloguedVisits > 0 {
                 Text(routes.uncataloguedVisits == 1

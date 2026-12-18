@@ -1,0 +1,7 @@
+<STORAGE_ROOT>/conda/bin/micromamba
+run
+-n
+gfatools
+gfatools
+gfa2fa
+<SCRATCH>/in/graph.gfa

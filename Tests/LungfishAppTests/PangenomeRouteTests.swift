@@ -19,6 +19,32 @@ final class PangenomeRouteTests: XCTestCase {
         return try XCTUnwrap(items.first { $0.action == #selector(AppDelegate.openPangenomeExplorer(_:)) })
     }
 
+    func testPangenomeMappingRecordsBothMatesAndTheGraph() throws {
+        let reporter = RecordingOperationReporter()
+        let project = URL(fileURLWithPath: "/tmp/Study A.lungfish", isDirectory: true)
+        let graph = project.appendingPathComponent("Imports/Reference B.lungfishpan")
+        let reads = ["Sample R1.fastq.gz", "Sample R2.fastq.gz"].map { project.appendingPathComponent($0) }
+        let route = OperationRouteContext(projectURL: project, windowStateScopeID: UUID())
+        let job = PangenomeReadMapping(project: project, graph: graph, reads: reads, sample: "A and B",
+                                       paired: true, preset: "short", threads: 4)
+        let id = try XCTUnwrap(MainSplitViewController.beginPangenomeMapping(job, route: route, reporter: reporter, onCancel: {}))
+        let item = try XCTUnwrap(reporter.item(id))
+        XCTAssertEqual(item.operationType, .mapping)
+        XCTAssertEqual(item.routeContext, route)
+        XCTAssertTrue(item.hasCancelCallback)
+        XCTAssertEqual(try RecordedCLICommand.arguments(of: item.cliCommand), job.arguments)
+        let command = try RecordedCLICommand.parse(item.cliCommand, as: MapPangenomeCommand.self)
+        XCTAssertEqual(command.reads, reads.map(\.path))
+        XCTAssertEqual(command.graph, graph.path)
+        XCTAssertEqual(command.project, project.path)
+        XCTAssertEqual(command.sample, job.sample)
+        XCTAssertEqual(command.preset, job.preset)
+        XCTAssertEqual(command.globalOptions.effectiveThreads, 4)
+        XCTAssertTrue(command.paired)
+        reporter.lockHeldBy = "Busy"
+        XCTAssertNil(MainSplitViewController.beginPangenomeMapping(job, route: route, reporter: reporter, onCancel: {}))
+    }
+
     func testPangenomeImportRecordsTheRunnerCommand() throws {
         let reporter = RecordingOperationReporter()
         let project = URL(fileURLWithPath: "/tmp/Field study.lungfish", isDirectory: true)

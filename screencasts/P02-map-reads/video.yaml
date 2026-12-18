@@ -1,0 +1,295 @@
+# Local review draft. Re-record on a released build before publishing.
+slug: P02-map-reads
+title: Map reads to a pangenome
+track: beginners
+purpose: Trace the two counts in the Birch row back to the reads in Practice.
+filmed_with:
+  app: Lungfish development build
+  versions:
+  - '2026-12-18'
+  date: 2026-12-18
+narration:
+  engine: say
+  voice: Samantha
+  words_per_minute: 158
+  lead: 0.4
+  tail: 0.6
+  lexicon:
+    FASTQ: fast Q
+    Walk125: walk one twenty five
+    examples.fastq: examples dot fast Q
+    GBZ: G B Z
+    DNA: D N A
+    32,501: thirty two thousand five hundred and one
+    33,500: thirty three thousand five hundred
+    20,501: twenty thousand five hundred and one
+    45,500: forty five thousand five hundred
+    33,001: thirty three thousand and one
+    1 kb: one kilobase
+    25 kb: twenty five kilobases
+    evidence.tsv: evidence dot T S V
+setup:
+  projects:
+  - name: Graph lessons.lungfish
+    from: New writable project with the public pangenome lesson downloads
+honesty:
+- Local review only. Recapture in the released app before publication.
+- The project contains only teaching files. The voice is synthetic.
+outputs:
+- wide
+trim_top: 52
+window_points:
+- 1440
+- 810
+beats:
+- kind: card
+  id: title
+  duration: 3.3
+  icon: true
+  title: Map reads to a pangenome
+  sub: Lungfish Genome Explorer · Development preview
+  shows: Opening title and development status.
+  transition: fade
+- kind: take
+  id: start
+  take: takes/tools.mov
+  segments:
+  - - 1
+    - 8
+  duration: 7.2
+  crop:
+  - 0
+  - 0.065
+  - 0.85
+  - 0.78
+  kicker: Tools · Mapping
+  caption: Choose Map Reads to Pangenome
+  narration: With the Pangenomics pack ready, select examples in the project sidebar. Open Tools, then
+    Mapping. Choose Map Reads to Pangenome.
+  highlights:
+  - at: 0.3
+    until: 4
+    wash: 0.24
+    region:
+    - 0.015
+    - 0.203
+    - 0.222
+    - 0.056
+  - at: 5.8
+    until: 8
+    wash: 0.24
+    region:
+    - 0.196
+    - 0.554
+    - 0.198
+    - 0.118
+  shows: Start with reads in the sidebar
+  capture: Select the imported examples FASTQ. Choose Tools > Mapping > Map Reads to Pangenome. The menu
+    is outside the captured window. Show the command in the caption.
+- kind: take
+  id: choose
+  take: takes/tools.mov
+  segments:
+  - - 8
+    - 15.6
+  duration: 7.8
+  crop:
+  - 0.155
+  - 0.069
+  - 0.519
+  - 0.374
+  kicker: Mapping · Reference
+  caption: Choose Practice as the reference
+  narration: Choose Practice under Reference. Giraffe searches the whole graph. Check the file name and
+    choose Short reads for this sample.
+  highlights:
+  - at: 2.9
+    until: 5.9
+    wash: 0.24
+    region:
+    - 0.39
+    - 0.084
+    - 0.347
+    - 0.184
+  - at: 6
+    until: 9
+    wash: 0.24
+    region:
+    - 0.392
+    - 0.437
+    - 0.399
+    - 0.27
+  shows: Choose Practice as the reference
+  capture: Open the Reference menu, pick Imports/Practice and verify the input and short-read preset.
+- kind: take
+  id: run
+  take: takes/tools.mov
+  segments:
+  - - 15.6
+    - 21
+  duration: 5.6000000000000005
+  crop:
+  - 0.145
+  - 0.067
+  - 0.712
+  - 0.867
+  kicker: Mapping · Run
+  caption: Run mapping for the selected reads
+  narration: Choose Run. The dialog closes. You can follow progress in Operations.
+  highlights:
+  - at: 0.1
+    until: 2.1
+    wash: 0.24
+    region:
+    - 0.902
+    - 0.929
+    - 0.077
+    - 0.051
+  shows: Run mapping for the selected reads
+  capture: Click the shared Run button and let the sheet close.
+- kind: take
+  id: results
+  take: takes/result.mov
+  segments:
+  - - 0.45
+    - 10
+  duration: 9.75
+  crop:
+  - 0.002
+  - 0.066
+  - 0.765
+  - 0.506
+  kicker: Practice · Read Mapping
+  caption: Open the results on the graph
+  narration: When the job finishes, select Practice in Imports. Choose Read Mapping above the graph. Of
+    four reads, three mapped and one had no placement.
+  highlights:
+  - at: 1.5
+    until: 3.9
+    wash: 0.24
+    region:
+    - 0.021
+    - 0.25
+    - 0.222
+    - 0.092
+  - at: 4.1
+    until: 6.4
+    wash: 0.24
+    region:
+    - 0.814
+    - 0.008
+    - 0.118
+    - 0.066
+  - at: 7.1
+    until: 10.5
+    wash: 0.24
+    region:
+    - 0.263
+    - 0.411
+    - 0.359
+    - 0.136
+  shows: Open the results on the graph
+  capture: Select Practice after the run finishes and choose Read Mapping.
+- kind: take
+  id: paths
+  take: takes/result.mov
+  segments:
+  - - 8
+    - 15
+  duration: 8.2
+  crop:
+  - 0.193
+  - 0.18
+  - 0.374
+  - 0.313
+  kicker: Three mapped reads
+  caption: One fits one copy, two fit several
+  narration: Two of the mapped reads fit several copies. One fits only one recorded copy. That alone cannot
+    tell us where the read came from.
+  highlights:
+  - at: 0.5
+    region:
+    - 0.033
+    - 0.571
+    - 0.876
+    - 0.182
+    wash: 0.24
+    until: 4
+  shows: One fits one copy, two fit several
+  capture: Hold on the four path categories and the mapped count.
+- kind: take
+  id: birch
+  take: takes/result.mov
+  segments:
+  - - 8
+    - 18
+  duration: 11.2
+  crop:
+  - 0.199
+  - 0.546
+  - 0.571
+  - 0.447
+  kicker: Chromosome copies · Birch
+  caption: Follow one read through the table
+  narration: Find Birch, copy zero. Under Only this copy, the one comes from a read named skipping. Under
+    This and other copies, the one comes from the read named shared. It appears in all twelve rows, so
+    never add up that column.
+  highlights:
+  - at: 0.5
+    region:
+    - 0.024
+    - 0.234
+    - 0.93
+    - 0.071
+    wash: 0.24
+    until: 4
+  - at: 7.4
+    region:
+    - 0.653
+    - 0.077
+    - 0.317
+    - 0.91
+    wash: 0.24
+    until: 10.9
+  shows: Follow one read through the table
+  capture: Hold on the chromosome table in initial order, mark Birch and the shared column.
+- kind: take
+  id: check
+  take: takes/result.mov
+  segments:
+  - - 8
+    - 18
+  duration: 11.2
+  crop:
+  - 0.616
+  - 0.145
+  - 0.381
+  - 0.565
+  kicker: Selected Item · Read mapping
+  caption: Check the evidence for each read
+  narration: In Selected Item, choose Show in Finder. Open the result folder and check evidence.tsv against
+    the four reads in the manual. The read named shared has mapping quality sixty, yet its placement fits
+    twelve copies.
+  highlights:
+  - at: 1
+    region:
+    - 0.41
+    - 0.526
+    - 0.574
+    - 0.38
+    wash: 0.24
+    until: 4.5
+  shows: Check the evidence for each read
+  capture: Frame the Inspector and indicate the evidence file and Show in Finder. Verify the file separately.
+- kind: card
+  id: end
+  duration: 6
+  icon: true
+  title: Shared reads appear in several rows
+  shows: Lesson and recording version.
+  lines:
+  - text: Pangenomes · Map Reads to a Pangenome Graph
+  - text: '{filmed_with}'
+    style: version
+  - text: Local draft · Synthetic voice
+    style: version

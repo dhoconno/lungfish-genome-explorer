@@ -14,9 +14,11 @@ final class GBZReader {
     private var nextSlot = 0
     private var slots: [Int]
     private var keys: [Int]
-    private var words: [UInt64]
+    // Allocate only touched pages. Most cursors are local queries while a
+    // whole-genome mapping pass may revisit thousands of pages many times.
+    private var words: [[UInt64]]
 
-    init(_ source: FileHandle, pages: [Data]?) throws {
+    init(_ source: FileHandle, pages: [Data]?, pageLimit: Int = 64) throws {
         let fd = fcntl(source.fileDescriptor, F_DUPFD_CLOEXEC, 0)
         guard fd >= 0 else { throw PanError("Cannot retain the open GBZ file.") }
         file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -30,12 +32,12 @@ final class GBZReader {
         if let pages, pages.count != count { throw PanError("GBZ checksum count disagrees with file size.") }
         self.pages = pages
         slots = Array(repeating: -1, count: count)
-        keys = Array(repeating: -1, count: min(64, count))
-        words = Array(repeating: 0, count: min(64, count) << 17)
+        keys = Array(repeating: -1, count: min(max(1, pageLimit), count))
+        words = Array(repeating: [], count: keys.count)
     }
 
-    func clone() throws -> sending GBZReader {
-        let reader = try GBZReader(file, pages: pages)
+    func clone(pageLimit: Int = 64) throws -> sending GBZReader {
+        let reader = try GBZReader(file, pages: pages, pageLimit: pageLimit)
         guard reader.length == length else { throw PanError("GBZ file size changed.") }
         return reader
     }
@@ -50,18 +52,19 @@ final class GBZReader {
         let fd = file.fileDescriptor
         if keys[slot] >= 0 { slots[keys[slot]] = -1 }
         keys[slot] = -1
-        try words.withUnsafeMutableBytes { buffer in
+        if words[slot].isEmpty { words[slot] = Array(repeating: 0, count: 1 << 17) }
+        try words[slot].withUnsafeMutableBytes { buffer in
             guard let base = buffer.baseAddress else { throw PanError("GBZ page allocation failed.") }
             var done = 0
             while done < wanted {
-                let n = pread(fd, base + (slot << 20) + done, wanted - done, off_t(start + done))
+                let n = pread(fd, base + done, wanted - done, off_t(start + done))
                 if n < 0 && errno == EINTR { continue }
                 guard n > 0 else { throw PanError("GBZ read failed. Check that the file is complete and the volume is connected.") }
                 done += n
             }
             if let pages {
                 var hash = SHA256()
-                hash.update(bufferPointer: UnsafeRawBufferPointer(start: base + (slot << 20), count: wanted))
+                hash.update(bufferPointer: UnsafeRawBufferPointer(start: base, count: wanted))
                 guard Data(hash.finalize()) == pages[page] else {
                     throw PanError("GBZ source checksum changed. Reimport the original file.")
                 }
@@ -78,7 +81,7 @@ final class GBZReader {
         let page = address >> 20
         var slot = slots[page]
         if slot < 0 { slot = try fetch(page) }
-        return UInt64(littleEndian: words[(slot << 17) + ((address >> 3) & 131071)])
+        return UInt64(littleEndian: words[slot][(address >> 3) & 131071])
     }
 
     @inline(__always) func byte(_ address: Int) throws -> Int {
@@ -207,7 +210,10 @@ struct GBZBits: Sendable {
             var bits = try r.word(address + j * 8)
             if zero { bits = ~bits }
             if left < bits.nonzeroBitCount {
-                for _ in 0..<left { bits &= bits - 1 }
+                while left > 0 {
+                    bits &= bits - 1
+                    left -= 1
+                }
                 let position = j * 64 + bits.trailingZeroBitCount
                 if position < count { return position }
                 break
@@ -245,7 +251,25 @@ struct GBZSparse: Sendable {
 
     func range(_ r: GBZReader, _ i: Int, end: Int) throws -> Range<Int> {
         let start = try select(r, i)
-        let stop = i + 1 == count ? end : try select(r, i + 1)
+        let stop: Int
+        if i + 1 == count {
+            stop = end
+        } else {
+            // The high bit for offset i is at i + its bucket number. The
+            // next bit usually sits in the same word. Avoid a second binary
+            // search, but keep the indexed lookup for long runs of zeros.
+            let next = i + (start >> low.width) + 1
+            guard next < high.count else { throw PanError("Missing GBZ interval end.") }
+            let bits = try r.word(high.address + (next >> 6) * 8) >> (next & 63)
+            if bits == 0 {
+                stop = try select(r, i + 1)
+            } else {
+                let upper = (start >> low.width) + bits.trailingZeroBitCount
+                guard upper <= length >> low.width else { throw PanError("Invalid GBZ bucket.") }
+                stop = (upper << low.width) | (try low.get(r, i + 1))
+                guard stop < length else { throw PanError("GBZ sparse offset out of bounds.") }
+            }
+        }
         guard start <= stop, stop <= end else { throw PanError("Inverted GBZ vector interval.") }
         return start..<stop
     }

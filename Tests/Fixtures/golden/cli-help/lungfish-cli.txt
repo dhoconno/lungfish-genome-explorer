@@ -61,6 +61,8 @@ SUBCOMMANDS:
   orient                  Orient FASTQ reads relative to a reference sequence
   map                     Map sequence inputs to a reference genome with
                           minimap2, BWA-MEM2, Bowtie2, or BBMap
+  map-pangenome           Map project FASTQ reads to a complete GBZ with vg
+                          Giraffe and summarize matching paths.
   import                  Import files into a Lungfish project
   import-fastq            Batch-import sequencing reads into a Lungfish project
   rnaseq                  Build RNA-seq reference sets and count RNA-seq reads

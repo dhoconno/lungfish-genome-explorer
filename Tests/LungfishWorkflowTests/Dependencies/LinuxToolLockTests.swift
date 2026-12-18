@@ -10,10 +10,8 @@ import XCTest
 /// names. The linux-64 lock carries the Mac lock's tool versions with the build strings of the
 /// linux-64 packages. The Mac lock stays as it is, since every Mac record states its SHA-256.
 final class LinuxToolLockTests: XCTestCase {
-    /// The Mac lock's SHA-256 since RS-LOCK (Phase 5.1) pinned salmon and gffread for the rna-seq pack, which moved it
-    /// from 586edb75. A deliberate change to the Mac lock changes this literal in the same commit, and the linux-64
-    /// lock follows for the tools it carries.
-    private static let macLockSHA256 = "0c7e42bccc2a4cc0492fa6dcbd728f286eb4c05b02959b596a81db4bc49c71dd"
+    /// The Mac lock's SHA-256 includes Pangenomics, which is a Mac-only optional pack.
+    private static let macLockSHA256 = "0cf87ed31c38a3b90673640a7810c80f6133cf32ad4c3bfd4839b9244d9051ac"
 
     /// The SHA-256 of the 87-package explicit file that slice 0's argv replay and deacon check ran on. It is C0's file
     /// with a home path removed from line 2. A change to the tool set is a lane of its own that reruns both (K5.1).

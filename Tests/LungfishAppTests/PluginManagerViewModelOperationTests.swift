@@ -27,6 +27,25 @@ final class PluginManagerViewModelOperationTests: XCTestCase {
 
     // MARK: - Pack install and reinstall (site 46)
 
+    func testPangenomicsCardRecordsTheChosenLocalExecutable() throws {
+        let pack = try XCTUnwrap(PluginPack.builtInPack(id: "pangenomics"))
+        let status = PluginPackStatus(pack: pack, state: .needsInstall, toolStatuses: [], failureMessage: nil)
+        XCTAssertEqual(PackCardPresentation(status: status, isInstalling: false, canRemove: true).primaryAction,
+                       .install(title: "Choose vg…"))
+        let reporter = RecordingOperationReporter()
+        let path = URL(fileURLWithPath: "/tmp/Trusted build/bin/vg")
+        PluginManagerViewModel.beginPluginPackOperation(
+            pack: pack, reinstall: true, vgBinary: path, reporter: reporter
+        ) { _ in }
+        let item = try XCTUnwrap(reporter.items.first)
+        let command = try RecordedCLICommand.parse(item.cliCommand, as: CondaCommand.InstallSubcommand.self)
+        XCTAssertEqual(command.packages, ["pangenomics"])
+        XCTAssertEqual(command.vgBinary, path.path)
+        XCTAssertTrue(command.reinstall)
+        XCTAssertEqual(item.cliCommand, CLIManagedToolsRunner.installPack(
+            packID: pack.id, reinstall: true, vgBinary: path).recordedCommand)
+    }
+
     func testPackInstallRecordsItsRowAndARunnableCondaInstallCommand() throws {
         let reporter = RecordingOperationReporter()
         let pack = try makePack()

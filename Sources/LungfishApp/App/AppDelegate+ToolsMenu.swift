@@ -135,6 +135,19 @@ extension AppDelegate {
         }
 
         func presentOperationsDialog(selectedInputURLs: [URL]) {
+            if initialToolID == .giraffe {
+                guard currentProjectURL != nil, !originSplit.projectSession.isFilesystemUnavailable,
+                      !originSplit.projectSession.isReadOnlyRecommended else {
+                    showNoInputsAlert(title: "Open a writable project", message: "Save the reads and imported GBZ in the same writable project.")
+                    return
+                }
+                guard !selectedInputURLs.isEmpty, selectedInputURLs.allSatisfy({
+                    FASTQBundle.isFASTQFileURL($0) || FASTQBundle.isBundleURL($0)
+                }) else {
+                    showNoInputsAlert(title: "Select FASTQ reads", message: "Select a FASTQ file, a read bundle or two matched short-read files in the project sidebar.")
+                    return
+                }
+            }
             guard !selectedInputURLs.isEmpty else {
                 showNoInputsAlert()
                 return
@@ -170,7 +183,11 @@ extension AppDelegate {
                 projectURL: currentProjectURL,
                 mafftAllSequenceCount: mafftAllSequenceCount,
                 mafftSelectedSequenceNames: mafftSelectedSequenceNames,
-                configure: configureState,
+                configure: { state in
+                    state.canWritePangenomeResult = !originSplit.projectSession.isReadOnlyRecommended
+                        && !originSplit.projectSession.isFilesystemUnavailable
+                    configureState?(state)
+                },
                 onRun: { [weak self] state in
                 guard let self else { return }; defer { afterRun?() } // what waited for the Run, never run by a Cancel
                 debugLog("showFASTQOperationsDialog: confirmed \(state.selectedToolID.rawValue) for \(state.selectedInputURLs.count) input(s)")
@@ -199,6 +216,11 @@ extension AppDelegate {
                             AppDelegate.reportViralReconLaunchFailure(error, routeContext: routeContext)
                         }
                     }
+                    return
+                }
+
+                if let job = state.pendingPangenomeRequest {
+                    originSplit.startPangenomeMapping(job, route: routeContext)
                     return
                 }
 
@@ -349,80 +371,6 @@ extension AppDelegate {
         initialToolID: FASTQOperationToolID?
     ) -> Bool {
         initialToolID == .mafft || initialCategory == FASTQOperationToolID.mafft.categoryID
-    }
-
-    static func resolveWorkflowOperationReadInputURLs(
-        selectedURLs: [URL],
-        currentFASTQURL _: URL?
-    ) -> [URL] {
-        let selected = selectedURLs.compactMap(resolveWorkflowOperationReadInputURL(from:))
-        if !selected.isEmpty {
-            return deduplicatedFASTQOperationInputURLs(selected)
-        }
-
-        return []
-    }
-
-    static func resolveWorkflowOperationReadInputURL(from url: URL) -> URL? {
-        let standardizedURL = url.standardizedFileURL
-        if FASTQBundle.isBundleURL(standardizedURL) {
-            return standardizedURL
-        }
-        if let bundleURL = SequenceInputResolver.enclosingFASTQBundleURL(for: standardizedURL) {
-            return bundleURL
-        }
-        return nil
-    }
-
-    static func resolveFASTQOperationInputURLs(
-        preferredInputURLs: [URL] = [],
-        selectedURLs: [URL],
-        currentFASTQURL: URL?
-    ) -> [URL] {
-        let preferred = preferredInputURLs.compactMap(resolveFASTQOperationInputURL(from:))
-        if !preferred.isEmpty {
-            return deduplicatedFASTQOperationInputURLs(preferred)
-        }
-
-        let selected = selectedURLs.compactMap(resolveFASTQOperationInputURL(from:))
-        if !selected.isEmpty {
-            return deduplicatedFASTQOperationInputURLs(selected)
-        }
-
-        if let currentFASTQURL,
-           let resolvedCurrent = resolveFASTQOperationInputURL(from: currentFASTQURL) {
-            return [resolvedCurrent]
-        }
-
-        return []
-    }
-
-    static func resolveFASTQOperationInputURL(from url: URL) -> URL? {
-        let standardizedURL = url.standardizedFileURL
-        switch standardizedURL.pathExtension.lowercased() {
-        case "lungfishfastq", "lungfishref":
-            return standardizedURL
-        default:
-            break
-        }
-        if let bundleURL = SequenceInputResolver.enclosingFASTQBundleURL(for: standardizedURL) {
-            return bundleURL
-        }
-        if let referenceBundleURL = SequenceInputResolver.enclosingReferenceBundleURL(for: standardizedURL) {
-            return referenceBundleURL
-        }
-        if SequenceInputResolver.inputSequenceFormat(for: standardizedURL) != nil {
-            return standardizedURL
-        }
-
-        return nil
-    }
-
-    private static func deduplicatedFASTQOperationInputURLs(_ inputURLs: [URL]) -> [URL] {
-        var seenPaths = Set<String>()
-        return inputURLs.filter { url in
-            seenPaths.insert(url.standardizedFileURL.path).inserted
-        }
     }
 
     @objc func runSPAdes(_ sender: Any?) {

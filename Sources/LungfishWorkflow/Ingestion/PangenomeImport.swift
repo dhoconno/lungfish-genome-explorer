@@ -28,7 +28,7 @@ package enum PangenomeImport {
         let metadata = try bundleMetadata(source)
         let inputURL = metadata.isEmpty ? source : source.appendingPathComponent("dataset.pan")
         let inputSize = try regularFileSize(inputURL)
-        return try PangenomeBundle.importFile(source, into: project) { stage, destination, document in
+        return try PangenomeBundle.importFile(source, into: project) { stage, destination, document, annotations in
             // Data hashes were computed by the parser over the actual bytes
             // consumed, including the header of a portable snapshot if present.
             guard try bundleMetadata(source) == metadata, try regularFileSize(document.location) == inputSize,
@@ -39,17 +39,28 @@ package enum PangenomeImport {
                 path: document.location.path, checksumSHA256: document.projectHash ?? document.digest,
                 fileSize: inputSize, role: .input
             )
-            let inputs = [data] + metadata
+            var inputs = [data] + metadata
             var members = ["dataset.pan", "manifest.json"]
             if case .cohort = document.content { members.append("loci.json") }
             if case .gbz = document.content { members.append("loci.json") }
-            let outputs = try members.map { name in
+            var outputs = try members.map { name in
                 let file = stage.appendingPathComponent(name)
                 return ProvenanceFileDescriptor(
                     path: destination.appendingPathComponent(name).path,
                     checksumSHA256: try ProvenanceFileHasher.sha256(of: file, cancellationCheck: { try Task.checkCancellation() }),
                     fileSize: try ProvenanceFileHasher.fileSize(of: file), role: .output
                 )
+            }
+            // Only the catalog, manifests and databases actually copied into
+            // this import belong here. Input and output bytes are identical.
+            for member in annotations {
+                try Task.checkCancellation()
+                inputs.append(ProvenanceFileDescriptor(
+                    path: source.appendingPathComponent(member.relativePath).path,
+                    checksumSHA256: member.sha256, fileSize: member.size, role: .input))
+                outputs.append(ProvenanceFileDescriptor(
+                    path: destination.appendingPathComponent(member.relativePath).path,
+                    checksumSHA256: member.sha256, fileSize: member.size, role: .output))
             }
             let explicit: [String: ParameterValue] = [
                 "source": .file(source), "project": .file(project), "format": .string("json")

@@ -63,6 +63,8 @@ package final class GBZGraph: Sendable {
     package let haplotypeCount: Int
     package let minNodeID: Int
     package let maxNodeID: Int
+    /// One base per stored character, before expanding reverse complements.
+    package var forwardBaseCount: Int { index.sequences.data.count }
     package let visitCount: Int
 
     private let reader: Mutex<GBZReader>
@@ -95,6 +97,17 @@ package final class GBZGraph: Sendable {
     package func cursor() throws -> GBZGraph {
         try reader.withLock { r in
             GBZGraph(reader: try r.clone(), index: index, info: info)
+        }
+    }
+
+    /// Evidence uses the record and sample indexes and sequence lengths, never
+    /// the packed DNA after the sequence index. On a random scan, repeatedly
+    /// rereading and hashing the same MiB pages would dominate the lookup cost.
+    func evidenceCursor() throws -> GBZGraph {
+        let available = Int(ProcessInfo.processInfo.physicalMemory >> 23) // one eighth, in MiB
+        let pages = min(4096, max(64, available), 1 + (index.sequences.data.address >> 20))
+        return try reader.withLock { r in
+            GBZGraph(reader: try r.clone(pageLimit: pages), index: index, info: info)
         }
     }
 

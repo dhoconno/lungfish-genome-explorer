@@ -1,0 +1,2 @@
+{"event":"start","message":"Map Reads to Pangenome","progress":0,"schemaVersion":2}
+{"error":"Choose one FASTQ or two matched short-read files with --paired. Use short, hifi or ont and 1 to 256 threads.","event":"failed","schemaVersion":2}

@@ -38,6 +38,7 @@ extension CondaCommand.InstallSubcommand {
         let formatter = TerminalFormatter(useColors: globalOptions.useColors)
         let events = CLIEventEmitter(enabled: eventsOn, emit: emit)
         let service = CondaCommand.packStatusServiceOverride ?? PluginPackStatusService.shared
+        let localVG = vgBinary.map { URL(fileURLWithPath: $0).standardizedFileURL }
         let reinstall = self.reinstall
         let say: @Sendable (String) -> Void = { printHumanLine($0, eventsOn: eventsOn) }
 
@@ -76,7 +77,8 @@ extension CondaCommand.InstallSubcommand {
                             workflowName: "conda-pack-install",
                             folder: "packs",
                             label: "\(pack.id)-\(reinstall ? "reinstall" : "install")",
-                            argv: ["lungfish-cli", "conda", "install", "--pack", pack.id] + (reinstall ? ["--reinstall"] : []),
+                            argv: ["lungfish-cli", "conda", "install", "--pack", pack.id] + (reinstall ? ["--reinstall"] : [])
+                                + (localVG.map { ["--vg-binary", $0.path] } ?? []),
                             explicit: ["pack": .string(pack.id), "reinstall": .boolean(reinstall)],
                             pluginPack: pack.id,
                             // A failed or cancelled run rolls back the conda environments it attempted
@@ -98,7 +100,7 @@ extension CondaCommand.InstallSubcommand {
                 }
 
                 do {
-                    try await service.install(pack: pack, reinstall: reinstall) { event in
+                    let progress: @Sendable (PluginPackInstallProgress) -> Void = { event in
                         seen.note(event.requirementID, itemFraction: event.itemFraction)
                         if eventsOn {
                             let overall = (Double(index) + min(max(event.overallFraction, 0), 1)) / packCount
@@ -106,6 +108,11 @@ extension CondaCommand.InstallSubcommand {
                         } else if !quiet {
                             print("\r\(formatter.info(event.message))", terminator: "")
                         }
+                    }
+                    if let localVG {
+                        try await service.install(pack: pack, reinstall: reinstall, vgBinary: localVG, progress: progress)
+                    } else {
+                        try await service.install(pack: pack, reinstall: reinstall, progress: progress)
                     }
                     record(.completed, nil)
                     say("")

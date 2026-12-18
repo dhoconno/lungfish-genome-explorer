@@ -13,6 +13,11 @@ package struct GBZGeneSource: Hashable, Sendable {
     let assembly: String?
     let accession: String?
     let project: URL
+    var embeddedManifestSHA256: String? = nil
+    var embeddedFiles = [String: GBZAnnotationIntegrity.Stamp]()
+
+    var isEmbedded: Bool { embeddedManifestSHA256 != nil }
+    var label: String { isEmbedded ? name + " · In pangenome" : name }
 }
 
 struct GBZGeneHit: Hashable, Sendable {
@@ -21,6 +26,9 @@ struct GBZGeneHit: Hashable, Sendable {
     let track: PanGBZ.Track
     let range: ClosedRange<Int>
     let strand: String
+    // Navigation uses the portion available on the guide. The Inspector retains
+    // the annotated coordinates and block lengths from the original sequence.
+    var fullRange: ClosedRange<Int>?
     var type = "gene"
     var renderKey: String?
     var trackID: String?
@@ -44,6 +52,7 @@ extension GBZGeneHit {
 @MainActor @Observable
 final class GBZGenes {
     let project: URL?
+    let bundle: GBZAnnotationBundle?
     var sources = [GBZGeneSource]()
     var source: GBZGeneSource?
     var reference = ""
@@ -78,7 +87,10 @@ final class GBZGenes {
     var filter = ""
     var onlySpanning = false
 
-    init(project: URL?) { self.project = project }
+    init(project: URL?, bundle: GBZAnnotationBundle? = nil) {
+        self.project = project
+        self.bundle = bundle
+    }
 
     func clearGene() {
         selected = nil
@@ -110,15 +122,32 @@ final class GBZGenes {
         sourceError = nil
         defer { if reference == name { loading = false } }
         do {
-            let list = try await PangenomeAnnotations.sources(project: project)
+            let list = try await PangenomeAnnotations.sources(project: project, bundle: bundle, reference: name)
             guard !Task.isCancelled, name == reference else { return }
+            // Refresh may reveal a newly attached annotation collection. Once
+            // it is offered, keep an explicit override across further refreshes.
+            let newlyEmbedded = !sources.contains(where: \.isEmbedded) && list.contains(where: \.isEmbedded)
             sources = list
-            if let source, list.contains(source) { return }
+            if !newlyEmbedded, let source, list.contains(source) { return }
             let matches = list.filter { PangenomeAnnotations.matches(source: $0, reference: name) }
-            bind(matches.count == 1 ? matches[0] : nil, to: name)
+            let embedded = matches.filter(\.isEmbedded)
+            let preferred = embedded.isEmpty ? matches : embedded
+            bind(preferred.count == 1 ? preferred[0] : nil, to: name)
         } catch {
-            if !Task.isCancelled { sourceError = error.localizedDescription }
+            guard !Task.isCancelled, reference == name else { return }
+            bind(nil, to: name)
+            sources = []
+            sourceError = error.localizedDescription
         }
+    }
+
+    func refresh(_ name: String) async {
+        await discover(name)
+        guard !Task.isCancelled, reference == name else { return }
+        // A new drawer starts with its Viewport filter off and all tracks visible.
+        visibleKeys = nil
+        hiddenTracks = []
+        refreshID = UUID()
     }
 
     struct Request: Hashable {
@@ -128,11 +157,24 @@ final class GBZGenes {
         let term: String
         let range: ClosedRange<Int>?
         var types: Set<String>? = nil
+        var revision: UUID?
 
         func read() async throws -> [GBZGeneHit] {
             try await PangenomeAnnotations.search(source: source, tracks: tracks, query: term,
                                                   range: range, confirmed: confirmed, types: types)
         }
+    }
+
+    func intervalRequest(for track: PanGBZ.Track, range: ClosedRange<Int>, allFeatures: Bool) -> Request? {
+        guard let source, reference == track.reference else { return nil }
+        return Request(source: source, tracks: [track], confirmed: confirmed, term: "", range: range,
+                       types: allFeatures ? [] : nil, revision: refreshID)
+    }
+
+    func laneRequest(for track: PanGBZ.Track, range: ClosedRange<Int>, isAlignment: Bool) -> Request? {
+        // Changing the window height or opening the drawer must not expand
+        // a wide graph query to thousands of overlapping transcripts and exons.
+        intervalRequest(for: track, range: range, allFeatures: isAlignment || range.count <= 5_000)
     }
 
     func searchRequest(_ model: GBZState) -> Request? {
@@ -194,7 +236,8 @@ final class GBZGenes {
 }
 
 struct GBZGeneMenu: View {
-    let model: GBZState
+    let reference: String
+    @Environment(\.isEnabled) private var enabled
     @Bindable var genes: GBZGenes
     @State private var confirm: GBZGeneSource?
 
@@ -210,17 +253,15 @@ struct GBZGeneMenu: View {
             }.labelStyle(.iconOnly)
             .help("Choose a project reference for annotations")
         }
-        .popover(isPresented: $genes.choosingSource) {
+        .popover(isPresented: Binding(get: { enabled && genes.choosingSource }, set: { if enabled { genes.choosingSource = $0 } })) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Annotations · " + model.track.reference).fontWeight(.semibold)
+                    Text("Annotations · " + reference).fontWeight(.semibold)
                     Spacer()
                     Button("Refresh", systemImage: "arrow.clockwise") {
-                        Task {
-                            await genes.discover(model.track.reference)
-                            genes.refreshID = UUID()
-                        }
-                    }.labelStyle(.iconOnly)
+                        confirm = nil
+                        Task { await genes.refresh(reference) }
+                    }.labelStyle(.iconOnly).disabled(genes.loading)
                 }
                 if let error = genes.sourceError {
                     Text(error)
@@ -229,22 +270,26 @@ struct GBZGeneMenu: View {
                 } else if genes.sources.isEmpty {
                     Text("Add an annotated .lungfishref bundle to this project, then refresh.")
                 } else {
-                    Menu(genes.source?.name ?? "Choose a matching reference") {
+                    Menu(genes.source?.label ?? "Choose a matching reference") {
                         ForEach(genes.sources, id: \.self) { source in
-                            let matches = PangenomeAnnotations.matches(source: source, reference: model.track.reference)
+                            let matches = PangenomeAnnotations.matches(source: source, reference: reference)
                             let unknown = PangenomeAnnotations.requiresConfirmation(source: source)
-                            Button(source.name + " · " + (source.assembly ?? source.accession ?? "Unspecified assembly")) {
-                                if matches { genes.bind(source, to: model.track.reference) }
+                            let unavailable = !matches && !unknown
+                            let identifier = source.assembly ?? source.accession ?? "Unspecified assembly"
+                            let reason = unavailable ? " · Does not match " + reference : ""
+                            Button(source.label + " · " + identifier + reason) {
+                                confirm = nil
+                                if matches { genes.bind(source, to: reference) }
                                 else { confirm = source }
-                            }.disabled(!matches && !unknown)
+                            }.disabled(unavailable)
                         }
                     }
                     if let choice = confirm {
                         Text("Only use " + choice.name + " if you have verified that its coordinates match " +
-                             model.track.reference + ". No coordinate conversion is performed.")
+                             reference + ". No coordinate conversion is performed.")
                         HStack {
                             Button("Coordinates match") {
-                                genes.bind(choice, to: model.track.reference, confirmed: true)
+                                genes.bind(choice, to: reference, confirmed: true)
                                 confirm = nil
                             }
                             Button("Cancel") { confirm = nil }
@@ -258,166 +303,7 @@ struct GBZGeneMenu: View {
                 }
             }.frame(width: 340, alignment: .leading).padding()
         }
-        .task(id: model.track.reference) { await genes.discover(model.track.reference) }
-    }
-}
-
-struct GBZGeneLane: View {
-    let model: GBZState
-    let range: ClosedRange<Int>
-    let compact: Bool
-    var preview = false
-    @State private var hits = [GBZGeneHit]()
-    @State private var loaded: GBZGenes.Request?
-    @State private var details: AnyView?
-    @State private var choices = [GBZGeneHit]()
-    @State private var error: String?
-    @State private var hover: Int?
-
-    var body: some View {
-        let genes = model.genes
-        if let source = genes.source, genes.reference == model.track.reference {
-            let request = GBZGenes.Request(source: source, tracks: [model.track], confirmed: genes.confirmed,
-                                           term: "", range: range, types: compact || range.count <= 5_000 ? [] : nil)
-            let rows = displayRows(request)
-            let selected = genes.selected
-            VStack(alignment: .leading, spacing: 2) {
-                if let error, loaded == request, !compact {
-                    Text(verbatim: error).foregroundStyle(.secondary).lineLimit(2).help(error)
-                } else if !rows.isEmpty {
-                    if !compact {
-                        HStack {
-                            Text(source.name).lineLimit(1).truncationMode(.middle)
-                            Text("· \(rows.count) \(request.types == nil ? "genes" : "features")")
-                            if let base = hover {
-                                let names = rows.lazy.filter { $0.blocks.contains { $0.contains(base) } }.prefix(4).map(\.name)
-                                Text(names.joined(separator: ", ")).lineLimit(1)
-                            }
-                            Spacer()
-                            if let selected, selected.track == model.track {
-                                Button(selected.name + (genes.showsPaths ? " · Show graph" : " · Flanking paths")) {
-                                    genes.togglePaths()
-                                }.buttonStyle(.link)
-                            }
-                        }
-                    }
-                    GeometryReader { geo in
-                        let width = max(geo.size.width, 1)
-                        let marks = layout(rows, width: width)
-                        Canvas { context, _ in
-                            let key = selected?.renderKey
-                            let ordered = key == nil ? marks : marks.filter { $0.0.renderKey != key } + marks.filter { $0.0.renderKey == key }
-                            for (hit, rect) in ordered {
-                                let chosen = selected?.renderKey != nil && selected?.renderKey == hit.renderKey
-                                let path = Path(roundedRect: rect, cornerRadius: min(2, rect.width / 2))
-                                context.fill(path, with: .color(hit.tint.opacity(chosen ? 0.65 : 0.36)))
-                                if chosen { context.stroke(path, with: .color(.accentColor), lineWidth: 2) }
-                                let label = hit.name + (hit.strand == "-" ? " ←" : hit.strand == "+" ? " →" : "")
-                                if rect.width > CGFloat(label.count * 7 + 6), rect.minY < 30, !compact {
-                                    context.draw(Text(verbatim: label).font(.system(size: 11, weight: .medium)),
-                                                 at: CGPoint(x: rect.midX, y: rect.midY))
-                                }
-                            }
-                        }.contentShape(Rectangle())
-                            .onContinuousHover { phase in
-                                if case let .active(point) = phase {
-                                    hover = coordinate(point.x / width)
-                                } else { hover = nil }
-                            }
-                            .onTapGesture { point in
-                                var seen = Set<String>()
-                                let all = marks.filter { $0.1.contains(point) && seen.insert($0.0.renderKey ?? $0.0.id).inserted }.map(\.0)
-                                if all.count <= 1 {
-                                    genes.select(all.first, in: model)
-                                    if NSApp.currentEvent?.clickCount == 2, let hit = all.first,
-                                       let track = hit.trackID, let key = hit.renderKey,
-                                       let id = Int64(key.dropFirst(track.count + 1)) {
-                                        details = genes.details?(track, id)
-                                    }
-                                } else { choices = all }
-                            }
-                            .accessibilityElement()
-                            .accessibilityLabel("Annotations, " + source.name + ", " + rows.count.formatted() + " features")
-                            .accessibilityHint("Open annotation table")
-                            .accessibilityAction { genes.searching = true }
-                            .popover(isPresented: Binding(get: { details != nil }, set: { if !$0 { details = nil } })) {
-                                details
-                            }
-                            .popover(isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } })) {
-                                ScrollView {
-                                    LazyVStack(alignment: .leading, spacing: 9) {
-                                        ForEach(choices, id: \.self) { hit in
-                                            Button(hit.type + " · " + hit.name + " · " + hit.id + " · " + hit.location) {
-                                                choices = []
-                                                genes.select(hit, in: model)
-                                            }.buttonStyle(.link)
-                                        }
-                                    }.padding()
-                                }.frame(width: 368, height: min(340, CGFloat(choices.count * 56 + 30)))
-                            }
-                    }
-                    .frame(height: compact ? 12 : 45)
-                    .help("Select a feature to inspect it. Double-click for details. Arrows indicate the annotated strand.")
-                }
-            }
-            .font(ContentTypographyModel.shared.font(for: .detail))
-            .task(id: request) {
-                guard request != loaded else { return }
-                choices = []
-                details = nil
-                hover = nil
-                do {
-                    try await Task.sleep(for: .milliseconds(85))
-                    let found = try await request.read()
-                    try Task.checkCancellation()
-                    hits = found
-                    error = nil
-                    loaded = request
-                } catch {
-                    if !Task.isCancelled {
-                        hits = []
-                        self.error = error.localizedDescription
-                        loaded = request
-                    }
-                }
-            }
-        }
-    }
-
-    private func displayRows(_ request: GBZGenes.Request) -> [GBZGeneHit] {
-        guard !preview, loaded == request else { return [] }
-        let genes = model.genes
-        var rows = hits.filter { hit in
-            !genes.hiddenTracks.contains(hit.trackID ?? "") && (genes.visibleKeys?.contains(hit.renderKey ?? "") ?? true)
-        }
-        if let hit = genes.selected, hit.track == model.track, hit.range.overlaps(range) {
-            if !rows.contains(where: { $0.renderKey == hit.renderKey }) { rows.insert(hit, at: 0) }
-        }
-        return rows
-    }
-
-    private func layout(_ rows: [GBZGeneHit], width: CGFloat) -> [(GBZGeneHit, CGRect)] {
-        let unit = width / Double(range.count)
-        let layers = compact ? 1 : 3
-        var ends = Array(repeating: -1.0, count: layers)
-        return rows.flatMap { hit -> [(GBZGeneHit, CGRect)] in
-            let bounded = hit.range.clamped(to: range)
-            let x = Double(bounded.lowerBound - range.lowerBound) * unit
-            let w = max(1, Double(bounded.count) * unit)
-            let lane = ends.firstIndex(where: { $0 <= x }) ?? (layers - 1)
-            ends[lane] = max(ends[lane], x + w + 1)
-            return (hit.blocks.isEmpty ? [hit.range] : hit.blocks).compactMap { block in
-                guard block.overlaps(range) else { return nil }
-                let clipped = block.clamped(to: range)
-                return (hit, CGRect(x: Double(clipped.lowerBound - range.lowerBound) * unit,
-                                    y: CGFloat(lane) * 15 + 1, width: max(1, Double(clipped.count) * unit),
-                                    height: compact ? 10 : 13))
-            }
-        }
-    }
-
-    private func coordinate(_ f: Double) -> Int {
-        range.lowerBound + min(range.count - 1, Int(max(0, min(1, f)) * Double(range.count)))
+        .onChange(of: reference) { _, _ in confirm = nil }
     }
 }
 
@@ -514,9 +400,12 @@ struct GBZGeneInspector: View {
     let model: GBZState
     let genes: GBZGenes
     let gene: GBZGeneHit
+    var alignment: PanPileupState? = nil
 
     private var heading: Font { ContentTypographyModel.shared.font(for: .emphasizedBody) }
     private var detail: Font { ContentTypographyModel.shared.font(for: .detail) }
+
+    private var showingPaths: Bool { alignment == nil && genes.showsPaths }
 
     private var strand: String {
         switch gene.strand {
@@ -536,9 +425,12 @@ struct GBZGeneInspector: View {
     }
 
     @ViewBuilder private var actions: some View {
-        Button(genes.showsPaths ? "Show graph" : "Flanking paths") { genes.togglePaths() }
-        if !genes.showsPaths {
-            Button("Zoom to feature") { genes.open(gene, in: model) }
+        if let alignment {
+            Button("Zoom to feature") { alignment.focus(gene) }
+            Button("Deselect") { genes.clearGene() }
+        } else {
+            Button(showingPaths ? "Show graph" : "Flanking paths") { genes.togglePaths() }
+            if !showingPaths { Button("Zoom to feature") { genes.open(gene, in: model) } }
         }
     }
 
@@ -548,7 +440,7 @@ struct GBZGeneInspector: View {
             if gene.id != gene.name, !gene.id.isEmpty, gene.id != "." {
                 Text(verbatim: gene.id).font(detail).foregroundStyle(.secondary).textSelection(.enabled)
             }
-            if !genes.showsPaths, let product = value(["product", "description", "Description"]),
+            if !showingPaths, let product = value(["product", "description", "Description"]),
                product != gene.name {
                 Text(verbatim: product).font(detail).lineLimit(3).help(product).textSelection(.enabled)
             }
@@ -563,13 +455,17 @@ struct GBZGeneInspector: View {
                 .help("One-based reference coordinates, including both ends.")
             LabeledContent("Feature", value: gene.type)
             LabeledContent("Strand", value: strand)
-            LabeledContent("Genomic span", value: gene.range.count.formatted() + " bp")
+            if let full = gene.fullRange {
+                LabeledContent("Full feature", value: full.lowerBound.formatted() + "–" + full.upperBound.formatted())
+                    .help("The feature extends beyond this guide. Zoom shows only the portion on this guide.")
+            }
+            LabeledContent("Genomic span", value: (gene.fullRange ?? gene.range).count.formatted() + " bp")
             if gene.blocks.count > 1 {
                 LabeledContent("Blocks", value: gene.blocks.count.formatted())
                 LabeledContent("Annotated bases", value: gene.blocks.reduce(0) { $0 + $1.count }.formatted())
                     .help("Sum of the block lengths. The genomic span also includes gaps between blocks.")
             }
-            if !genes.showsPaths {
+            if !showingPaths {
                 if let biotype = value(["biotype"]) {
                     LabeledContent("Biotype", value: biotype).textSelection(.enabled)
                 } else if let transcript = value(["transcript_biotype", "transcript_type"]) {
@@ -579,7 +475,7 @@ struct GBZGeneInspector: View {
                 }
             }
             if let source = genes.source {
-                LabeledContent("Source", value: source.name).font(detail).foregroundStyle(.secondary)
+                LabeledContent("Source", value: source.label).font(detail).foregroundStyle(.secondary)
                     .help(source.url.lastPathComponent)
                     .accessibilityHint(source.url.lastPathComponent)
             }
@@ -603,7 +499,7 @@ struct GBZGeneInspector: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 9) {
                 summary
-                if !genes.showsPaths {
+                if !showingPaths {
                     if !gene.qualifiers.isEmpty {
                         Divider()
                         qualifiers
@@ -645,15 +541,23 @@ package struct PanFeatureContext: Hashable {
 }
 
 extension PangenomeWorkspace {
+    /// Following a read can change the coordinate guide while the graph remains mounted.
+    var alignmentGuide: PanGBZ.Track? {
+        guard readMappings.screen == .mappings, readMappings.alignments else { return nil }
+        return readMappings.pileup.place?.track
+    }
+
+    var annotationTrack: PanGBZ.Track? { alignmentGuide ?? gbzState?.track }
+
     package var featureContext: PanFeatureContext? {
-        guard let state = gbzState, let source = state.genes.source,
-              state.genes.reference == state.track.reference else { return nil }
+        guard let state = gbzState, let guide = annotationTrack, let source = state.genes.source,
+              state.genes.reference == guide.reference else { return nil }
         return PanFeatureContext(source: source,
-                                 tracks: state.archive.tracks.filter { $0.reference == state.track.reference },
+                                 tracks: state.archive.tracks.filter { $0.reference == guide.reference },
                                  confirmed: state.genes.confirmed, revision: state.genes.refreshID)
     }
 
-    package var featureContig: String? { gbzState?.track.contig }
+    package var featureContig: String? { annotationTrack?.contig }
     package var annotationFilter: String { gbzState?.genes.term ?? "" }
     package var annotationRequest: UUID? { gbzState?.genes.drawerQuery }
     package var wantsAnnotations: Bool { gbzState?.genes.searching == true }
@@ -676,13 +580,22 @@ extension PangenomeWorkspace {
     package func navigateFeature(track: PanGBZ.Track, start: Int, end: Int, name: String, id: String,
                                  type: String, strand: String, key: String?, trackID: String,
                                  qualifiers: [String: String], blocks: [ClosedRange<Int>]) {
-        guard let state = gbzState, start >= track.first - 1, end <= track.last, end > start else { return }
-        var hit = GBZGeneHit(name: name, id: id, track: track, range: (start + 1)...end, strand: strand)
+        guard let state = gbzState, let source = state.genes.source,
+              track.reference == annotationTrack?.reference, state.genes.reference == track.reference,
+              let range = source.guideRange(track, start: start, end: end) else { return }
+        var hit = GBZGeneHit(name: name, id: id, track: track, range: range, strand: strand)
+        let full = (start + 1)...end
+        if range != full { hit.fullRange = full }
         hit.type = type
         hit.renderKey = key
         hit.trackID = trackID
         hit.qualifiers = qualifiers
         hit.blocks = blocks
-        state.genes.open(hit, in: state)
+        if alignmentGuide != nil {
+            readMappings.pileup.focus(hit)
+            state.genes.select(hit, in: state)
+        } else {
+            state.genes.open(hit, in: state)
+        }
     }
 }

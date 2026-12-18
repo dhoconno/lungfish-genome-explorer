@@ -67,10 +67,11 @@ struct CLIManagedToolsRunner {
     }
 
     /// `conda install --pack <id> [--reinstall]`.
-    static func installPack(packID: String, reinstall: Bool) -> Invocation {
+    static func installPack(packID: String, reinstall: Bool, vgBinary: URL? = nil) -> Invocation {
         Invocation(
             subcommand: "conda install",
-            arguments: ["--pack", packID] + (reinstall ? ["--reinstall"] : []) + ["--format", "json"]
+            arguments: ["--pack", packID] + (reinstall ? ["--reinstall"] : [])
+                + (vgBinary.map { ["--vg-binary", $0.path] } ?? []) + ["--format", "json"]
         )
     }
 

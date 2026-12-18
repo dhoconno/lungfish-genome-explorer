@@ -147,7 +147,7 @@ public extension PackToolRequirement {
             displayName: displayName,
             environment: spec.environment,
             installPackages: spec.pythonRuntime?.basePackageSpecs
-                ?? (overlay != nil ? spec.sourceBuild!.toolchainPackages : [spec.packageSpec]),
+                ?? (overlay != nil ? spec.sourceBuild!.toolchainPackages : (spec.packageSpec.map { [$0] } ?? [])),
             executables: executables,
             fallbackExecutablePaths: fallbackExecutablePaths,
             smokeTest: smokeTest,

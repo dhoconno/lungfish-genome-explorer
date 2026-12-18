@@ -11,7 +11,7 @@ import Foundation
 
 extension ToolGoldenCase {
     static let condaCases: [ToolGoldenCase] = condaProbeCases + condaMappingCases + condaClassifierCases
-        + condaReadToolCases + condaHeavyCases
+        + condaReadToolCases + condaHeavyCases + graphCondaCases
 
     static let allCases: [ToolGoldenCase] = nativeCases + condaCases + engineCases
 
@@ -119,6 +119,38 @@ extension ToolGoldenCase {
               argv: ["-d", "{work}/no-database", "-i", "{work}/missing.kreport", "-o", "{work}/bracken.tsv"],
               compareStderr: true),
     ]
+
+    // MARK: Pangenomics
+
+    static let graphInput = ToolGoldenGeneratedInput(name: "graph.gfa") { _ in
+        let segment = String(repeating: "ACGT", count: 18_000)
+        return Data("H\tVN:Z:1.0\nS\t1\t\(segment)\nP\tref\t1+\t*\n".utf8)
+    }
+
+    static let graphCondaCases: [ToolGoldenCase] = {
+        let gf = ToolGoldenRunner.conda(environment: "gfatools", executable: "gfatools")
+        let mg = ToolGoldenRunner.conda(environment: "minigraph", executable: "minigraph")
+        let odgi = ToolGoldenRunner.conda(environment: "odgi", executable: "odgi")
+        let fasta = ToolGoldenGeneratedInput(name: "reference.fa") { _ in
+            let segment = String(repeating: "ACGT", count: 18_000)
+            return Data(">a\nACGT\n>ref\n\(segment)\n>b\nTGCA\n".utf8)
+        }
+        return [
+            .init("gfatools-version", tool: "gfatools", runner: gf, argv: ["version"], compareStderr: true),
+            .init("gfatools-error", tool: "gfatools", runner: gf, argv: ["--no-such-option"], compareStderr: true),
+            .init("gfatools-fasta", tool: "gfatools", runner: gf,
+                  argv: ["gfa2fa", "{in}/graph.gfa"], generated: [graphInput]),
+            .init("minigraph-version", tool: "minigraph", runner: mg, argv: ["--version"], compareStderr: true),
+            .init("minigraph-error", tool: "minigraph", runner: mg, argv: ["--no-such-option"], compareStderr: true),
+            .init("minigraph-gfa", tool: "minigraph", runner: mg,
+                  argv: ["-t1", "-xggs", "{in}/reference.fa"], generated: [fasta]),
+            .init("odgi-version", tool: "odgi", runner: odgi, argv: ["version"], compareStderr: true),
+            .init("odgi-error", tool: "odgi", runner: odgi, argv: ["--no-such-option"], compareStderr: true),
+            .init("odgi-gfa", tool: "odgi", runner: odgi, argv: ["view", "-i", "{work}/test.og", "-g"],
+                  generated: [graphInput], setup: [.init(runner: odgi,
+                      argv: ["build", "-t", "1", "-g", "{in}/graph.gfa", "-o", "{work}/test.og"])]),
+        ]
+    }()
 
     // MARK: Read tools also served through conda
 

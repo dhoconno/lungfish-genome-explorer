@@ -312,7 +312,7 @@ final class OperationsDialogReadinessLineTests: XCTestCase {
 
     func testNoDerivativeToolShowsASectionWithoutAControl() throws {
         let wizardTools: Set<FASTQOperationToolID> = [
-            .rnaSeqQuant, .minimap2, .bwaMem2, .bowtie2, .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2,
+            .rnaSeqQuant, .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm, .kraken2,
             .esViritu, .taxTriage,
         ]
         let derivative = FASTQOperationToolID.allCases.filter { !wizardTools.contains($0) }

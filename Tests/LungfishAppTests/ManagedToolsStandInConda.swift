@@ -29,7 +29,7 @@ enum ManagedToolsStandInConda {
         let lock = ManagedToolLock.bundled
         let entry: (spec: String, executables: [String])? =
             lock.tools.first { $0.environment == environment }.map { ($0.packageSpec, $0.executables) }
-            ?? lock.packTools.first { $0.environment == environment }.map { ($0.packageSpec, $0.executables) }
+            ?? lock.packTools.first { $0.environment == environment }.flatMap { tool in tool.packageSpec.map { ($0, tool.executables) } }
         guard let entry, let spec = CondaSpec(spec: entry.spec) else { return nil }
         return Pin(environment: environment, spec: spec, executables: entry.executables)
     }

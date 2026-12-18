@@ -1,0 +1,6 @@
+id: minigraph-gfa
+tool: minigraph
+tier: light
+runner: conda
+call: CondaManager.runTool(name: minigraph, environment: minigraph)
+compares: argv, exit, stdout

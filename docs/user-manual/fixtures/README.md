@@ -55,6 +55,8 @@ the fixture README).
 
 ## Sets
 
+`pangenomes/` contains four independent synthetic examples for Part 12. They cover a GBZ sequence graph, a small GFA graph, a binary Rtab matrix and a multisample VCF. The public examples contain no private assemblies.
+
 `hg002-chr20/` is the human tier's mapping and variant-calling fixture. It
 supports the mapping, alignment-reading, variant-calling, and
 variant-browser chapters with a 500 kb GRCh38 chromosome 20 slice, matching

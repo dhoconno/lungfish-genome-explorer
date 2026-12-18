@@ -2556,7 +2556,7 @@ None.
 - `CondaMetaReader` enum, `Sources/LungfishWorkflow/Dependencies/CondaMetaReader.swift`
 - `CondaMinimap2SAMAligner` struct, `Sources/LungfishWorkflow/AmpliconDownsampling/PrimerBED/AmpliconPrimerBEDStage.swift`
 - `CondaMSAToolRunner` struct, `Sources/LungfishWorkflow/MSA/MAFFTAlignmentPipeline.swift`
-- `CondaOfflinePackError` enum, `Sources/LungfishWorkflow/Conda/CondaOfflinePackService.swift`
+- `CondaOfflinePackError` enum, `Sources/LungfishWorkflow/Conda/CondaOfflinePackError.swift`
 - `CondaOfflinePackExportResult` struct, `Sources/LungfishWorkflow/Conda/CondaOfflinePackService.swift`
 - `CondaOfflinePackFile` struct, `Sources/LungfishWorkflow/Conda/CondaOfflinePackService.swift`
 - `CondaOfflinePackInstallResult` struct, `Sources/LungfishWorkflow/Conda/CondaOfflinePackService.swift`

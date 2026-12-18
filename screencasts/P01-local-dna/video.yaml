@@ -1,0 +1,291 @@
+# Local review draft. Re-record on a released build before publishing.
+slug: P01-local-dna
+title: Compare local DNA
+track: beginners
+purpose: Compare two chromosome copies across two intervals.
+filmed_with:
+  app: Lungfish development build
+  versions:
+  - '2026-12-18'
+  date: 2026-12-18
+narration:
+  engine: say
+  voice: Samantha
+  words_per_minute: 158
+  lead: 0.4
+  tail: 0.6
+  lexicon:
+    FASTQ: fast Q
+    Walk125: walk one twenty five
+    examples.fastq: examples dot fast Q
+    GBZ: G B Z
+    DNA: D N A
+    32,501: thirty two thousand five hundred and one
+    33,500: thirty three thousand five hundred
+    20,501: twenty thousand five hundred and one
+    45,500: forty five thousand five hundred
+    33,001: thirty three thousand and one
+    1 kb: one kilobase
+    25 kb: twenty five kilobases
+    evidence.tsv: evidence dot T S V
+setup:
+  projects:
+  - name: Graph lessons.lungfish
+    from: New writable project with the public pangenome lesson downloads
+honesty:
+- Local review only. Recapture in the released app before publication.
+- The project contains only teaching files. The voice is synthetic.
+outputs:
+- wide
+trim_top: 52
+window_points:
+- 1440
+- 810
+beats:
+- kind: card
+  id: title
+  duration: 3.3
+  icon: true
+  title: Compare local DNA
+  sub: Lungfish Genome Explorer · Development preview
+  shows: Opening title and development status.
+  transition: fade
+- kind: take
+  id: locate
+  take: takes/focus.mov
+  segments:
+  - - 0
+    - 7.7
+  duration: 7.9
+  crop:
+  - 0.01
+  - 0.055
+  - 0.74
+  - 0.37
+  kicker: Walk125 · Graph
+  caption: Start at the same base
+  narration: In Walk125, choose Graph. On Atlas, chromosome A, enter 33,001 in Feature, base or range. Press
+    Return and keep this base fixed.
+  highlights:
+  - at: 0.1
+    region:
+    - 0.015
+    - 0.34
+    - 0.226
+    - 0.115
+    wash: 0.24
+    until: 2.2
+  - at: 2.6
+    region:
+    - 0.257
+    - 0.174
+    - 0.152
+    - 0.092
+    wash: 0.24
+    until: 6.1
+  shows: Start at the same base
+  capture: Select Walk125, open Atlas on chrA. Type 33001 and press Return.
+- kind: take
+  id: width
+  take: takes/focus.mov
+  segments:
+  - - 6.3
+    - 16.9
+  duration: 10.799999999999997
+  crop:
+  - 0.577
+  - 0.05
+  - 0.421
+  - 0.291
+  kicker: Inspector · Selected Item
+  caption: Choose the width in Local DNA groups
+  narration: Open Selected Item in the Inspector. Expand Local DNA groups and choose 1 kb. The Detail control
+    beside the map changes only the view.
+  highlights:
+  - at: 0.3
+    region:
+    - 0.73
+    - 0.01
+    - 0.266
+    - 0.118
+    wash: 0.24
+    until: 1.5
+  - at: 1.9
+    region:
+    - 0.468
+    - 0.287
+    - 0.275
+    - 0.112
+    wash: 0.24
+    until: 5.3999999999999995
+  - at: 5.8
+    region:
+    - 0.478
+    - 0.492
+    - 0.103
+    - 0.127
+    wash: 0.24
+    until: 9.3
+  shows: Choose the width in Local DNA groups
+  capture: Open Local DNA groups and choose 1 kb in the Inspector.
+- kind: take
+  id: same
+  take: takes/compare.mov
+  segments:
+  - - 0.6
+    - 10.8
+  duration: 10.4
+  crop:
+  - 0.672
+  - 0.106
+  - 0.326
+  - 0.361
+  kicker: Local DNA groups · 1 kb
+  caption: Atlas and Fir match here
+  narration: Choose Compare DNA. The result spans bases 32,501 to 33,500. Nine of twelve copies can be compared.
+    All nine match exactly, including Atlas and Fir.
+  highlights:
+  - at: 0.2
+    region:
+    - 0.341
+    - 0.322
+    - 0.238
+    - 0.087
+    wash: 0.24
+    until: 3.1
+  - at: 3.5
+    region:
+    - 0.323
+    - 0.266
+    - 0.547
+    - 0.118
+    wash: 0.24
+    until: 7
+  - at: 9
+    region:
+    - 0.323
+    - 0.49
+    - 0.257
+    - 0.291
+    wash: 0.24
+    until: 12.5
+  shows: Atlas and Fir match here
+  capture: Press Compare DNA. Read the reported range and group.
+- kind: take
+  id: unknown
+  take: takes/unresolved.mov
+  segments:
+  - - 1
+    - 11.4
+  duration: 10.6
+  crop:
+  - 0.643
+  - 0.122
+  - 0.354
+  - 0.303
+  kicker: Scroll inside the result
+  caption: Three copies still need a comparison
+  narration: Scroll down. Birch, Cedar and Kiwi could not be compared. Think of a landmark as a place to
+    start or stop comparing letters. These three paths bypass the stopping point. That alone cannot show
+    that a gene is missing.
+  highlights:
+  - at: 4.6
+    region:
+    - 0.374
+    - 0.64
+    - 0.356
+    - 0.231
+    wash: 0.24
+    until: 8.1
+  shows: Three copies still need a comparison
+  capture: Scroll the short result down to Could not compare.
+- kind: take
+  id: wider
+  take: takes/widen.mov
+  segments:
+  - - 1.4
+    - 12.6
+  duration: 11.399999999999999
+  crop:
+  - 0.64
+  - 0.113
+  - 0.358
+  - 0.308
+  kicker: Local DNA groups · 25 kb
+  caption: Change the width and compare again
+  narration: Choose 25 kb, then Compare DNA again. The new landmarks give us bases 20,501 to 45,500. All
+    twelve copies can now be compared, including Birch.
+  highlights:
+  - at: 1.8
+    region:
+    - 0.499
+    - 0.177
+    - 0.122
+    - 0.082
+    wash: 0.24
+    until: 5.3
+  - at: 6.9
+    region:
+    - 0.39
+    - 0.3
+    - 0.56
+    - 0.132
+    wash: 0.24
+    until: 10.4
+  - at: 11
+    region:
+    - 0.395
+    - 0.685
+    - 0.31
+    - 0.12
+    wash: 0.24
+    until: 14.5
+  shows: Change the width and compare again
+  capture: Select 25 kb with base unchanged. Run again and find Birch under Group 2.
+- kind: take
+  id: split
+  take: takes/widen.mov
+  segments:
+  - - 10.1
+    - 22.4
+  duration: 12.499999999999998
+  crop:
+  - 0.64
+  - 0.113
+  - 0.358
+  - 0.308
+  kicker: Follow names across intervals
+  caption: Atlas and Fir separate at 25 kb
+  narration: Atlas still matches Indigo and Juniper. Scroll down. Fir is alone in group six. Atlas and Fir
+    match in the shorter stretch, but their DNA differs somewhere in the longer one.
+  highlights:
+  - at: 0.3
+    region:
+    - 0.39
+    - 0.456
+    - 0.303
+    - 0.25
+    wash: 0.24
+    until: 3.8
+  - at: 5.6
+    region:
+    - 0.392
+    - 0.33
+    - 0.283
+    - 0.134
+    wash: 0.24
+    until: 9.1
+  shows: Atlas and Fir separate at 25 kb
+  capture: Scroll the wider result until Group 6 and Fir are visible.
+- kind: card
+  id: end
+  duration: 6
+  icon: true
+  title: Record the names and the interval
+  shows: Lesson and recording version.
+  lines:
+  - text: Pangenomes · From a Subway Map to One Base
+  - text: '{filmed_with}'
+    style: version
+  - text: Local draft · Synthetic voice
+    style: version

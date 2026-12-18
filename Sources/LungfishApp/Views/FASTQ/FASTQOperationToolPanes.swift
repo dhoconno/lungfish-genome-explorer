@@ -11,6 +11,8 @@ struct FASTQOperationToolPanes: View {
         switch state.selectedToolID {
         case .rnaSeqQuant:
             RNASeqQuantPane(state: state)
+        case .giraffe:
+            PangenomeMappingPane(state: state)
         case .minimap2, .bwaMem2, .bowtie2, .bbmap:
             MappingWizardSheet(
                 inputFiles: state.selectedInputURLs,
@@ -313,7 +315,7 @@ private struct FASTQOperationPrimarySettingsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             switch state.selectedToolID {
             case .rnaSeqQuant, .refreshQCSummary, .repairPairedEndFiles, .reverseComplement, .translate, .ontFluidigmSampleSplit,
-                 .removeHumanReads, .minimap2, .bwaMem2, .bowtie2, .bbmap, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm,
+                 .removeHumanReads, .minimap2, .bwaMem2, .bowtie2, .bbmap, .giraffe, .viralRecon, .spades, .megahit, .skesa, .flye, .hifiasm,
                  .kraken2, .esViritu, .taxTriage:
                 EmptyView()
 
@@ -715,9 +717,7 @@ private struct FASTQOperationPrimarySettingsSection: View {
     }
 
     private func helperText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        Text(text).font(.caption).foregroundStyle(.secondary)
     }
 
     private static func intBinding(_ state: FASTQOperationDialogState, _ keyPath: WritableKeyPath<FASTQOperationDialogState, Int>) -> Binding<String> {

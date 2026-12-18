@@ -99,6 +99,19 @@ final class ToolOutputGoldenTests: XCTestCase {
 
     // MARK: One test per case
 
+    func test_vg_version() async throws { try await check("vg-version") }
+    func test_vg_error() async throws { try await check("vg-error") }
+    func test_vg_gfa() async throws { try await check("vg-gfa") }
+    func test_gfatools_version() async throws { try await check("gfatools-version") }
+    func test_gfatools_error() async throws { try await check("gfatools-error") }
+    func test_gfatools_fasta() async throws { try await check("gfatools-fasta") }
+    func test_minigraph_version() async throws { try await check("minigraph-version") }
+    func test_minigraph_error() async throws { try await check("minigraph-error") }
+    func test_minigraph_gfa() async throws { try await check("minigraph-gfa") }
+    func test_odgi_version() async throws { try await check("odgi-version") }
+    func test_odgi_error() async throws { try await check("odgi-error") }
+    func test_odgi_gfa() async throws { try await check("odgi-gfa") }
+
     func test_samtools_view_header() async throws { try await check("samtools-view-header") }
     func test_samtools_view_records_large() async throws { try await check("samtools-view-records-large") }
     func test_samtools_depth_large() async throws { try await check("samtools-depth-large") }

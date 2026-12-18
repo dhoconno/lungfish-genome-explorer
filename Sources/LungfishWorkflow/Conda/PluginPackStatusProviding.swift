@@ -11,6 +11,12 @@ public protocol PluginPackStatusProviding: Sendable {
     func install(
         pack: PluginPack,
         reinstall: Bool,
+        vgBinary: URL,
+        progress: (@Sendable (PluginPackInstallProgress) -> Void)?
+    ) async throws
+    func install(
+        pack: PluginPack,
+        reinstall: Bool,
         progress: (@Sendable (PluginPackInstallProgress) -> Void)?
     ) async throws
     func install(
@@ -30,6 +36,15 @@ public extension PluginPackStatusProviding {
     func status(forPackID packID: String) async -> PluginPackStatus? {
         guard let pack = PluginPack.builtInPack(id: packID) else { return nil }
         return await status(for: pack)
+    }
+
+    func install(
+        pack: PluginPack,
+        reinstall: Bool,
+        vgBinary: URL,
+        progress: (@Sendable (PluginPackInstallProgress) -> Void)?
+    ) async throws {
+        throw PluginPackStatusServiceError.selectedRequirementInstallUnsupported
     }
 
     /// Providers must opt into scoped recovery; a whole-pack fallback could

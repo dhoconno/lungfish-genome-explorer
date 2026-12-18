@@ -159,6 +159,7 @@ package enum CLIEventContractTable {
         // Since the 2026-11-26 novice path, the install of a named reference set and its salmon index.
         "rnaseq install-reference": .events(flag: formatJSON, channel: .standardOutput),
         "map": .events(flag: formatJSON, channel: .standardOutput),
+        "map-pangenome": .events(flag: formatJSON, channel: .standardOutput),
         "msa annotate add": .events(flag: formatJSON, channel: .standardOutput),
         "msa annotate delete": .events(flag: formatJSON, channel: .standardOutput),
         "msa annotate edit": .events(flag: formatJSON, channel: .standardOutput),

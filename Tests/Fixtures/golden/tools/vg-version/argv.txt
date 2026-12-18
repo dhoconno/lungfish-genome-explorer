@@ -1,0 +1,3 @@
+<STORAGE_ROOT>/conda/envs/vg/bin/vg
+version
+-s

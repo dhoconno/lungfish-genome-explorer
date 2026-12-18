@@ -59,6 +59,7 @@ struct LungfishCLI: AsyncParsableCommand {
             AssembleCommand.self,
             OrientCommand.self,
             MapCommand.self,
+            MapPangenomeCommand.self,
             ImportCommand.self,
             ImportFastqCommand.self,
             RNASeqCommand.self,

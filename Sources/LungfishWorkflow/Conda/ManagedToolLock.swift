@@ -361,6 +361,15 @@ public struct ManagedToolLock: Sendable, Codable, Hashable {
         explicitLocks = try c.decodeIfPresent([ManagedCondaExplicitLockSpec].self, forKey: .explicitLocks) ?? []
         retiredEnvironments = try c.decodeIfPresent([String].self, forKey: .retiredEnvironments) ?? []
         for tool in packTools {
+            if tool.localBinary == true {
+                guard tool.id == "pangenomics/vg", tool.environment == "vg", tool.executables == ["vg"],
+                      !tool.version.isEmpty, tool.packageSpec == nil, tool.sourceBuild == nil, tool.pythonRuntime == nil,
+                      !explicitLocks.contains(where: { $0.id == tool.id }) else {
+                    throw CondaLockfileError.invalidSpecification("Invalid local executable pin for '\(tool.id)'.")
+                }
+            } else if tool.packageSpec?.isEmpty != false {
+                throw CondaLockfileError.invalidSpecification("Missing package spec for '\(tool.id)'.")
+            }
             let sourceOverlay = try tool.requestedSourceOverlay()
             guard sourceOverlay == nil || tool.pythonRuntime == nil else {
                 throw CondaLockfileError.invalidSpecification(

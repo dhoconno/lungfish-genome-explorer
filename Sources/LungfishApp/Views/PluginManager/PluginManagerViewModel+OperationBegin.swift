@@ -24,6 +24,7 @@ extension PluginManagerViewModel {
     static func beginPluginPackOperation(
         pack: PluginPack,
         reinstall: Bool,
+        vgBinary: URL? = nil,
         reporter: any OperationReporting = OperationCenter.shared,
         launch: (UUID) -> Void
     ) -> OperationStartResult {
@@ -31,7 +32,7 @@ extension PluginManagerViewModel {
             title: "Plugin Pack: \(pack.name)",
             detail: "\(reinstall ? "Preparing to reinstall" : "Preparing to install") \(pack.name)",
             operationType: .condaPluginPack,
-            cliCommand: CLIManagedToolsRunner.installPack(packID: pack.id, reinstall: reinstall).recordedCommand
+            cliCommand: CLIManagedToolsRunner.installPack(packID: pack.id, reinstall: reinstall, vgBinary: vgBinary).recordedCommand
         )
         switch result {
         case .started(let operationID):
@@ -83,6 +84,7 @@ extension PluginManagerViewModel {
     func installPackThroughRoute(
         pack: PluginPack,
         reinstall: Bool,
+        vgBinary: URL? = nil,
         operationID: UUID,
         provider: any PluginPackStatusProviding,
         cliURLOverride: URL? = nil
@@ -92,7 +94,7 @@ extension PluginManagerViewModel {
         // the status service forgets what it cached before the caller reads the status.
         do {
             _ = try await CLIManagedToolsRunner.launch(
-                CLIManagedToolsRunner.installPack(packID: packID, reinstall: reinstall),
+                CLIManagedToolsRunner.installPack(packID: packID, reinstall: reinstall, vgBinary: vgBinary),
                 operationID: operationID,
                 overlay: { [weak self] message in self?.packProgressMessage[packID] = message },
                 cliURLOverride: cliURLOverride

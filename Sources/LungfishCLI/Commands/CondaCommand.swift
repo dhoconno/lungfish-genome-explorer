@@ -136,7 +136,16 @@ extension CondaCommand {
         )
         var reinstall: Bool = false
 
+        @Option(name: .customLong("vg-binary"), help: "Trusted Apple Silicon bin/vg for --pack pangenomics")
+        var vgBinary: String?
+
         func validate() throws {
+            if let vgBinary {
+                guard isPack, packages == ["pangenomics"], !vgBinary.isEmpty,
+                      !offline, fromBundle == nil, fromLockfile == nil else {
+                    throw ValidationError("--vg-binary requires --pack pangenomics and a local executable path")
+                }
+            }
             guard reinstall else { return }
             guard isPack else {
                 throw ValidationError("--reinstall requires --pack")

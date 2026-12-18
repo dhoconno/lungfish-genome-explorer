@@ -470,7 +470,7 @@ final class PluginPackRegistryTests: XCTestCase {
         XCTAssertEqual(pack.toolRequirements.first(where: { $0.id == "freyja" })?.environment, "freyja")
         XCTAssertEqual(
             pack.toolRequirements.first(where: { $0.id == "freyja" })?.installPackages,
-            [try XCTUnwrap(manifest.packTool(packID: "wastewater-surveillance", id: "freyja")).packageSpec]
+            [try XCTUnwrap(manifest.packTool(packID: "wastewater-surveillance", id: "freyja")?.packageSpec)]
         )
         XCTAssertEqual(pack.toolRequirements.first(where: { $0.id == "freyja" })?.executables, ["freyja"])
         XCTAssertNotNil(pack.toolRequirements.first(where: { $0.id == "pangolin" }))
@@ -499,6 +499,7 @@ final class PluginPackRegistryTests: XCTestCase {
     func testActiveOptionalPacksExposeReadMappingFullLengthMHCVariantCallingAssemblyAndMetagenomics() {
         XCTAssertEqual(PluginPack.activeOptionalPacks.map(\.id), [
             "read-mapping",
+            "pangenomics",
             "full-length-mhc-genotyping",
             "pcr-primer-design",
             "variant-calling",
@@ -641,6 +642,7 @@ final class PluginPackRegistryTests: XCTestCase {
     func testOptionalPacksCanIncludeExperimentalWhenRequested() {
         XCTAssertEqual(PluginPack.activeOptionalPacks(includeExperimental: true).map(\.id), [
             "read-mapping",
+            "pangenomics",
             "full-length-mhc-genotyping",
             "pcr-primer-design",
             "variant-calling",
@@ -693,6 +695,7 @@ final class PluginPackRegistryTests: XCTestCase {
         XCTAssertEqual(PluginPack.visibleForCLI.map(\.id), [
             "lungfish-tools",
             "read-mapping",
+            "pangenomics",
             "full-length-mhc-genotyping",
             "pcr-primer-design",
             "variant-calling",

@@ -51,6 +51,7 @@ After Foundations, follow the path that matches your data. Each path lists its c
 | Clinical metagenome | [Downloading Reads from the SRA](chapters/03-reads/02-downloading-from-sra.md), [Quality Control for Reads](chapters/03-reads/03-quality-control.md), [Decontaminating Sequencing Reads](chapters/03-reads/05-decontamination.md), [Read Classification](chapters/06-classification/01-what-is-classification.md), [Running Kraken 2](chapters/06-classification/02-running-kraken2.md), [Running EsViritu](chapters/06-classification/03-running-esviritu.md), [Running TaxTriage](chapters/06-classification/04-running-taxtriage.md), [BLAST Verification](chapters/06-classification/06-blast-verification.md) |
 | Macaque MHC genotyping | [Amplicons and Shotgun Sequencing](chapters/01-foundations/03-amplicon-vs-shotgun.md), [What Is MHC Genotyping](chapters/09-genotyping/01-what-is-mhc-genotyping.md), [Running Amplicon MHC Genotyping](chapters/09-genotyping/02-running-genotyping.md), [Reading the Genotype Comparison](chapters/09-genotyping/03-reading-the-genotype-comparison.md), [Exporting Genotypes](chapters/09-genotyping/04-haplotype-definitions-and-export.md) |
 | Designing primers | [Aligning Sequences](chapters/02-sequences/04-aligning-sequences.md), [What Is Primer Design](chapters/10-primer-design/01-what-is-primer-design.md), [Designing a PCR Assay](chapters/10-primer-design/02-designing-a-pcr-assay.md), [Designing a Tiled Amplicon Scheme](chapters/10-primer-design/03-designing-a-tiled-amplicon-scheme.md), [Designing qPCR and dPCR Assays](chapters/10-primer-design/04-designing-qpcr-and-dpcr-assays.md), [Reviewing and Ordering Primers](chapters/10-primer-design/05-reviewing-and-ordering-primers.md) |
+| Compare copies of a chromosome region | [Start with the macaque MHC](chapters/12-pangenomes/01-first-comparison.md), [trace individual paths](chapters/12-pangenomes/02-reading-paths.md) and [find annotated features](chapters/12-pangenomes/03-import-and-annotations.md). For a text graph, family table or variant file, [choose your format](chapters/12-pangenomes/04-other-formats.md). |
 
 ## The parts of the manual
 
@@ -69,6 +70,8 @@ The parts appear here in the same order as the menu of chapters at the side of e
 | [Workflows](chapters/08-workflows/02-exporting-as-nextflow-or-snakemake.md) | Exporting a run as a script or workflow, and running workflow packages |
 | [MHC Allele Genotyping](chapters/09-genotyping/01-what-is-mhc-genotyping.md) | Assigning named MHC alleles to macaque samples, reading the genotype matrix, and exporting genotypes |
 | [Primer Design](chapters/10-primer-design/01-what-is-primer-design.md) | Designing PCR, tiled amplicon, qPCR, and dPCR primers, then reviewing and ordering them |
+| [RNA-seq](chapters/11-rna-seq/01-what-is-rna-seq.md) | Counting reads and exploring bulk and single-cell results |
+| [Pangenomes](chapters/12-pangenomes/01-first-comparison.md) | Comparing haplotypes, following graph paths, checking annotated features, gene families and multisample variants |
 
 ## Reference
 
