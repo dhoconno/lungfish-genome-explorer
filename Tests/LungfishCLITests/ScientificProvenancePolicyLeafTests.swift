@@ -428,6 +428,7 @@ final class ScientificProvenancePolicyLeafTests: XCTestCase {
         "kraken2 classify": "cli.kraken2.classify",
         "kraken2 export table": "cli.kraken2.export.table",
         "map": "cli.map",
+        "map-pangenome": "cli.map-pangenome",
         "markdup": "cli.markdup",
         "metadata export": "cli.metadata",
         "metadata export-biosample": "cli.metadata",

@@ -23,7 +23,7 @@ extension MainSplitViewController {
                 let alert = NSAlert()
                 alert.messageText = "Unable to map reads"
                 alert.informativeText = error.localizedDescription
-                await alert.beginSheetModal(for: window)
+                alert.beginSheetModal(for: window, completionHandler: nil)
             }
         }
     }

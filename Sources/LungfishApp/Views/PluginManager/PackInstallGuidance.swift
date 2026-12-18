@@ -15,18 +15,28 @@ extension PluginPackStatus {
 
 extension PluginManagerViewModel {
     func installFromCard(_ status: PluginPackStatus) {
-        var executable: URL?
-        if status.needsLocalVG {
-            let panel = NSOpenPanel()
-            panel.title = "Choose the vg executable"
-            panel.message = "Choose bin/vg from a trusted Apple Silicon build. LGE will copy and run it to verify the installation."
-            panel.prompt = "Install Pangenomics"
-            panel.canChooseDirectories = false
-            panel.allowsMultipleSelection = false
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            executable = url
+        guard status.needsLocalVG else {
+            installPack(status.pack, reinstall: status.shouldReinstall)
+            return
         }
-        installPack(status.pack, reinstall: status.shouldReinstall, vgBinary: executable)
+
+        let window = NSApp.keyWindow
+        let panel = NSOpenPanel()
+        panel.title = "Choose the vg executable"
+        panel.message = "Choose bin/vg from a trusted Apple Silicon build. LGE will copy and run it to verify the installation."
+        panel.prompt = "Install Pangenomics"
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self, response == .OK, let url = panel.url,
+                  !self.installingPacks.contains(status.pack.id), !self.isDependencyReconciliationRunning else { return }
+            self.installPack(status.pack, reinstall: status.shouldReinstall, vgBinary: url)
+        }
+        if let window {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            panel.begin(completionHandler: finish)
+        }
     }
 }
 

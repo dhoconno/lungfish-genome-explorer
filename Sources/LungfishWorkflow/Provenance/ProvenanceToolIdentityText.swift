@@ -285,3 +285,17 @@ public struct ProvenanceToolIdentityText: Sendable, Equatable {
         return ProvenanceManagedEnvironment(name: name, executable: executable, packageSpec: packageSpec)
     }
 }
+
+extension ProvenanceToolIdentityText {
+    /// Prefer the stage with a package record, while keeping local executables out of the Conda methods text.
+    static func forMethodsReport(_ stages: [Self]) -> Self {
+        let identity = stages.first { $0.environment?.packageSpec != nil } ?? stages.first { $0.environment != nil } ?? stages[0]
+        guard let managed = identity.environment,
+              ManagedToolLock.bundled.entry(environment: managed.name)?.isLocalBinary == true else { return identity }
+        // A managed path alone does not make the local executable a conda installation.
+        return ProvenanceToolIdentityText(
+            toolName: identity.toolName, version: identity.version, environment: nil,
+            runtimeNote: identity.runtimeNote, isDevelopmentBuild: identity.isDevelopmentBuild
+        )
+    }
+}

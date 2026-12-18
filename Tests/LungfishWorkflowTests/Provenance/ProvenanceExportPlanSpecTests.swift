@@ -112,7 +112,7 @@ final class ProvenanceExportPlanSpecTests: XCTestCase {
     func testPlanNeverWritesAVersionOtherThanTheRecordedOne() throws {
         let lock = ManagedToolLock.bundled
         var checked = 0
-        for entry in lock.entries where entry.pythonRuntime == nil && entry.sourceBuild == nil {
+        for entry in lock.entries where entry.pythonRuntime == nil && entry.sourceBuild == nil && !entry.isLocalBinary {
             let lockVersion = try XCTUnwrap(entry.version, entry.id.rawValue)
             // A record that holds no package, and one that recorded the lock's own spec for the entry. A step
             // whose version is not the spec's ran something else, so the spec never reaches the export.
@@ -135,7 +135,52 @@ final class ProvenanceExportPlanSpecTests: XCTestCase {
             }
             checked += 1
         }
-        XCTAssertEqual(checked, 50, "19 tools and 33 pack tools (29 and the four of the single-cell pack), and two of the pack tools have no conda spec")
+        XCTAssertEqual(checked, 53, "19 tools and 37 pack tools, excluding the Python runtime, source build and local vg")
+    }
+
+    func testLocalVGHasNoCondaPinEvenWhenARecordNamesAMatchingSpec() throws {
+        let lock = ManagedToolLock.bundled
+        XCTAssertEqual(lock.entries.filter(\.isLocalBinary).map { $0.id.rawValue }, ["vg"])
+        let vg = try XCTUnwrap(lock.entry(environment: "vg"))
+        let version = try XCTUnwrap(vg.version)
+        XCTAssertNil(lock.packageSpec(of: vg))
+        for recorded in [version, "0.0.1", "unknown"] {
+            let environment = ProvenanceManagedEnvironment(name: "vg", executable: "vg", packageSpec: "bioconda::vg=\(recorded)")
+            XCTAssertNil(ProvenanceExportPlan.pinned(environment, version: recorded).packageSpec)
+        }
+        let step = managedStep("vg", version: version, environment: "vg", package: "bioconda::vg=\(version)")
+        let methods = ProvenanceExporter(signingProvider: nil).exportMethods(run([step]))
+        XCTAssertTrue(methods.contains(version))
+        XCTAssertFalse(methods.contains("bioconda::vg"))
+        XCTAssertFalse(methods.contains("conda environment vg"))
+    }
+
+    func testManagedVGPathRequiresLocalBuildEvenWithPinOverride() throws {
+        let version = try XCTUnwrap(ManagedToolLock.bundled.entry(environment: "vg")?.version)
+        let step = StepExecution(
+            toolName: "vg", toolVersion: version, command: ["/opt/conda/envs/vg/bin/vg", "giraffe"],
+            inputs: [], outputs: [], exitCode: 0, wallTime: 1
+        )
+        let export = plan(step)
+        XCTAssertTrue(export.environments.isEmpty)
+        let result = ProvenanceExportPinGate.unpinnedSteps(in: export)
+        XCTAssertEqual(result.unpinned.map(\.reason), [.unpinnableRuntime(.localBinary)])
+        let assessed = try XCTUnwrap(result.assessment.steps.first)
+        XCTAssertNil(assessed.exportedSpec)
+        XCTAssertNil(assessed.lockSpec)
+        let exporter = ProvenanceExporter(signingProvider: nil)
+        let workflow = run([step])
+        for script in [
+            exporter.exportShell(workflow, allowUnpinned: true),
+            exporter.exportPython(workflow, allowUnpinned: true),
+            exporter.exportNextflow(workflow, allowUnpinned: true),
+            exporter.exportSnakemake(workflow, allowUnpinned: true),
+        ] {
+            XCTAssertTrue(script.contains("giraffe"))
+            XCTAssertFalse(script.contains("bioconda::vg"))
+            XCTAssertFalse(script.contains("lge-vg"))
+            XCTAssertFalse(script.contains("envs/vg.yaml"))
+        }
     }
 
     /// The four tools of the single-cell pack share the `sc-embed` environment, and each tool's spec names its own package

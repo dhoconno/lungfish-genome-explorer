@@ -188,6 +188,7 @@ lungfish-cli tree relabel	shown	0	lungfish-cli.tree.relabel.txt
 lungfish-cli assemble	shown	0	lungfish-cli.assemble.txt
 lungfish-cli orient	shown	0	lungfish-cli.orient.txt
 lungfish-cli map	shown	0	lungfish-cli.map.txt
+lungfish-cli map-pangenome	shown	0	lungfish-cli.map-pangenome.txt
 lungfish-cli import	shown	0	lungfish-cli.import.txt
 lungfish-cli import bam	shown	0	lungfish-cli.import.bam.txt
 lungfish-cli import vcf	shown	0	lungfish-cli.import.vcf.txt

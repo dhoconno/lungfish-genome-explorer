@@ -30,6 +30,8 @@ public struct ProvenanceExportPinAssessment: Sendable, Hashable {
         case pythonRuntime
         /// A source build such as bracken.
         case sourceBuild
+        /// A verified local executable such as the Apple Silicon build of vg.
+        case localBinary
     }
 
     /// The pin status of one step, in the order the assessment decides it.
@@ -209,6 +211,7 @@ public struct ProvenanceExportPinAssessment: Sendable, Hashable {
 
         if entry.pythonRuntime != nil { return finish(.unpinnableRuntime(.pythonRuntime)) }
         if entry.sourceBuild != nil { return finish(.unpinnableRuntime(.sourceBuild)) }
+        if entry.isLocalBinary { return finish(.unpinnableRuntime(.localBinary)) }
         if case .unknown(let reason) = evidence { return finish(.versionUnknown(reason)) }
         if let lockedVersion = entry.version ?? locked.flatMap({ CondaSpec(spec: $0)?.version }),
            lockedVersion != identity.version {
@@ -351,6 +354,8 @@ public struct ProvenanceExportPinGate: Sendable, Hashable {
                 return "LGE builds this tool from source code, which no conda package reproduces."
             case .unpinnableRuntime(.pythonRuntime):
                 return "LGE installs this tool in its own Python setup, which no conda package reproduces."
+            case .unpinnableRuntime(.localBinary):
+                return "LGE used a verified local executable. Put the same build on PATH before replaying this step."
             case .specDoesNotPinVersion(_, let version):
                 return "The export names no exact package for version \(version)."
             case .environmentNotWritten(let name):
@@ -489,7 +494,8 @@ public struct ProvenanceExportPinGate: Sendable, Hashable {
             let written = step.environment
             let writtenName = written.map { "lge-\($0.exportName)" } ?? ""
             var found: [UnpinnedStep] = []
-            if written != nil, let reason = reason(for: assessed, version: step.identity.version, lock: lock) {
+            if written != nil || assessed.status == .unpinnableRuntime(.localBinary),
+               let reason = reason(for: assessed, version: step.identity.version, lock: lock) {
                 found.append(UnpinnedStep(
                     numbers: step.numbers, toolName: step.sourceSteps.first?.toolName ?? step.toolName,
                     recordedVersion: assessed.recordedVersion, environmentName: writtenName, reason: reason

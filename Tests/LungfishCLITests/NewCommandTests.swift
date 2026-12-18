@@ -672,12 +672,12 @@ final class SubcommandRegistrationTests: XCTestCase {
     /// Verifies total subcommand count after additions.
     func testTotalSubcommandCount() throws {
         let config = LungfishCLI.configuration
-        // 47 subcommands: version, convert, analyze, translate, sequence, search, universal-search,
+        // 48 subcommands: version, convert, analyze, translate, sequence, search, universal-search,
         // extract, fastq, workflow, run-headless, fetch, bundle, project, conda,
-        // blast, kraken2, esviritu, taxtriage, align, msa, tree, assemble, orient, map, import, import-fastq,
+        // blast, kraken2, esviritu, taxtriage, align, msa, tree, assemble, orient, map, map-pangenome, import, import-fastq,
         // ops, provenance, bam, variants, gatk, nao-mgs, freyja, nvd, cz-id, metadata, build-db,
         // markdup, primers, genotype, haplotypes, tools, debug, storage, demo, rnaseq.
-        XCTAssertEqual(config.subcommands.count, 47)
+        XCTAssertEqual(config.subcommands.count, 48)
     }
 
     /// Verifies that the tools command is registered.

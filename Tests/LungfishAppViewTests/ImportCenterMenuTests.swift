@@ -328,13 +328,18 @@ final class ImportCenterMenuTests: XCTestCase {
             "BWA-MEM2\u{2026}",
             "Bowtie2\u{2026}",
             "BBMap\u{2026}",
+            "Map Reads to Pangenome\u{2026}",
         ])
         XCTAssertEqual(mappingMenu.items.compactMap { $0.representedObject as? FASTQOperationToolID }, [
             .minimap2,
             .bwaMem2,
             .bowtie2,
             .bbmap,
+            .giraffe,
         ])
+        XCTAssertTrue(mappingMenu.items.allSatisfy {
+            $0.action == #selector(ToolsMenuActions.launchFASTQOperationToolFromMenu(_:))
+        })
 
         let variantCallingMenu = try XCTUnwrap(toolsMenu.items.first(where: { $0.title == "Variant Calling" })?.submenu)
         XCTAssertEqual(variantCallingMenu.items.map(\.title), [

@@ -1437,7 +1437,7 @@ public struct ProvenanceExporter: Sendable {
     private func methodsIdentity(for group: MethodsToolGroup) -> ProvenanceToolIdentityText {
         let stages = group.steps.flatMap { zip(Self.toolNames(of: $0), $0.stageIdentities) }
             .filter { $0.0.lowercased() == group.toolName.lowercased() }.map { $0.1 }
-        return stages.first { $0.environment?.packageSpec != nil } ?? stages.first { $0.environment != nil } ?? stages[0]
+        return .forMethodsReport(stages)
     }
 
     private func listed(_ items: [String]) -> String {

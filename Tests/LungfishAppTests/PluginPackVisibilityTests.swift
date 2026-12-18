@@ -161,7 +161,7 @@ final class PluginPackVisibilityTests: XCTestCase {
         )
         let installPack = try sourceSection(
             in: source,
-            from: "func installPack(_ pack: PluginPack, reinstall: Bool = false)",
+            from: "func installPack(_ pack: PluginPack, reinstall: Bool = false, vgBinary: URL? = nil)",
             to: "private func startPluginPackOperation"
         )
 

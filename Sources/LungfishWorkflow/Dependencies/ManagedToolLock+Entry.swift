@@ -26,6 +26,8 @@ public struct ManagedToolLockEntry: Sendable, Hashable {
     public let pythonRuntime: ManagedPythonRuntimeSpec?
     /// Present when the pack builds the tool from source, such as bracken.
     public let sourceBuild: SourceBuildSpec?
+    /// The pack verifies a user-supplied executable rather than installing a conda package.
+    public let isLocalBinary: Bool
     public let preserveExistingInstall: Bool?
 
     /// True for a pack tool whose pack the registry marks experimental.
@@ -50,6 +52,7 @@ extension ManagedToolLock {
                 source: .tool,
                 pythonRuntime: nil,
                 sourceBuild: nil,
+                isLocalBinary: false,
                 preserveExistingInstall: nil
             )
         }
@@ -62,6 +65,7 @@ extension ManagedToolLock {
                 source: .packTool(packID: spec.packID),
                 pythonRuntime: spec.pythonRuntime,
                 sourceBuild: spec.sourceBuild,
+                isLocalBinary: spec.localBinary == true,
                 preserveExistingInstall: spec.preserveExistingInstall
             )
         }

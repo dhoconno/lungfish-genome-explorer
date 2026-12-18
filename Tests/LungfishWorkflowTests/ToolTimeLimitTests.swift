@@ -158,6 +158,7 @@ final class ToolTimeLimitTests: XCTestCase {
         entry("LungfishWorkflow/Conda/ManagedPythonRuntimeInstaller.swift", helper: 1, "install step"),
         entry("LungfishWorkflow/Conda/ManagedToolLock.swift", helper: 11, "smoke probes"),
         entry("LungfishWorkflow/Conda/ManagedToolSourceInstaller.swift", helper: 2, "runtime probe and install step"),
+        entry("LungfishWorkflow/Conda/ManagedVG.swift", helper: 1, "vg version -s and giraffe --help installation probes"),
         entry("LungfishWorkflow/Conda/PackToolSmokeTest.swift", helper: 4, "smoke probes"),
         entry("LungfishWorkflow/Conda/PluginPack+SingleCell.swift", helper: 4, "smoke probes"),
         entry("LungfishWorkflow/Conda/PluginPack.swift", helper: 22, "smoke probes"),

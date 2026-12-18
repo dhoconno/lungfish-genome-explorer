@@ -305,7 +305,11 @@ struct ProvenanceExportPlan {
         //    variant of it, so two steps that disagree keep both specs. A sub-step is not run by the
         //    export, so it adds no environment to create.
         func pinnedEnvironment(of draft: Draft) -> ProvenanceManagedEnvironment? {
-            draft.identity.environment.map { Self.pinned($0, version: draft.identity.version, tool: draft.identity.toolName, lock: lock) }
+            guard let environment = draft.identity.environment else { return nil }
+            let pinned = Self.pinned(environment, version: draft.identity.version, tool: draft.identity.toolName, lock: lock)
+            // Keep the original identity for the pin gate. A local executable has no conda
+            // environment to create or activate, even when the user overrides that gate.
+            return pinned.packageSpec == nil ? nil : pinned
         }
         var environments: [ProvenanceManagedEnvironment] = []
         for draft in merged where draft.kind == .tool && draft.ranUnder == nil {
@@ -459,7 +463,7 @@ struct ProvenanceExportPlan {
         tool: String? = nil,
         lock: ManagedToolLock = .bundled
     ) -> ProvenanceManagedEnvironment {
-        func with(_ spec: String) -> ProvenanceManagedEnvironment {
+        func with(_ spec: String?) -> ProvenanceManagedEnvironment {
             ProvenanceManagedEnvironment(
                 name: environment.name, executable: environment.executable, packageSpec: spec, variant: environment.variant
             )
@@ -468,6 +472,9 @@ struct ProvenanceExportPlan {
             inEnvironment: environment.name, tool: tool,
             package: environment.packageSpec.flatMap { CondaSpec(spec: $0)?.name }, version: version
         )
+        // A verified local binary can live under envs/<name>/bin. Its version alone cannot
+        // identify a conda build, even if a previous exporter guessed a matching spec.
+        if located?.isLocalBinary == true { return with(nil) }
         if let recorded = environment.packageSpec, let spec = CondaSpec(spec: recorded) {
             // A spec of another version is the lock the writer read, not what ran.
             if spec.version == version { return environment }

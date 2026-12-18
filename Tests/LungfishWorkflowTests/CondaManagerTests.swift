@@ -112,9 +112,10 @@ final class CondaManagerTests: XCTestCase {
 
     func testBuiltInPacksExist() {
         XCTAssertFalse(PluginPack.builtIn.isEmpty)
-        XCTAssertEqual(PluginPack.builtIn.count, 19, "Should include the required setup pack plus 18 optional packs")
+        XCTAssertEqual(PluginPack.builtIn.count, 20, "Should include the required setup pack plus 19 optional packs")
         XCTAssertEqual(PluginPack.activeOptionalPacks.map(\.id), [
             "read-mapping",
+            "pangenomics",
             "full-length-mhc-genotyping",
             "pcr-primer-design",
             "variant-calling",
