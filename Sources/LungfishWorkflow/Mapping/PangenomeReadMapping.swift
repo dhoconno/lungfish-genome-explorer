@@ -141,9 +141,13 @@ package struct PangenomeReadMapping: Sendable {
         let log = staging.appendingPathComponent("giraffe.log")
         let tsv = staging.appendingPathComponent("evidence.tsv")
         progress(0.18, cache.reused ? "Using the saved graph index" : "Building the graph index for this read type")
+        var environment = ManagedVG.environment
+        environment["TMPDIR"] = work.path
+        environment["HOME"] = work.path
+        environment["OMP_NUM_THREADS"] = String(threads)
+        environment["LC_ALL"] = "C"
         let spec = ToolProcessSpec(executableURL: tool, arguments: params,
-            environment: ["PATH": "/usr/bin:/bin", "TMPDIR": work.path, "HOME": work.path,
-                          "OMP_NUM_THREADS": String(threads), "LC_ALL": "C"],
+            environment: environment,
             workingDirectory: work, stdout: .file(gaf), stderr: .capture(limit: 256 * 1024),
             label: "vg giraffe", identityHint: "vg")
         let start = clock.now

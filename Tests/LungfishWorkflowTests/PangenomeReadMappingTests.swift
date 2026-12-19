@@ -218,6 +218,7 @@ final class PangenomeReadMappingTests: XCTestCase {
         let tool = area.appendingPathComponent("vg")
         let body = script ?? """
         test "$1" = giraffe
+        test "$OPENSSL_CONF" = /etc/ssl/openssl.cnf
         while [ "$1" != --index-basename ]; do shift; done
         prefix="$2"
         if [ ! -e "$prefix.dist" ]; then

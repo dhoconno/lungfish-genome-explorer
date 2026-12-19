@@ -44,6 +44,7 @@ struct PanPileupCopies: View {
         let active = state.filter.copy == id
         let match = state.selected.map { layout.index.reads[$0].compatible?.contains(id) == true } ?? false
         let count = layout.byCopy[id].count
+        let support = count == 1 ? "1 compatible read end" : "\(count.formatted()) compatible read ends"
         return Button { state.filter.copy = active ? nil : id } label: {
             HStack(spacing: 0) {
                 HStack(spacing: 4) {
@@ -74,8 +75,8 @@ struct PanPileupCopies: View {
             .background(active || match ? Color.accentColor.opacity(0.13) : Color.primary.opacity(id.isMultiple(of: 2) ? 0.035 : 0))
         }
         .buttonStyle(.plain).accessibilityLabel(name)
-        .accessibilityValue("\(count) compatible ends excluding repeats" + (match ? ", matches selected read" : "") + (active ? ", filtering" : ""))
+        .accessibilityValue("\(support) excluding repeats" + (match ? ", matches selected read" : "") + (active ? ", filtering" : ""))
         .accessibilityHint(active ? "Clear the copy filter" : "Filter to reads compatible with this haplotype")
-        .help(name + " · \(count) compatible ends, excluding repeats. Click to " + (active ? "clear the filter." : "filter reads."))
+        .help(name + " · \(support), excluding repeats. Click to " + (active ? "clear the filter." : "filter reads."))
     }
 }

@@ -174,7 +174,8 @@ struct PanPileupViewer: View {
                                                     CGFloat(layout.byCopy.count * 17))))
                 Divider()
                 HStack(spacing: 8) {
-                    Text("\(layout.rows.count) ends on guide · \(layout.shared) shared")
+                    let unit = layout.rows.count == 1 ? "read end" : "read ends"
+                    Text("\(layout.rows.count) \(unit) on guide · \(layout.shared) shared")
                         .help("Only aligned parts on guide segments appear. Reads entirely on other branches require a different guide.")
                     if layout.ambiguous > 0 { Text("\(layout.ambiguous) repeats excluded from depth") }
                     if layout.omitted > 0 { Text("\(layout.omitted) hidden · zoom in") }

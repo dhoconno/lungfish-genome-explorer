@@ -2,6 +2,8 @@
 
 Use this recipe to build a local vg package for Lungfish Genome Explorer (LGE). The recipe uses the [vg 1.79.0 source release](https://github.com/vgteam/vg/releases/tag/v1.79.0), checks its SHA-256 digest and builds the upstream code without patches. The repository contains only the recipe and dependency lock.
 
+When LGE launches vg, it sets `OPENSSL_CONF` to the macOS configuration at `/etc/ssl/openssl.cnf` for that process. This keeps the installed mapper independent of the build drive. On a Mac with an external build directory, test a local project with that drive disconnected.
+
 ## Build and test
 
 Run on an arm64 Mac with Apple Clang 21, the macOS SDK, the Apple command line tools and Pixi on PATH. Testing used macOS 26.7.1 and Pixi 0.81.0. Choose a new directory on a Mac filesystem that supports symbolic links. The full build path must have no spaces.

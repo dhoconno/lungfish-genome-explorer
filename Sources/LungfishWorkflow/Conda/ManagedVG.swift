@@ -7,6 +7,11 @@ import LungfishCore
 /// A trusted user-selected Apple Silicon build. Only the manifest's companion
 /// dylibs travel with the executable. Never copy a whole adjacent lib directory.
 enum ManagedVG {
+    /// The local build may embed the original Pixi prefix in libcrypto. Reading its
+    /// configuration there can prompt for access to an unrelated removable volume.
+    /// Use the system configuration for this offline tool, including installation probes.
+    static let environment = ["PATH": "/usr/bin:/bin", "OPENSSL_CONF": "/etc/ssl/openssl.cnf"]
+
     struct FilePin: Codable, Equatable {
         let sha256: String
     }
@@ -90,7 +95,7 @@ enum ManagedVG {
         func run(_ args: [String]) async throws -> ToolProcessResult {
             try await ToolProcess.run(ToolProcessSpec(
                 executableURL: executable, arguments: args,
-                environment: ["PATH": "/usr/bin:/bin"], stdout: .capture(limit: 64 * 1024),
+                environment: environment, stdout: .capture(limit: 64 * 1024),
                 stderr: .capture(limit: 64 * 1024), timeout: .seconds(90)
             ))
         }
