@@ -54,12 +54,12 @@ Sources/LungfishApp/Views/Viewer/FASTQMetadataDrawerView.swift 2420
 Sources/LungfishApp/Views/Viewer/MultipleSequenceAlignmentViewController.swift 4220
 Sources/LungfishApp/Views/Viewer/OperationPreviewView.swift 1766
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Alignment.swift 1308
-Sources/LungfishApp/Views/Viewer/SequenceViewerView+AnnotationRendering.swift 1703
+Sources/LungfishApp/Views/Viewer/SequenceViewerView+AnnotationRendering.swift 1673
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Interaction.swift 2100
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+MultiSequence.swift 1066
-Sources/LungfishApp/Views/Viewer/SequenceViewerView+Rendering.swift 1171
+Sources/LungfishApp/Views/Viewer/SequenceViewerView+Rendering.swift 1026
 Sources/LungfishApp/Views/Viewer/SequenceViewerView+Tooltips.swift 936
-Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2834
+Sources/LungfishApp/Views/Viewer/SequenceViewerView.swift 2831
 Sources/LungfishApp/Views/Viewer/ViewerViewController+AnnotationDrawer.swift 853
 Sources/LungfishApp/Views/Viewer/ViewerViewController+BundleDisplay.swift 823
 Sources/LungfishApp/Views/Viewer/ViewerViewController.swift 2947

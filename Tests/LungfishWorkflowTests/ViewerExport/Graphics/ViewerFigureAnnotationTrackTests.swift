@@ -137,6 +137,53 @@ final class ViewerFigureAnnotationTrackTests: XCTestCase {
         )))
     }
 
+    func testExactQueryLimitPreservesDetailAndOmission() async throws {
+        var options = ViewerFigureAnnotationTrack.Options()
+        options.queryLimit = 4
+        let scene = try await ViewerFigureAnnotationFixture.databaseScene(options: options)
+        let labels = scene.items.compactMap { if case .text(let text) = $0 { text.string } else { nil } }
+        XCTAssertEqual(labels, ["geneA", "tx1", "geneB"])
+        XCTAssertTrue(scene.omissions.contains(ViewerFigureOmission(
+            trackID: "annotations", kind: .annotationLimit, reason: "genes query limit 4 records", count: nil
+        )))
+    }
+
+    func testOverflowAcrossAliasesDrawsAllTracksAndLastBinAtCappedWidth() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("density-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bed = folder.appendingPathComponent("genes.bed")
+        let db = folder.appendingPathComponent("genes.db")
+        let rows = [
+            "chr1\t0\t2\tgeneA\t0\t+\t0\t2\t0\t1\t2\t0\tgene",
+            "chr1\t10\t12\tgeneB\t0\t+\t10\t12\t0\t1\t2\t0\tgene",
+            "1\t131071\t131072\tgeneC\t0\t+\t131071\t131072\t0\t1\t1\t0\tgene",
+        ]
+        try Data((rows.joined(separator: "\n") + "\n").utf8).write(to: bed)
+        XCTAssertEqual(try AnnotationDatabase.createFromBED(bedURL: bed, outputURL: db), 3)
+        var options = ViewerFigureAnnotationTrack.Options()
+        options.queryLimit = 2
+        let track = ViewerFigureAnnotationTrack(sources: [
+            .init(id: "primary", name: "Primary", databaseURL: db),
+            .init(id: "aliases", name: "Aliases", databaseURL: db, chromosomeNames: ["1", "1"]),
+        ], height: 100, options: options)
+        let scene = try await ViewerFigureSceneBuilder.build(
+            frame: ViewerFigureFrame(chromosome: "chr1", start: 0, end: 131_072, pixelWidth: 131_072),
+            appearance: .light, tracks: [track]
+        )
+        let labels = scene.items.compactMap { if case .text(let text) = $0 { text.string } else { nil } }
+        XCTAssertEqual(labels, ["Primary: 2 features", "Aliases: 3 features"])
+        XCTAssertTrue(scene.omissions.contains(ViewerFigureOmission(
+            trackID: "annotations", kind: .annotationLimit, reason: "aliases query limit 2 records", count: nil
+        )))
+        let bars = scene.items.compactMap { item -> ViewerFigureRect? in
+            guard case .fill(let rect, let paint) = item, paint.role == .annotationGene else { return nil }
+            return rect
+        }
+        XCTAssertEqual(bars.map(\.x), [0, 10, 0, 10, 131_070])
+        XCTAssertEqual(bars.last, ViewerFigureRect(x: 131_070, y: 34, width: 2, height: 30))
+    }
+
     func testAContigNamedByAnAliasDrawsOnlyWhenTheSourceListsTheAlias() async throws {
         func geneFill(_ scene: ViewerFigureScene) -> Bool {
             scene.items.contains { if case .fill(_, let paint) = $0 { paint.role == .annotationGene } else { false } }

@@ -77,43 +77,78 @@ public struct ViewerFigureAnnotationTrack: ViewerFigureTrackBuilding {
     }
 
     public func build(into canvas: inout ViewerFigureCanvas, frame: ViewerFigureFrame, area: ViewerFigureRect) async throws {
-        let annotations = try await load(frame: frame, canvas: &canvas)
         let names = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        try draw(annotations, displayNames: names, into: &canvas, frame: frame, area: area)
+        switch try await load(frame: frame, canvas: &canvas) {
+        case .features(let annotations):
+            try draw(annotations, displayNames: names, into: &canvas, frame: frame, area: area)
+        case .density(let tracks):
+            let drawer = AnnotationDrawer(track: self, frame: frame, area: area, displayNames: names)
+            try drawer.drawCompleteDensity(tracks, into: &canvas)
+        }
     }
 
-    /// Reads each database once, off the main actor, and tags each feature with its source. A
-    /// database is queried under each contig name the live bundle query tries, up to the query
-    /// limit in all, and a feature found under two names is kept once.
-    nonisolated func load(frame: ViewerFigureFrame, canvas: inout ViewerFigureCanvas) async throws -> [SequenceAnnotation] {
-        var annotations: [SequenceAnnotation] = []
+    private enum LoadedAnnotations: Sendable {
+        case features([SequenceAnnotation])
+        case density([AnnotationDensityTrack])
+    }
+
+    /// One extra row distinguishes an exact fit from a truncated prefix, including when
+    /// the first row beyond the limit belongs to a different chromosome alias.
+    private nonisolated func load(frame: ViewerFigureFrame, canvas: inout ViewerFigureCanvas) async throws -> LoadedAnnotations {
+        let limit = max(0, options.queryLimit)
+        let start = max(0, Int(frame.start))
+        let region = GenomicRegion(chromosome: frame.chromosome, start: start, end: max(start, Int(frame.end.rounded(.up))))
+        var inputs: [(String, AnnotationDatabase, [String], Int)] = []
+        var overflow = false
         for source in sources {
             try Task.checkCancellation()
             let database = try AnnotationDatabase(url: source.databaseURL)
-            var records: [AnnotationDatabaseRecord] = []
-            var seenRowIDs = Set<Int64>()
-            for name in source.queryChromosomes(for: frame.chromosome, available: database.allChromosomes()) {
-                let remaining = options.queryLimit - records.count
-                guard remaining > 0 else { break }
-                for record in database.queryByRegion(
-                    chromosome: name, start: Int(frame.start), end: Int(frame.end.rounded(.up)), limit: remaining
-                ) where record.rowID.map({ seenRowIDs.insert($0).inserted }) ?? true {
-                    records.append(record)
-                }
-            }
-            if records.count >= options.queryLimit {
+            let names = source.queryChromosomes(for: frame.chromosome, available: database.allChromosomes())
+            let count = try database.displayCount(chromosomes: names, region: region, limit: limit)
+            inputs.append((source.id, database, names, count))
+            if count >= limit {
                 canvas.omit(ViewerFigureOmission(
                     trackID: trackID, kind: .annotationLimit, reason: "\(source.id) query limit \(options.queryLimit) records",
                     count: nil
                 ))
             }
-            for record in records {
-                var annotation = record.toAnnotation()
-                annotation.qualifiers[ViewerFigureAnnotationPacking.trackQualifier] = AnnotationQualifier(source.id)
-                annotations.append(annotation)
-            }
+            if count > limit { overflow = true }
         }
-        return annotations
+        if !overflow {
+            var annotations: [SequenceAnnotation] = []
+            for (id, database, names, count) in inputs {
+                try Task.checkCancellation()
+                let first = annotations.count
+                for name in names {
+                    let rows = database.queryByRegion(
+                        chromosome: name, start: region.start, end: region.end, limit: min(count, Int.max - 1) + 1
+                    )
+                    for record in rows {
+                        var annotation = record.toAnnotation()
+                        annotation.qualifiers[ViewerFigureAnnotationPacking.trackQualifier] = AnnotationQualifier(id)
+                        annotations.append(annotation)
+                    }
+                }
+                guard annotations.count - first == count else {
+                    throw AnnotationDatabaseError.queryFailed("Annotation count changed while exporting. Reload the reference.")
+                }
+            }
+            return .features(annotations)
+        }
+
+        // Recompute every source over the same visible interval. A sorted prefix would
+        // leave distal bins empty, and mixing full detail and density changes row order.
+        let request = AnnotationDensityRequest(
+            binCount: max(1, Int(frame.dataPixelWidth)), sequenceLength: frame.sequenceLength,
+            types: options.visibleTypes, localKeys: nil, hiddenTrackIDs: [], filterText: options.filterText
+        )
+        var tracks: [AnnotationDensityTrack] = []
+        for (id, database, names, _) in inputs {
+            try Task.checkCancellation()
+            let track = try database.annotationDensity(trackID: id, chromosomes: names, region: region, request: request)
+            if track.count > 0 { tracks.append(track) }
+        }
+        return .density(tracks)
     }
 
     /// Draws `annotations` in the area. `displayNames` names each track id in its label.
@@ -188,6 +223,16 @@ private struct AnnotationDrawer {
 
     // MARK: - Density
 
+    func drawCompleteDensity(_ tracks: [AnnotationDensityTrack], into canvas: inout ViewerFigureCanvas) throws(ViewerFigureFontError) {
+        omit(.scaleMode, "complete density above the annotation query limit", tracks.reduce(0) { $0 + $1.count }, into: &canvas)
+        for (index, data) in tracks.enumerated() {
+            let prefix = tracks.count > 1 ? (displayNames[data.id] ?? data.id) : nil
+            let binWidth = Double(frame.dataPixelWidth) / Double(max(1, data.bins.count))
+            try drawBins(data.bins, binWidth: binWidth, featureCount: data.count, top: area.y + Double(index) * 34,
+                         prefix: prefix, into: &canvas) { data.dominant[$0] ?? .gene }
+        }
+    }
+
     private func drawDensity(_ annotations: [SequenceAnnotation], into canvas: inout ViewerFigureCanvas) throws(ViewerFigureFontError) {
         let reason = frame.scale > options.densityThreshold
             ? "density above \(Int(options.densityThreshold)) bases per point"
@@ -207,7 +252,6 @@ private struct AnnotationDrawer {
         _ annotations: [SequenceAnnotation], top: Double, prefix: String?, into canvas: inout ViewerFigureCanvas
     ) throws(ViewerFigureFontError) {
         let dataWidth = Double(frame.dataPixelWidth)
-        let inset = Double(frame.leadingInset)
         let binCount = max(1, Int(dataWidth))
         let bpPerBin = (frame.end - frame.start) / Double(binCount)
         var bins = [Int](repeating: 0, count: binCount)
@@ -221,6 +265,20 @@ private struct AnnotationDrawer {
                 typeCounts[bin][annotation.type, default: 0] += 1
             }
         }
+        try drawBins(bins, featureCount: annotations.count, top: top, prefix: prefix, into: &canvas) { index in
+            // Break ties by name so two builds give one scene.
+            typeCounts[index].max {
+                $0.value != $1.value ? $0.value < $1.value : $0.key.rawValue > $1.key.rawValue
+            }?.key ?? .gene
+        }
+    }
+
+    private func drawBins(
+        _ bins: [Int], binWidth: Double = 1, featureCount: Int, top: Double, prefix: String?, into canvas: inout ViewerFigureCanvas,
+        dominant: (Int) -> AnnotationType
+    ) throws(ViewerFigureFontError) {
+        let dataWidth = Double(frame.dataPixelWidth)
+        let inset = Double(frame.leadingInset)
         let maxCount = bins.max() ?? 1
         guard maxCount > 0 else { return }
         let trackHeight = 30.0
@@ -228,17 +286,13 @@ private struct AnnotationDrawer {
                     ViewerFigurePaint(.controlBackground, alpha: 0.3))
         for (index, count) in bins.enumerated() where count > 0 {
             let barHeight = trackHeight * Double(count) / Double(maxCount)
-            // The live view takes any type of the largest count. A figure breaks the tie by type
-            // name so two builds give one scene.
-            let dominant = typeCounts[index].max {
-                $0.value != $1.value ? $0.value < $1.value : $0.key.rawValue > $1.key.rawValue
-            }?.key ?? .gene
-            canvas.fill(ViewerFigureRect(x: inset + Double(index), y: top + trackHeight - barHeight, width: 1, height: barHeight),
-                        ViewerFigurePaint(ViewerFigureAnnotationColors.role(for: dominant),
+            canvas.fill(ViewerFigureRect(x: inset + Double(index) * binWidth, y: top + trackHeight - barHeight,
+                                         width: binWidth, height: barHeight),
+                        ViewerFigurePaint(ViewerFigureAnnotationColors.role(for: dominant(index)),
                                           alpha: ViewerFigureAnnotationColors.densityAlpha))
         }
-        let text = prefix.map { "\($0): \(annotations.count) features" }
-            ?? "\(annotations.count) features (zoom in to see details)"
+        let text = prefix.map { "\($0): \(featureCount) features" }
+            ?? "\(featureCount) features (zoom in to see details)"
         try label(text, x: inset + 4, top: top + 2, size: 10, into: &canvas)
     }
 

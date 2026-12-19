@@ -20,7 +20,7 @@ The map holds no file counts, no line counts and no line numbers, so a lane rege
 | LungfishEsVirituUI | library | Sources/LungfishEsVirituUI | 7 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishExecutor | executable | Sources/LungfishExecutor | 0 | CLungfishExecutor, LungfishPortable |
 | LungfishGenotypeUI | library | Sources/LungfishGenotypeUI | 59 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
-| LungfishIO | library | Sources/LungfishIO | 691 | LungfishCore |
+| LungfishIO | library | Sources/LungfishIO | 694 | LungfishCore |
 | LungfishKit | library | Sources/LungfishKit | 200 | LungfishCore, LungfishIO, LungfishWorkflow |
 | LungfishNaoMgsUI | library | Sources/LungfishNaoMgsUI | 4 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
 | LungfishNvdUI | library | Sources/LungfishNvdUI | 3 | LungfishCore, LungfishIO, LungfishKit, LungfishWorkflow |
@@ -957,6 +957,9 @@ None.
 - `AnnotationDatabase` class, `Sources/LungfishIO/Bundles/AnnotationDatabase.swift`
 - `AnnotationDatabaseError` enum, `Sources/LungfishIO/Bundles/AnnotationDatabaseRecord.swift`
 - `AnnotationDatabaseRecord` struct, `Sources/LungfishIO/Bundles/AnnotationDatabaseRecord.swift`
+- `AnnotationDensityRequest` struct, `Sources/LungfishIO/Bundles/AnnotationDatabase+Display.swift`
+- `AnnotationDensityTrack` struct, `Sources/LungfishIO/Bundles/AnnotationDatabase+Display.swift`
+- `AnnotationDisplay` struct, `Sources/LungfishIO/Bundles/AnnotationDatabase+Display.swift`
 - `AssemblyStatistics` struct, `Sources/LungfishIO/Assembly/AssemblyStatistics.swift`
 - `AssemblyStatisticsCalculator` enum, `Sources/LungfishIO/Assembly/AssemblyStatistics.swift`
 - `AssemblyStatisticsError` enum, `Sources/LungfishIO/Assembly/AssemblyStatistics.swift`

@@ -300,40 +300,10 @@ extension SequenceViewerView {
             }
         }
 
-        let maxCount = bins.max() ?? 1
-        guard maxCount > 0 else { return }
-
-        let trackHeight: CGFloat = 30
-
-        // Draw background
-        context.setFillColor(NSColor.controlBackgroundColor.withAlphaComponent(0.3).cgColor)
-        context.fill(CGRect(x: inset, y: y, width: dataWidth, height: trackHeight))
-
-        // Draw density bars colored by dominant annotation type per bin
-        for (i, count) in bins.enumerated() {
-            guard count > 0 else { continue }
-            let barHeight = trackHeight * CGFloat(count) / CGFloat(maxCount)
-            let rect = CGRect(x: inset + CGFloat(i), y: y + trackHeight - barHeight, width: 1, height: barHeight)
-            // Color by the most frequent type in this bin (cached CGColor)
-            let dominantType = binTypeCounts[i].max(by: { $0.value < $1.value })?.key ?? .gene
-            context.setFillColor(cachedDensityColor(for: dominantType))
-            context.fill(rect)
+        paintAnnotationDensity(bins: bins, count: annotations.count, y: y, inset: inset,
+                               width: dataWidth, labelPrefix: labelPrefix, context: context) { index in
+            binTypeCounts[index].max(by: { $0.value < $1.value })?.key
         }
-
-        // Draw label
-        let labelText: String
-        if let labelPrefix {
-            labelText = "\(labelPrefix): \(annotations.count) features"
-        } else {
-            labelText = "\(annotations.count) features (zoom in to see details)"
-        }
-        let font = NSFont.systemFont(ofSize: 10)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: NSColor.secondaryLabelColor,
-        ]
-        let labelRect = CGRect(x: inset + 4, y: y + 2, width: dataWidth - 8, height: 14)
-        (labelText as NSString).draw(in: labelRect, withAttributes: attrs)
     }
 
     // MARK: - Squished Mode (medium zoom — thin features, no labels)

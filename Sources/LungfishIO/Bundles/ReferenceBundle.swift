@@ -437,7 +437,7 @@ public final class ReferenceBundle: Sendable {
         return records.map { $0.toAnnotation() }
     }
 
-    private func annotationQueryChromosomes(
+    func annotationQueryChromosomes(
         for requestedChromosome: String,
         database: AnnotationDatabase
     ) -> [String] {

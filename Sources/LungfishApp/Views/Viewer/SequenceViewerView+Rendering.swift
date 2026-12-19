@@ -118,51 +118,16 @@ extension SequenceViewerView {
         let scale = frame.scale  // bp/pixel
         let needsSequence = scale < showLineThreshold  // Only fetch sequence when it would be visible
 
-        // Always fetch annotations — at wide zoom levels, density mode handles large counts.
-        // The density histogram works at any scale; detailed rendering kicks in when zoomed in.
-        let visibleSpan = visibleRegion.end - visibleRegion.start
-        let needsAnnotations = true
+        let viewport = annotationViewport(frame: frame, region: visibleRegion)
+        ensureAnnotations(bundle: bundle, viewport: viewport)
 
-        // Check if annotation cache covers the visible region
-        let annotationsCovered = cachedAnnotationRegion?.chromosome == visibleRegion.chromosome
-            && (cachedAnnotationRegion?.start ?? Int.max) <= visibleRegion.start
-            && (cachedAnnotationRegion?.end ?? Int.min) >= visibleRegion.end
-
-        // Diagnostic: log cache state at key decision points
-        sequenceViewerLogger.debug("""
-            drawBundleContent: scale=\(scale, format: .fixed(precision: 2)) bp/px, \
-            span=\(visibleSpan) bp, \
-            needsSeq=\(needsSequence), needsAnnot=\(needsAnnotations), \
-            annotCovered=\(annotationsCovered), fetchingAnnot=\(self.isFetchingAnnotations), \
-            cachedAnnotCount=\(self.cachedBundleAnnotations.count), \
-            fetchingSeq=\(self.isFetchingBundleData), \
-            cachedSeqLen=\(self.cachedBundleSequence?.count ?? 0)
-            """)
-
-        // Detect stuck fetch states — if a fetch has been running for more than 10 seconds,
-        // assume it failed silently and reset the flag to allow retry.
+        // Recover a stuck sequence fetch.
         let stuckThreshold: TimeInterval = 10.0
-        if isFetchingAnnotations, let startTime = annotationFetchStartTime,
-           Date().timeIntervalSince(startTime) > stuckThreshold {
-            sequenceViewerLogger.warning("drawBundleContent: Annotation fetch stuck for >\(stuckThreshold)s, resetting")
-            isFetchingAnnotations = false
-            annotationFetchStartTime = nil
-        }
         if isFetchingBundleData, let startTime = sequenceFetchStartTime,
            Date().timeIntervalSince(startTime) > stuckThreshold {
             sequenceViewerLogger.warning("drawBundleContent: Sequence fetch stuck for >\(stuckThreshold)s, resetting")
             isFetchingBundleData = false
             sequenceFetchStartTime = nil
-        }
-
-        // Fetch annotations if cache is stale (only when zoomed in enough).
-        // Always fetch asynchronously to avoid blocking the main thread — the sync path
-        // caused hangs when first zooming past the 100Kbp threshold on a chromosome.
-        if needsAnnotations && !annotationsCovered && !isFetchingAnnotations {
-            sequenceViewerLogger.info("drawBundleContent: Triggering annotation fetch for \(visibleRegion.description)")
-            fetchAnnotationsAsync(bundle: bundle, region: visibleRegion)
-        } else if needsAnnotations && !annotationsCovered && isFetchingAnnotations {
-            sequenceViewerLogger.debug("drawBundleContent: Annotation fetch already in progress, waiting")
         }
 
         // Clear fetch error when user has navigated to a completely different region
@@ -248,20 +213,7 @@ extension SequenceViewerView {
         // duplicating that layout logic — variant/read positioning depends on the real value.
         // It stays unconditional; the dirtyRect skip is applied to reads and coverage
         // instead, which do not have this forward dependency.
-        if cachedAnnotationRegion?.chromosome == visibleRegion.chromosome,
-           !cachedBundleAnnotations.isEmpty {
-            sequenceViewerLogger.debug("drawBundleContent: Drawing \(self.cachedBundleAnnotations.count) annotations")
-            drawBundleAnnotations(annotationsOutsideCoverageLanes, frame: frame, context: context)
-        } else {
-            // No annotations yet — update bottom Y for variant positioning
-            lastAnnotationBottomY = annotationTrackY
-        }
-
-        // Show annotation loading status whenever annotation fetch is in flight.
-        if isFetchingAnnotations {
-            let message = cachedBundleAnnotations.isEmpty ? "Fetching annotations..." : "Updating annotations..."
-            drawTrackLoadingBadge(context: context, message: message, yOffset: annotationTrackY + 2)
-        }
+        drawAnnotationDisplay(viewport: viewport, frame: frame, context: context)
 
         // --- Variants below annotations ---
         // Check if variant cache covers the visible region
@@ -864,103 +816,6 @@ extension SequenceViewerView {
             MainActor.assumeIsolated { block() }
         }
         CFRunLoopWakeUp(CFRunLoopGetMain())
-    }
-
-    func fetchAnnotationsAsync(bundle: ReferenceBundle, region: GenomicRegion) {
-        annotationFetchGeneration += 1
-        let thisGeneration = annotationFetchGeneration
-        isFetchingAnnotations = true
-        annotationFetchStartTime = Date()
-
-        let chromLength = bundle.chromosomeLength(named: region.chromosome) ?? Int64(region.end + 1000)
-        // Pre-fetch 200% extra on each side so panning doesn't invalidate cache.
-        // User can pan 2 full screen-widths before a refetch is needed.
-        let visibleSpan = region.end - region.start
-        let expandAmount = max(50_000, visibleSpan * 2)
-        let expandedStart = max(0, region.start - expandAmount)
-        let expandedEnd = min(Int(chromLength), region.end + expandAmount)
-        let expandedRegion = GenomicRegion(chromosome: region.chromosome, start: expandedStart, end: expandedEnd)
-        let trackIds = bundle.annotationTrackIds
-
-        // Capture per-annotation color overrides for application after loading
-        let colorOverrides = viewController?.currentBundleViewState?.annotationColorOverrides ?? [:]
-
-        sequenceViewerLogger.info("fetchAnnotationsAsync: gen=\(thisGeneration), Fetching \(expandedRegion.description) (\(trackIds.count) tracks) on background thread")
-
-        Self.annotationFetchQueue.async { [weak self] in
-            var allAnnotations: [SequenceAnnotation] = []
-
-            for trackId in trackIds {
-                guard let trackInfo = bundle.annotationTrack(id: trackId) else { continue }
-
-                guard let dbPath = trackInfo.databasePath else {
-                    sequenceViewerLogger.error("fetchAnnotationsAsync: Annotation track \(trackId) has no databasePath")
-                    continue
-                }
-
-                guard let dbURL = try? bundle.memberURL(
-                    for: dbPath,
-                    field: "annotations[\(trackId)].databasePath"
-                ) else {
-                    sequenceViewerLogger.error("fetchAnnotationsAsync: Annotation database path is unsafe for \(trackId) at \(dbPath)")
-                    continue
-                }
-                guard FileManager.default.fileExists(atPath: dbURL.path) else {
-                    sequenceViewerLogger.error("fetchAnnotationsAsync: Annotation database missing for \(trackId) at \(dbPath)")
-                    continue
-                }
-
-                do {
-                    var annotations = try bundle.getAnnotationsSync(trackId: trackId, region: expandedRegion)
-                    for index in annotations.indices {
-                        annotations[index].qualifiers["annotation_db_track_id"] = AnnotationQualifier(trackId)
-                    }
-                    allAnnotations.append(contentsOf: annotations)
-                    sequenceViewerLogger.info("fetchAnnotationsAsync: SQLite query returned \(annotations.count) annotations for track \(trackId)")
-                } catch {
-                    sequenceViewerLogger.error("fetchAnnotationsAsync: SQLite query failed for \(trackId): \(error.localizedDescription)")
-                }
-            }
-
-            // Apply per-annotation color overrides from BundleViewState
-            if !colorOverrides.isEmpty {
-                for i in allAnnotations.indices {
-                    let key = allAnnotations[i].colorOverrideKey
-                    if let override = colorOverrides[key] {
-                        allAnnotations[i].color = override
-                    }
-                }
-            }
-
-            let count = allAnnotations.count
-            sequenceViewerLogger.info("fetchAnnotationsAsync[RUNLOOP_V2]: gen=\(thisGeneration), background done, \(count) annotations found, scheduling main-runloop commit")
-
-            Self.enqueueMainRunLoop { [weak self] in
-                sequenceViewerLogger.info("fetchAnnotationsAsync[RUNLOOP_V2]: gen=\(thisGeneration), main-runloop callback executing")
-                guard let viewer = self else {
-                    sequenceViewerLogger.error("fetchAnnotationsAsync: self is nil in main-runloop callback, \(count) annotations lost")
-                    return
-                }
-                // Check generation counter: discard stale results from superseded fetches
-                guard thisGeneration == viewer.annotationFetchGeneration else {
-                    sequenceViewerLogger.info("fetchAnnotationsAsync: Discarding stale result gen=\(thisGeneration) (current=\(viewer.annotationFetchGeneration))")
-                    return
-                }
-                guard viewer.currentReferenceBundle?.url.standardizedFileURL == bundle.url.standardizedFileURL else {
-                    sequenceViewerLogger.info("fetchAnnotationsAsync: Discarding stale result for replaced reference bundle")
-                    return
-                }
-                let elapsed = viewer.annotationFetchStartTime.map { Date().timeIntervalSince($0) } ?? 0
-                viewer.cachedBundleAnnotations = allAnnotations
-                viewer.cachedAnnotationRegion = expandedRegion
-                viewer.consequenceInputsDidChange()
-                viewer.isFetchingAnnotations = false
-                viewer.annotationFetchStartTime = nil
-                viewer.invalidateAnnotationTile()
-                sequenceViewerLogger.info("fetchAnnotationsAsync: Cached \(count) annotations for \(expandedRegion.description) in \(elapsed, format: .fixed(precision: 3))s, triggering redraw")
-                viewer.setNeedsDisplay(viewer.bounds)
-            }
-        }
     }
 
     /// Builds a map from reference chromosome names to variant DB chromosome names.

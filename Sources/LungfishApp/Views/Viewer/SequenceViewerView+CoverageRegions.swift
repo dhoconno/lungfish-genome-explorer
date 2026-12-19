@@ -35,7 +35,7 @@ extension SequenceViewerView {
         setAccessibilityIdentifier("sequence-viewer")
     }
 
-    private var registeredCoverageTracks: [AnnotationTrackInfo] {
+    var registeredCoverageTracks: [AnnotationTrackInfo] {
         guard showReads, !alignmentDataProviders.isEmpty, let bundle = currentReferenceBundle else { return [] }
         return bundle.manifest.annotations.filter(CoverageLane.isRegistered)
     }
@@ -99,7 +99,13 @@ extension SequenceViewerView {
                 .font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.labelColor
             ])
         }
-        if cachedAnnotationRegion?.chromosome == frame.chromosome {
+        if let tracks = annotationLoad.density(for: annotationViewport(frame: frame, region: Self.visibleRegion(of: frame))) {
+            for track in tracks {
+                guard let i = rows[track.id] else { continue }
+                paintCoverageDensity(track, frame: frame, color: lanes[i].color,
+                                     y: top + CGFloat(i) * CoverageLane.height, context: context)
+            }
+        } else if cachedAnnotationRegion?.chromosome == frame.chromosome {
             for annotation in cachedBundleAnnotations {
                 guard let i = rows[annotationTrackID(for: annotation)],
                       let mark = coverageMark(annotation, frame: frame, y: top + CGFloat(i) * CoverageLane.height) else { continue }

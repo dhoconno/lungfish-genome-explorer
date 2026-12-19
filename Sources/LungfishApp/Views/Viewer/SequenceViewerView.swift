@@ -150,11 +150,9 @@ public class SequenceViewerView: NSView {
     /// Generation counter for sequence fetches — prevents stale results from overwriting newer ones
     var sequenceFetchGeneration: Int = 0
 
-    /// Whether we're currently fetching annotation data
-    var isFetchingAnnotations: Bool = false
-
-    /// Timestamp when the current annotation fetch started (for stuck-state detection)
-    var annotationFetchStartTime: Date?
+    /// Only a complete feature query populates cachedAnnotationRegion.
+    var annotationLoad = AnnotationLoad.idle
+    var isFetchingAnnotations: Bool { annotationLoad.isFetching }
 
     /// Generation counter for annotation fetches — prevents stale results from overwriting newer ones
     var annotationFetchGeneration: Int = 0
@@ -2324,10 +2322,9 @@ public class SequenceViewerView: NSView {
         self.localVariantRenderFilterKeys = shouldPreserveLocalRenderFilters ? previousLocalVariantRenderFilterKeys : nil
         self.invalidateFilteredVariantCache()
         self.isFetchingBundleData = false
-        self.isFetchingAnnotations = false
+        self.annotationLoad.cancel()
         self.isFetchingVariants = false
         self.sequenceFetchStartTime = nil
-        self.annotationFetchStartTime = nil
         self.bundleFetchError = nil
         self.failedFetchRegion = nil
 
@@ -2499,6 +2496,7 @@ public class SequenceViewerView: NSView {
         // never restore a coincidentally identical read from later evidence.
         preservedDetachedSelectionKeys = []
         updateDetachedSelection([])
+        annotationFetchGeneration += 1
         self.currentReferenceBundle = nil
         self.detachedAlignmentSource = nil
         self.detachedEvidenceStaleReason = nil
@@ -2526,7 +2524,7 @@ public class SequenceViewerView: NSView {
         self.cachedConsensusRegion = nil
         self.cachedConsensusOptionsSignature = ""
         self.isFetchingBundleData = false
-        self.isFetchingAnnotations = false
+        self.annotationLoad.cancel()
         self.isFetchingVariants = false
         self.isFetchingGenotypes = false
         self.isFetchingReads = false
@@ -2546,7 +2544,6 @@ public class SequenceViewerView: NSView {
         self.alignmentDataProviders = []
         self.visibleAlignmentTrackIDSetting = nil
         self.sequenceFetchStartTime = nil
-        self.annotationFetchStartTime = nil
 
         // Clear rendering caches
         typeColorCache.removeAll()
