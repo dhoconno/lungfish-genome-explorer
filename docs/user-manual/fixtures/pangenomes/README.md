@@ -18,4 +18,4 @@ The seven downloads total 254,342 bytes.
 
 ## Internal consistency
 
-Use examples.fastq with Practice.gbz. On Atlas chrA at base 33,001 with 1 kb detail the graph shows two groups of eight and one visits. Variation.gfa has six segments and seven links. Families.Rtab has 11 families across six samples with missing observations. Calls.msvcf has two sites and four samples. Never join the unrelated examples by position or sample name.
+Use examples.fastq with Practice.gbz or the annotated Practice bundle. With Atlas chrA at base 33,001, Detail 1 kb and All routes, Practice shows one row with nine visits. Use Walk125.gbz for the split into two groups in the reading paths lesson. The two graphs divide the same DNA into different segments. Variation.gfa has six segments and seven links. Families.Rtab has 11 families across six samples with missing observations. Calls.msvcf has two sites and four samples. Never join the unrelated examples by position or sample name.

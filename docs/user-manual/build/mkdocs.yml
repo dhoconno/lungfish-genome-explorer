@@ -12,6 +12,7 @@ exclude_docs: |
   !fixtures/pangenomes/Variation.gfa
   !fixtures/pangenomes/Walk125.gbz
   !fixtures/pangenomes/Practice.gbz
+  !fixtures/pangenomes/Practice-annotations.zip
   !fixtures/pangenomes/examples.fastq
   overrides/
 

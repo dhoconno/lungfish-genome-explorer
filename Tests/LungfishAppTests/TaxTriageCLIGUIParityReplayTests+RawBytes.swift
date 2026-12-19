@@ -357,32 +357,35 @@ enum TaxTriageParityRawBytes {
     /// red run's `LUNGFISH_PARITY_DUMP` reproduces the 36 digests that run observed, X1 to X8 on sides C and C', and
     /// with 0c7e42bc put back to a083cc29 in each masked text it gives the SHA-256 this file pinned before. The seven
     /// manifest pins did not move.
+    /// Registering vg, gfatools, minigraph and odgi changed the managed tool lock from 0c7e42bc to 0cf87ed3.
+    /// In all eight cases on C and C', replacing just that SHA-256 in the masked text restored all 18 prior
+    /// provenance pins. The seven manifest pins and all payloads were unchanged.
     static let pinnedRecords: [TaxTriageParityCase: [String: String]] = [
         .x1: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "6f8d930f9ea4091fec2ae9c1b4ed3765e88828c59558320fc8598597a6074760",
+                "c12d3c77c229fc0f41f1666ce299ea34369d42c7fc227823f00d2748b4de6acf",
             "Project.lungfish/Analyses/<analysis>/taxtriage.sqlite.lungfish-provenance.json":
-                "21fa395e6e2f44084212a70000d6c786c6345066e23ba473b2c83b8e794ef49a",
+                "af7394464027b40629d6d33ab237cf538ff02344cebb9fa7278ec15fc788ea1d",
             "Project.lungfish/Imports/sarscov2-R1.lungfishfastq/derivatives/len-150-any-00000000.lungfishfastq/analyses-manifest.json":
                 "5611608100d74f07efc953f90a871ca9e1f566118b36b09ea701b00cab4c8585",
         ],
         .x2: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "41d654f89687aa69c8625c46864d2b02cfaeff13ac7cb4ba23c35d92ec50ccea",
+                "531416e6ca6b65594ad63ed5ebc8bbdec40cb0939a216998a1baacfc4ccdc57f",
             "Project.lungfish/Analyses/<analysis>/taxtriage.sqlite.lungfish-provenance.json":
-                "8c88acabbf24f9346e61ce87dda8aebf84207480c5308276c8963d89fef84d6c",
+                "0a1836431fc7710b0dbc34cf7a524e002cdd5a98e45b19c911a9a40e5fed6a4c",
             "Project.lungfish/Imports/sarscov2-pair.lungfishfastq/analyses-manifest.json":
                 "5611608100d74f07efc953f90a871ca9e1f566118b36b09ea701b00cab4c8585",
         ],
         .x3: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "a981e9193e250855ff8091ae90f36f967349d755f17401fb55194ed232cdab4d",
+                "6c8f367c0f33999ae2ca46b88668175570d51129064846a86d4afdfb6a3fa35d",
             "Project.lungfish/Analyses/<analysis>/negative-control/.lungfish-provenance.json":
-                "ad39e6d0250ef2510389c1217d508cc8b3ec0191afda985edf4481122af2d979",
+                "cfb1625bff98bf01b0a6ecba469f75a0cf0c225bc3e886d404c8319a5ba264a7",
             "Project.lungfish/Analyses/<analysis>/sarscov2-pair/.lungfish-provenance.json":
-                "1e9d27a73f279df8acb041006382cb6c07046314ce62d3fc52ec6151c18cafed",
+                "d1f25055e3df1b0e2df57be17d1e00f07eaa2649281b31eef446f07a1df0e727",
             "Project.lungfish/Analyses/<analysis>/taxtriage.sqlite.lungfish-provenance.json":
-                "8a454aad565dfa47e8f7b1a014db1f47159b2cb002668f3deead1f82e320e007",
+                "e8b1b64d3bc756f006174d2c003c241d1da246fb5aa28621582c2da79a4c65d3",
             "Project.lungfish/Imports/two-samples/negative-control.lungfishfastq/analyses-manifest.json":
                 "138736c54fc2ddfa447d5cb959990857df0d5954edbe87e342955c3109968d15",
             "Project.lungfish/Imports/two-samples/sarscov2-pair.lungfishfastq/analyses-manifest.json":
@@ -390,40 +393,40 @@ enum TaxTriageParityRawBytes {
         ],
         .x4: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "afdadbf52d96b80e3cb3dccaebaf5132771bbefa4c997eb095a84daf759d8eef",
+                "bdc5ebde9e2feb437e16e3f00770c87924d66ba194f6a3fffb6ae23c40b43afb",
             "Project.lungfish/Analyses/<analysis>/negative-control/.lungfish-provenance.json":
-                "ece0d4abde78b92cef6c81588bc1ed62f84759db5bf8922cd02f12419b64aa36",
+                "578bc8a8f9dfc86ee82c0617f472e7e2b2d08e5bd00850a2a89c2d35f9101805",
             "Project.lungfish/Analyses/<analysis>/sarscov2-pair/.lungfish-provenance.json":
-                "1e9d27a73f279df8acb041006382cb6c07046314ce62d3fc52ec6151c18cafed",
+                "d1f25055e3df1b0e2df57be17d1e00f07eaa2649281b31eef446f07a1df0e727",
             "Project.lungfish/Analyses/<analysis>/taxtriage.sqlite.lungfish-provenance.json":
-                "e98d243d2c9821855dac24d0ccb30da27f7775993347a2091f50d82f10b83308",
+                "b32539bd47b4b6e8a40ae3c6de5e358b31e1bc955bce7b17d20e293e0bdc2a97",
             "Project.lungfish/Imports/two-samples/sarscov2-pair.lungfishfastq/analyses-manifest.json":
                 "043e3e7bbe5dfdbf602ae89d09a1bee3cf9727ddcf0e6bd94b06d3809a6e1e7f",
         ],
         .x5: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "0944b0b6652a2cbb1a5fcccff865a5caeda70f9e1a2e923b54f3b46cf0f1b777",
+                "1c3a3e2bb4f8d4c8423f97d5b4aaf99896992f0835dd5365991a380504903fa9",
             "Project.lungfish/Analyses/<analysis>/taxtriage.sqlite.lungfish-provenance.json":
-                "8c88acabbf24f9346e61ce87dda8aebf84207480c5308276c8963d89fef84d6c",
+                "0a1836431fc7710b0dbc34cf7a524e002cdd5a98e45b19c911a9a40e5fed6a4c",
             "Project.lungfish/Imports/sarscov2-pair.lungfishfastq/analyses-manifest.json":
                 "9d72b0d6704ebfbfcbecb06ba0bd63ba162f482dc3d8333967b97109d75e93d2",
         ],
         .x6: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "9258be6db5312208997cff147c71bcd143d5238b9816f7c3d322790bde975c05",
+                "2e56675a980ae19e23c542bc8252fd75d403c4df032d9794078b67b840028022",
         ],
         // TT-m1: the app's rebuild passes `--no-cleanup`, which both records' argv name.
         .x7: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "f650f59a3b2a46c452e5205114ec56abeb50d7f6d5b81b12534b74569945c302",
+                "6aafbb2142b1f983fff9e60e47a987ef56d72b1d5e3dd1953e3ad145cde4a56d",
             "Project.lungfish/Analyses/<analysis>/taxtriage.sqlite.lungfish-provenance.json":
-                "b7213f82e99a40c843ba6a1f2ca88e4eed27df824de978dca8d832165cf524d7",
+                "9d3e4e8afa91301fff4c5c5f847621f03682ca9737210179f7f1e7513016259b",
             "Project.lungfish/Imports/sarscov2-pair.lungfishfastq/analyses-manifest.json":
                 "5611608100d74f07efc953f90a871ca9e1f566118b36b09ea701b00cab4c8585",
         ],
         .x8: [
             "Project.lungfish/Analyses/<analysis>/.lungfish-provenance.json":
-                "9b811d08b480b63dc29c9a4fe77638a3a1bd8b47ca39972e1b328d44e7059520",
+                "8f1a620714994092a4ff8b1a33112244314910a7e8d3a421553c3fa4227e796b",
         ],
     ]
 

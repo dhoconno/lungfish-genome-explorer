@@ -43,7 +43,9 @@ To start a new run, use a build with **Tools > Mapping > Map Reads to Pangenome�
 
 <!-- DRAFT_VIDEO P02-map-reads -->
 
-Use **File > New Project** or open a writable LGE project. Download [Practice.gbz](../../fixtures/pangenomes/Practice.gbz){ download } and [examples.fastq](../../fixtures/pangenomes/examples.fastq){ download }. Practice has the twelve paths from Walk125 divided into shorter segments that Giraffe can index. Use **Practice** for this exercise. The FASTQ has four short reads, including one that should fail to map.
+If you imported **Practice** in [Import and annotations](03-import-and-annotations.md), reuse that project and the four reads in `examples.fastq`. Otherwise, choose **File > New Project**, download the [annotated Practice lesson](../../fixtures/pangenomes/Practice-annotations.zip){ download } and unzip it. You will use `Practice.lungfishpan` and `examples.fastq`.
+
+Practice has the twelve paths from Walk125 divided into shorter segments that Giraffe can index. One of the four reads should fail to map. For mapping alone, [Practice.gbz](../../fixtures/pangenomes/Practice.gbz){ download } and [examples.fastq](../../fixtures/pangenomes/examples.fastq){ download } give the same counts without the feature labels.
 
 Use Tab to move between controls and Space to press a focused button. If Tab skips buttons, check the keyboard settings on your Mac.
 
@@ -84,8 +86,8 @@ A small GBZ file can expand into a very large mapping index. Before starting a n
 
 LGE maps every read you select. Before you start a large run, check these points.
 
-* **Disk space.** `alignments.gaf` and `evidence.tsv` are not compressed, and `evidence.tsv` names every matching copy for every read. A human genome sequenced to 30x depth has about 600 million read ends. As a rough estimate, those two files can need from several hundred gigabytes to more than a terabyte. The total depends on how many copies each read fits. LGE estimates the space before it scans the reads and stops if the disk has too little. Its estimate allows for a match to every copy, so it can be higher than the files turn out to need.
-* **Viewing reads.** A full library is too large for **Alignments**. You still get the totals and both files. See [When a run is too large for Alignments](#when-a-run-is-too-large-for-alignments).
+* **Disk space.** `alignments.gaf` and `evidence.tsv` are not compressed, and `evidence.tsv` can list many matching copies for a single read. A human genome sequenced to 30x depth has about 600 million read ends. As a rough estimate, those two files can need from several hundred gigabytes to more than a terabyte. The total depends on how many copies each read fits. LGE estimates the space before it scans the reads and stops if the disk has too little. Its estimate allows for a match to every copy, so it can be higher than the files turn out to need.
+* **Viewing reads.** After mapping finishes, check whether **Alignments** is enabled for your result. A run can exceed the viewer’s limits and still give you the totals and both files. See [When a run is too large for Alignments](#when-a-run-is-too-large-for-alignments).
 * **A trial run.** Map a small random subset first with [Subsample by Count](../03-reads/06-subsetting-and-extraction.md#subsample-by-count). It shows whether the graph, read type and pairing are right before you commit the time.
 
 The [pangenomes practice files](https://github.com/dhoconno/lungfish-genome-explorer/tree/main/docs/user-manual/fixtures/pangenomes) include source and license notes.
@@ -94,7 +96,7 @@ The [pangenomes practice files](https://github.com/dhoconno/lungfish-genome-expl
 
 ### Bring the two files into one project
 
-1. Choose **File > Import Pangenome…** and open `Practice.gbz`.
+1. If **Practice** already appears under **Imports**, skip to step 2. Otherwise, choose **File > Import Pangenome…** and open `Practice.lungfishpan`. If you downloaded the plain graph, open `Practice.gbz` instead.
 2. In Finder, copy `examples.fastq` into the same project's `Reads` folder. Create that folder if needed. You can also use [Importing Sequencing Reads](../03-reads/01-importing-fastq.md) to make a read bundle.
 3. Keep the project open. A copy of the FASTQ left in Downloads cannot be selected for this run.
 
@@ -253,7 +255,7 @@ LGE saves a display index named `pileup.bin` so that **Alignments** can open qui
 
 Reads spread over a whole genome touch many different segments. Such a run can pass the node limit long before it reaches 10 million ends.
 
-**What you keep.** The mapping is complete. **Summary**, `alignments.gaf` and `evidence.tsv` still cover every read. LGE dims **Alignments** for that result and leaves `pileup.bin` out of its folder. Under **Files**, the Inspector says "Alignment viewer unavailable for this result size." Mapping the same reads again will not change this.
+**What you keep.** For a run made in LGE, **Summary**, `alignments.gaf` and `evidence.tsv` still cover every read. If a result prepared elsewhere shows **Records before filtering**, use **Summary** for the total. The two files contain only mapped alignments. LGE dims **Alignments** for that result and leaves `pileup.bin` out of its folder. Under **Files**, the Inspector says "Alignment viewer unavailable for this result size." Mapping the same reads again will not change this.
 
 | What you want | What to do |
 |---|---|

@@ -198,7 +198,8 @@ struct PanPileupViewer: View {
             if layout.window.sequence != nil { Text("Sequence") }
             Text("Reads").fontWeight(.medium)
             if let id = state.selected, let matches = layout.index.reads[id].compatible {
-                Text("\(matches.count) matching copies").foregroundStyle(.secondary)
+                Text(matches.count == 1 ? "1 matching copy" : "\(matches.count) matching copies")
+                    .foregroundStyle(.secondary)
             }
         }
         .font(ContentTypographyModel.shared.font(for: .detail))
