@@ -217,25 +217,35 @@ final class ProjectFilesystemRefreshCoordinatorTests: XCTestCase {
         let projectURL = tempRoot.appendingPathComponent("MustScanTrailing.lungfish", isDirectory: true)
         try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
 
+        var deliveredAt: ContinuousClock.Instant?
         var receivedFullReloads: [FileSystemWatcher.ChangedPaths] = []
         _ = ProjectFilesystemRefreshCoordinator.shared.register(projectURL: projectURL) { changedPaths in
             if changedPaths.nonSidecar.isEmpty && changedPaths.all.isEmpty {
+                deliveredAt = .now
                 receivedFullReloads.append(changedPaths)
             }
         }
 
         let fullReload = FileSystemWatcher.ChangedPaths(nonSidecar: [], all: [])
-        ProjectFilesystemRefreshCoordinator.shared.testingEmitChange(projectURL: projectURL, changedPaths: fullReload)
-        try await Task.sleep(for: .milliseconds(30))
-        ProjectFilesystemRefreshCoordinator.shared.testingEmitChange(projectURL: projectURL, changedPaths: fullReload)
-        try await Task.sleep(for: .milliseconds(30))
-
+        // Keep the burst in one main-actor turn. An intermediate sleep can resume after the deadline.
+        let coordinator = ProjectFilesystemRefreshCoordinator.shared
+        coordinator.testingEmitChange(projectURL: projectURL, changedPaths: fullReload)
+        let first = try XCTUnwrap(coordinator.testingPendingFullReload(projectURL: projectURL))
+        XCTAssertFalse(first.isCancelled)
+        let secondEvent = ContinuousClock.now
+        coordinator.testingEmitChange(projectURL: projectURL, changedPaths: fullReload)
+        let replacement = try XCTUnwrap(coordinator.testingPendingFullReload(projectURL: projectURL))
+        XCTAssertTrue(first.isCancelled)
+        XCTAssertNotEqual(first, replacement)
+        XCTAssertFalse(replacement.isCancelled)
         XCTAssertEqual(receivedFullReloads.count, 0, "Second event should restart the full-reload debounce")
 
         await waitUntil {
             receivedFullReloads.count == 1
         }
         XCTAssertEqual(receivedFullReloads.count, 1)
+        XCTAssertGreaterThanOrEqual(secondEvent.duration(to: try XCTUnwrap(deliveredAt)), .milliseconds(50))
+        XCTAssertNil(coordinator.testingPendingFullReload(projectURL: projectURL))
     }
 
     func testPendingMustScanSubDirsCoalescesFollowingConcreteChangesIntoOneFullReload() async throws {
@@ -254,9 +264,11 @@ final class ProjectFilesystemRefreshCoordinatorTests: XCTestCase {
         )
 
         ProjectFilesystemRefreshCoordinator.shared.testingEmitChange(projectURL: projectURL, changedPaths: fullReload)
-        try await Task.sleep(for: .milliseconds(20))
+        let pending = try XCTUnwrap(ProjectFilesystemRefreshCoordinator.shared.testingPendingFullReload(projectURL: projectURL))
         ProjectFilesystemRefreshCoordinator.shared.testingEmitChange(projectURL: projectURL, changedPaths: concreteChange)
 
+        XCTAssertFalse(pending.isCancelled)
+        XCTAssertEqual(ProjectFilesystemRefreshCoordinator.shared.testingPendingFullReload(projectURL: projectURL), pending)
         XCTAssertEqual(receivedChanges.count, 0, "A concrete event during a pending full reload should not trigger an extra immediate reload")
 
         await waitUntil {
@@ -264,8 +276,9 @@ final class ProjectFilesystemRefreshCoordinatorTests: XCTestCase {
         }
 
         XCTAssertEqual(receivedChanges.count, 1)
-        XCTAssertTrue(receivedChanges[0].nonSidecar.isEmpty)
-        XCTAssertTrue(receivedChanges[0].all.isEmpty)
+        let delivered = try XCTUnwrap(receivedChanges.first)
+        XCTAssertTrue(delivered.nonSidecar.isEmpty)
+        XCTAssertTrue(delivered.all.isEmpty)
     }
 
     func testPendingMustScanSubDirsReloadIsCancelledWhenSubscriptionIsRemoved() async throws {

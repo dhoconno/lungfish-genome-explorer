@@ -175,6 +175,9 @@ public final class ProjectFilesystemRefreshCoordinator {
     func testingSimulateRootChanged(projectURL: URL) {
         markUnavailable(projectKey: Self.canonicalProjectURL(projectURL).path, reason: "Project folder moved or its volume disconnected.")
     }
+    func testingPendingFullReload(projectURL: URL) -> Task<Void, Never>? {
+        watchersByProjectKey[Self.canonicalProjectURL(projectURL).path]?.pendingFullReloadTask
+    }
     func testingSetFullReloadDebounce(_ duration: Duration) { fullReloadDebounce = duration }
 
     private func fanOut(projectKey: String, callbackID: UUID? = nil, changedPaths: FileSystemWatcher.ChangedPaths) {
