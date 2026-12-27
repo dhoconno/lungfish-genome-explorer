@@ -1,6 +1,6 @@
 # Owner directions
 
-Each row is a direction of the owner that still binds later sessions, in the owner's words (shortened with an ellipsis, never reworded) and with what it binds. A one-time answer is spent and has no row. Rows run by topic. An id with a prefix, such as 2.9 O5, is a row of that older plan.
+Standing directions by topic. Ellipses shorten quotes. A prefix like 2.9 O5 names an older plan.
 
 | Id | Date | The owner's words | Binds |
 |---|---|---|---|
@@ -14,7 +14,8 @@ Each row is a direction of the owner that still binds later sessions, in the own
 | O105 | 2026-10-31 | "Alerting me is not useful since I'm usually not watching this screen. The agent needs to manage memory pressure ..." | The agent handles memory pressure itself and never alerts the owner |
 | O180 | 2026-11-16 | "... add to the contract that every few days we should review these folders and clear stale folders." (`~/LGE-GUI-Walk`) | Walk folders are reviewed every three days (MACHINES.md, Walk) |
 | O126 | 2026-11-03 | "Yes, apply and push" | Standing go of SCOPE-AND-DELIVERY, in force when prompt or chat gives it |
-| O159 | 2026-11-07 | "Go without me and also avoid the use of the term 'Stable' unless referencing a stable release, which we won't be building for several weeks." | No stable release without the owner's ask. Say Stable only for one |
+| O159 | 2026-11-07 | "Go without me and also avoid the use of the term 'Stable' unless referencing a stable release, which we won't be building for several weeks." | Reserve Stable for releases. Promotions require the owner's word. See O187 for patches. |
+| O187 | 2026-12-27 | "... the claude and openai teams can make these decisions autonoumiusly without my input ..." | Codex and Claude decide future warnings, Preview fixes and urgent Stable patches. See SCOPE-AND-DELIVERY.md. |
 | O78 | 2026-10-26 | "This is fine but don't worry too much about the budget. Focus on quality and reasonableness." | Budgets are soft and quality comes first. The five-builder cap holds |
 | none, program plan | 2026-11-11 | "We use this instrument to do parentage assays using SNPs throughout the genome. We need to understand how genotypes are currently called with the BiomarkX software ..." | Biomark X follows RNA-seq as Phase 6 (O173) |
 | O186 | 2026-12-12 | "Change it to xhigh" (the manager's effort) | Managers run on opus at xhigh, lesser agent types implement. Replaces the Opus Max row of 2026-11-11 |
