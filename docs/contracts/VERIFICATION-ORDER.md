@@ -1,6 +1,6 @@
 # Verification order
 
-LGE verification order and evidence reuse. For Preview follow [preflight, scheduling and reviewed repairs](PREVIEW-VERIFICATION.md). Rule IDs refer to `~/lungfish-phase-records/llm/evidence/VO.md`.
+LGE verification order and evidence reuse. Keep both teams working during Preview and Stable builds. See [scheduling, Preview preflight and repairs](PREVIEW-VERIFICATION.md). Rule IDs refer to `~/lungfish-phase-records/llm/evidence/VO.md`.
 
 ## Evidence and what it covers
 

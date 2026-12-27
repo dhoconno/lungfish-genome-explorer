@@ -1,5 +1,11 @@
 # Faster Preview verification
 
+## Work during Preview and Stable releases
+
+Keep both teams working throughout preparation, packaging and verification. Assign independent fixes, test writing, review or documentation in separate worktrees with exclusive files. Put release blockers first.
+
+Protect the candidate, its checkout, test account, settings, golden data and console. Defer competing steps on this Mac, recording the owner, base, command and prerequisite. Run isolated lightweight checks. Route candidate defects to the release lead. Once the hold clears, check the current base and complete deferred checks and reviews before landing. All gates still apply (E-RUN-70).
+
 ## Before spending a unit run
 
 Check the candidate notes with the packager's validator as soon as they exist. Use the previous tag or integration base for `--base`. Name every affected replay class whose source did not change with a repeated `--replay`. The preflight also finds replay declarations and extensions in edited Swift files. Check the printed selection against the change. A renamed, deleted or unusually named suite needs explicit review. A pass here is early feedback only. The release replay, golden and executor requirements still apply.
