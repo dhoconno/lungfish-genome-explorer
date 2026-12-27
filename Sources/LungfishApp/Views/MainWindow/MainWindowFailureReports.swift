@@ -4,6 +4,7 @@
 
 import Foundation
 import LungfishKit
+import LungfishWorkflow
 
 /// The failure alerts the main split view shows, each as a `FailureReport`
 /// whose error text goes only to the details area (ALERT-PRESENTER, Phase 3.1).
@@ -72,7 +73,16 @@ enum MainWindowFailureReports {
     }
 
     static func readFASTQFile(_ error: any Error) -> FailureReport {
-        FailureReport(
+        if case NativeToolError.toolNotFound("seqkit") = error {
+            return FailureReport(
+                failedStep: "Read the FASTQ file",
+                whatHappened: "Lungfish could not find seqkit, the tool it needs to count the reads and show the summary.",
+                nextStep: "Choose Tools > Plugin Manager… and open the Packs tab. "
+                    + "On the Third-Party Tools card, click Install or Reinstall, then select the file in the sidebar again.",
+                underlying: error
+            )
+        }
+        return FailureReport(
             failedStep: "Read the FASTQ file",
             whatHappened: "Lungfish could not count the reads in the file, so its summary is not shown.",
             nextStep: "Check that the file is a complete, readable FASTQ file, then select it in the sidebar again.",

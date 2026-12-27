@@ -5,6 +5,7 @@
 import AppKit
 import XCTest
 import LungfishKit
+import LungfishWorkflow
 @testable import LungfishApp
 
 /// Checks one failure alert built by `FailurePresenter.alert(for:)`. The title
@@ -117,5 +118,35 @@ final class MainWindowFailureReportsTests: XCTestCase {
         XCTAssertEqual(report.whatHappened, "Lungfish does not open this kind of file as a document.")
         XCTAssertEqual(report.nextStep, reason)
         XCTAssertEqual(report.details?.contains("Unsupported file format"), true)
+    }
+}
+
+final class FASTQReadRecoveryTests: XCTestCase {
+    func testMissingSeqkitPointsToItsPackAndKeepsTheErrorInDetails() {
+        let error = NativeToolError.toolNotFound("seqkit")
+        let report = MainWindowFailureReports.readFASTQFile(error)
+        XCTAssertEqual(report.title, "Could not read the FASTQ file")
+        XCTAssertTrue(report.whatHappened.contains("seqkit"))
+        XCTAssertTrue(report.nextStep.contains("Tools > Plugin Manager…"))
+        XCTAssertTrue(report.nextStep.contains("Packs"))
+        XCTAssertTrue(report.nextStep.contains("Third-Party Tools"))
+        XCTAssertTrue(report.nextStep.contains("select the file"))
+        XCTAssertFalse(report.nextStep.contains("readable FASTQ"))
+        XCTAssertFalse(report.whatHappened.contains(error.localizedDescription))
+        XCTAssertEqual(report.details, FailureReport.detailsText(for: error))
+    }
+
+    func testOtherReadFailuresKeepFileGuidanceEvenWhenTheirTextMentionsSeqkit() {
+        let errors: [any Error] = [
+            NativeToolError.toolNotFound("another-tool"),
+            NativeToolError.executionFailed("seqkit", 1, "bad FASTQ"),
+            rawFailureError(NativeToolError.toolNotFound("seqkit").localizedDescription),
+        ]
+        for error in errors {
+            let report = MainWindowFailureReports.readFASTQFile(error)
+            XCTAssertEqual(report.whatHappened, "Lungfish could not count the reads in the file, so its summary is not shown.")
+            XCTAssertEqual(report.nextStep, "Check that the file is a complete, readable FASTQ file, then select it in the sidebar again.")
+            XCTAssertEqual(report.details, FailureReport.detailsText(for: error))
+        }
     }
 }
