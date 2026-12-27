@@ -140,7 +140,22 @@ extension TaxonomyViewController {
               folder.deletingLastPathComponent().resolvingSymlinksInPath().path
                 == directory.appendingPathComponent(BlastVerificationArchive.directoryName).resolvingSymlinksInPath().path
         else { return false }
-        taxonomyTableView.selectAndScrollTo(node: node)
+        if node === tree?.root {
+            // A one-taxon report can store the species itself as the invisible outline root.
+            // Clear any earlier row before showing its search in the drawer.
+            taxonomyTableView.revealSavedBlastResult(nil)
+            taxonomyTableView.selectAndScrollTo(node: nil)
+        } else {
+            let previous = taxonomyTableView.savedBlastContext
+            taxonomyTableView.revealSavedBlastResult(node)
+            taxonomyTableView.selectAndScrollTo(node: node)
+            let outline = taxonomyTableView.outlineView
+            guard outline.selectedRowIndexes.count == 1, let row = outline.selectedRowIndexes.first,
+                  (outline.item(atRow: row) as? TaxonNode) === node else {
+                taxonomyTableView.revealSavedBlastResult(previous)
+                return false
+            }
+        }
         taxonomyTableView.onNodeSelected?(node)
         ensureDrawerOpenOnBlastTab()
         applyRestoredBlastVerification(result, recordURL: recordURL, for: node, from: directory)
@@ -156,14 +171,13 @@ extension TaxonomyViewController {
     }
 
     /// The row of `taxId` in `sample`, by the rule the saved-search scan reads a record's sample with: a record or a row
-    /// with no sample matches. The path to each candidate is opened first, since the sample is read from the outline.
+    /// with no sample matches. The merged tree retains the sample even while a filter hides its outline row.
     private func blastSearchNode(taxId: Int, sample: String?) -> TaxonNode? {
         guard let root = tree?.root else { return nil }
         var pending = [root]
         while let node = pending.popLast() {
             pending.append(contentsOf: node.children)
             guard node.taxId == taxId else { continue }
-            node.pathFromRoot().dropLast().forEach { taxonomyTableView.outlineView.expandItem($0) }
             let owner = owningSampleId(for: node)
             if sample == nil || owner == nil || owner == sample { return node }
         }

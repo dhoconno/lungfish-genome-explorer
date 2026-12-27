@@ -73,6 +73,33 @@ final class TaxonomyBlastRestoreOneFolderTests: XCTestCase {
         XCTAssertEqual(other.controller.restoreSavedBlastVerification(for: other.virusesInS1)?.rid, "RID-NONE")
     }
 
+    /// Both samples have the same taxon. Neither row needs to be visible to resolve its own search.
+    func testHiddenSecondSampleRestoresItsOwnSearchFromTheSharedFolder() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let table = vc.testTableView
+        let s1 = display.virusesInS1
+        let s2 = display.virusesInS2
+        try writeSubmitRecord(rid: "RID-S2", sample: "S2", savedAt: Self.earlier, folder: "Viruses-s2")
+        try writeSubmitRecord(rid: "RID-S1", sample: "S1", savedAt: Self.later, folder: "Viruses-s1")
+
+        table.testingApplyColumnFilter(ColumnFilter(columnId: "reads", op: .lessOrEqual, value: "30"))
+        XCTAssertEqual(vc.samplePickerState.selectedSamples, Set(["S1", "S2"]))
+        XCTAssertEqual(vc.currentBatchSampleId, "S1")
+        XCTAssertEqual(s1.taxId, s2.taxId)
+        for node in [s1, s2] {
+            XCTAssertEqual(table.filteredNodeIDs?.contains(ObjectIdentifier(node)), false)
+            XCTAssertEqual(table.outlineView.row(forItem: node), -1)
+        }
+        XCTAssertEqual(vc.owningSampleId(for: s1), "S1")
+        XCTAssertEqual(vc.owningSampleId(for: s2), "S2")
+        XCTAssertEqual(vc.restoreSavedBlastVerification(for: s2)?.rid, "RID-S2")
+        XCTAssertEqual(vc.lastBlastSampleId, "S2")
+        XCTAssertTrue(vc.lastBlastNode === s2)
+        XCTAssertEqual(vc.lastBlastRecordURL?.pathComponents.contains("Viruses-s2"), true)
+        XCTAssertEqual(table.outlineView.row(forItem: s2), -1)
+    }
+
     // MARK: - Fixtures
 
     private static let earlier = Date(timeIntervalSince1970: 1_790_000_000)

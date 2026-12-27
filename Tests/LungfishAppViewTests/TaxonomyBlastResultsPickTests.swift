@@ -40,6 +40,64 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         TestTempDirectory.cleanup(scratch)
     }
 
+    func testSavedResultsExtractTargetsS1FromNoSelection() throws {
+        try checkSavedResultsExtract(preselectS2: false)
+    }
+
+    func testSavedResultsExtractTargetsS1FromSelectedS2() throws {
+        try checkSavedResultsExtract(preselectS2: true)
+    }
+
+    /// Capture only the bar's outgoing request. Both checked samples contain the same taxon.
+    private func checkSavedResultsExtract(preselectS2: Bool) throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let root = try XCTUnwrap(table.tree).root
+        let sample = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S2" })
+        let other = try XCTUnwrap(Self.find(10239, in: sample))
+        let saved = try writeSubmitRecord(rid: "RID-S1", savedAt: Self.earlier, folder: "picked")
+
+        table.testingApplyColumnFilter(ColumnFilter(columnId: "reads", op: .lessOrEqual, value: "50"))
+        table.testingSetFilterText("S2")
+        table.selectAndScrollTo(node: nil)
+        let row = outline.row(forItem: other)
+        guard row >= 0, outline.row(forItem: display.virusesInS1) == -1 else {
+            return XCTFail("Expected only the S2 copy of Viruses to be visible")
+        }
+        XCTAssertEqual(vc.samplePickerState.selectedSamples, Set(["S1", "S2"]))
+        if preselectS2 {
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            let selected = table.selectedActionableNodesByIdentity()
+            XCTAssertEqual(outline.selectedRowIndexes, IndexSet(integer: row))
+            XCTAssertTrue(selected.count == 1 && selected.first === other)
+        } else {
+            XCTAssertEqual(outline.selectedRow, -1)
+            XCTAssertTrue(table.selectedActionableNodesByIdentity().isEmpty)
+        }
+
+        guard vc.showSavedBlastSearch(saved.result, taxId: 10239, sample: "S1", in: saved.folder) else {
+            return XCTFail("Results declined a checked S1 search")
+        }
+        XCTAssertEqual(vc.testBlastResultsTab?.currentRecordURL, saved.recordURL)
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-S1")
+        XCTAssertTrue(vc.selectedTaxonNode === display.virusesInS1)
+        let bar = vc.testActionBar
+        XCTAssertTrue(bar.infoLabel.stringValue.contains(" in S1"), bar.infoLabel.stringValue)
+        guard bar.extractButton.isEnabled else { return XCTFail("Extract disabled after the S1 pick") }
+
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        let extract = try XCTUnwrap(bar.onExtractFASTQ)
+        extract()
+        XCTAssertEqual(requests.count, 1)
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.tool, .kraken2)
+        XCTAssertEqual(request.resultPath, scratch)
+        XCTAssertEqual(request.selectors, [ClassifierRowSelector(sampleId: "S1", taxIds: [10239])])
+    }
+
     /// Row 1. Results on an older search O of Viruses, then a newer saved search N of Viruses and its news post. The pane
     /// keeps O. Picking the row again shows N.
     func testAResultsPickStaysWhenANewerSearchOfItsTaxonArrives() async throws {
@@ -59,6 +117,55 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         await waitUntil { vc.lastBlastRecordURL == newer.recordURL }
         XCTAssertEqual(vc.lastBlastRecordURL, newer.recordURL, "picking the row again shows the newest search")
         XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-N")
+    }
+
+    /// Clearing search leaves the reads filter in force. S1 was visible only for the Results pick.
+    func testEditingSearchDropsSavedResultsContextAndItsExtractTarget() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let s1 = display.virusesInS1
+        let root = try XCTUnwrap(table.tree).root
+        let branch = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S2" })
+        let s2 = try XCTUnwrap(Self.find(10239, in: branch))
+        let reads = ColumnFilter(columnId: "reads", op: .lessOrEqual, value: "50")
+        table.testingApplyColumnFilter(reads)
+        let originalCount = table.testingCountLabelText
+        table.testingSetFilterText("S2")
+        XCTAssertEqual(outline.row(forItem: s1), -1)
+        XCTAssertGreaterThanOrEqual(outline.row(forItem: s2), 0)
+
+        let saved = try writeSubmitRecord(rid: "RID-S1", savedAt: Self.earlier, folder: "context")
+        XCTAssertTrue(vc.showSavedBlastSearch(saved.result, taxId: 10239, sample: "S1", in: saved.folder))
+        XCTAssertEqual(vc.lastBlastRecordURL, saved.recordURL)
+        XCTAssertEqual(table.selectedActionableNodesByIdentity(), [s1])
+        XCTAssertEqual(table.filterText, "S2")
+        XCTAssertFalse(vc.testSunburstView.isNodeDimmed(s1))
+        XCTAssertTrue(vc.testActionBar.extractButton.isEnabled)
+
+        table.testingSetFilterText("")
+        XCTAssertEqual(table.columnHeaderFilterMenuFilterSet.activeFilters, [reads])
+        XCTAssertEqual(table.testingCountLabelText, originalCount)
+        XCTAssertEqual(outline.row(forItem: s1), -1)
+        XCTAssertTrue(vc.testSunburstView.isNodeDimmed(s1))
+        XCTAssertFalse(vc.testSunburstView.isNodeDimmed(s2))
+        XCTAssertTrue(outline.selectedRowIndexes.isEmpty)
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().isEmpty)
+        XCTAssertNil(vc.selectedTaxonNode)
+        XCTAssertFalse(vc.testActionBar.extractButton.isEnabled)
+
+        let row = outline.row(forItem: s2)
+        guard row >= 0 else { return XCTFail("The reads filter must still show S2") }
+        outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        XCTAssertEqual(table.selectedActionableNodesByIdentity(), [s2])
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        guard vc.testActionBar.extractButton.isEnabled else { return XCTFail("S2 must enable Extract") }
+        let extract = try XCTUnwrap(vc.testActionBar.onExtractFASTQ)
+        extract()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.selectors, [ClassifierRowSelector(sampleId: "S2", taxIds: [10239])])
     }
 
     /// Row 2. A run L of Viruses goes on while Results shows an older search O. L's updates and its end leave O in the pane.
@@ -109,6 +216,71 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-L")
     }
 
+    /// A Results pick must select its sample's actual row even when only another copy of the taxon is visible.
+    func testSavedResultsSelectsTheExactSampleUnderTextAndReadsFilters() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let target = display.virusesInS1
+        let root = try XCTUnwrap(table.tree).root
+        let sample = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S2" })
+        let other = try XCTUnwrap(Self.find(10239, in: sample))
+        XCTAssertEqual(vc.owningSampleId(for: other), "S2")
+        let reads = try XCTUnwrap(outline.tableColumns.first { $0.identifier.rawValue == "reads" })
+        let title = reads.title
+        let filter = ColumnFilter(columnId: "reads", op: .lessOrEqual, value: "50")
+
+        @MainActor func selectedItem() -> TaxonNode? {
+            let row = outline.selectedRow
+            guard row >= 0, outline.selectedRowIndexes.count == 1 else { return nil }
+            return outline.item(atRow: row) as? TaxonNode
+        }
+
+        @MainActor func checkVisibleCopy(line: UInt = #line) {
+            XCTAssertEqual(table.filteredNodeIDs?.contains(ObjectIdentifier(target)), false, line: line)
+            XCTAssertEqual(outline.row(forItem: target), -1, line: line)
+            XCTAssertGreaterThanOrEqual(outline.row(forItem: other), 0, line: line)
+        }
+
+        // Pick a different record first so a stale pane cannot satisfy the assertions below.
+        let newer = try writeSubmitRecord(rid: "RID-N", savedAt: Self.later, folder: "newer")
+        let older = try writeSubmitRecord(rid: "RID-O", savedAt: Self.earlier, folder: "older")
+        XCTAssertTrue(vc.showSavedBlastSearch(newer.result, taxId: 10239, sample: "S1", in: newer.folder))
+        XCTAssertEqual(vc.lastBlastRecordURL, newer.recordURL)
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-N")
+        XCTAssertTrue(selectedItem() === target)
+        table.selectAndScrollTo(node: nil)
+        XCTAssertEqual(outline.selectedRow, -1)
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().isEmpty)
+
+        // Each filter alone hides S1 (60 clade reads) while leaving S2 (40) visible.
+        table.testingSetFilterText("S2")
+        XCTAssertFalse(table.columnHeaderFilterMenuFilterSet.isActive)
+        checkVisibleCopy()
+        table.testingSetFilterText("")
+        XCTAssertTrue(table.searchField.stringValue.isEmpty)
+        XCTAssertTrue(table.filterText.isEmpty)
+        XCTAssertNil(table.filteredNodeIDs)
+        table.testingApplyColumnFilter(filter)
+        checkVisibleCopy()
+        table.testingSetFilterText("S2")
+        checkVisibleCopy()
+        XCTAssertEqual(table.searchField.stringValue, "S2")
+        XCTAssertEqual(table.filterText, "S2")
+        XCTAssertEqual(table.columnHeaderFilterMenuFilterSet.activeFilters, [filter])
+        XCTAssertNotEqual(reads.title, title)
+        XCTAssertEqual(outline.selectedRow, -1)
+
+        XCTAssertTrue(vc.showSavedBlastSearch(older.result, taxId: 10239, sample: "S1", in: older.folder))
+        XCTAssertEqual(vc.lastBlastRecordURL, older.recordURL)
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-O")
+        XCTAssertEqual(table.searchField.stringValue, table.filterText)
+        let active = table.columnHeaderFilterMenuFilterSet.activeFiltersByColumn()["reads"]
+        XCTAssertEqual(reads.title != title, active != nil)
+        XCTAssertTrue(selectedItem() === target, "Results must visibly select S1 Viruses even though S2 shares its taxon ID")
+    }
+
     // MARK: - Steps
 
     /// The news a changed search posts, and the restore the view runs for it, awaited so the test reads what it did.
@@ -146,6 +318,105 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
     private static func waitingRIDs(_ vc: TaxonomyViewController) -> [String]? {
         guard case .waiting(let state)? = vc.testBlastResultsTab?.displayState else { return nil }
         return state.requestIDs
+    }
+
+    /// The LIFO search visits S2 first. A hidden duplicate must never take an S1 pick.
+    func testFilteredS2CannotCaptureVisibleS1Results() throws {
+        try checkMirroredResultsPick(requested: "S1")
+    }
+
+    /// A checked sample excluded only by the table filters is still a valid Results target.
+    func testFilteredS2ResultsSelectTheSecondSample() throws {
+        try checkMirroredResultsPick(requested: "S2")
+    }
+
+    private func checkMirroredResultsPick(requested: String) throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let root = try XCTUnwrap(table.tree).root
+        let samples = root.children.filter { $0.taxId < 0 }
+        XCTAssertEqual(samples.map(\.name), ["S1", "S2"])
+        XCTAssertEqual(vc.currentBatchSampleId, "S1")
+        let s1 = display.virusesInS1
+        let branch = try XCTUnwrap(samples.first { $0.name == "S2" })
+        let s2 = try XCTUnwrap(Self.find(10239, in: branch))
+        XCTAssertEqual(s1.readsClade, 60)
+        XCTAssertEqual(s2.readsClade, 40)
+        XCTAssertEqual(vc.owningSampleId(for: s2), "S2")
+        let target = requested == "S2" ? s2 : s1
+        let control = requested == "S2" ? s1 : s2
+        let other = requested == "S2" ? "S1" : "S2"
+
+        // Mirror both disk folder and lineage. Read the same fields as OperationResultNavigation.
+        @MainActor func record(_ sample: String) throws -> (file: URL, saved: BlastSubmissionRecord) {
+            let directory = scratch.appendingPathComponent(sample, isDirectory: true)
+            let folder = BlastVerificationArchive.directoryURL(for: directory)
+                .appendingPathComponent("mirror", isDirectory: true)
+            let file = try writeRecord(rid: "RID-" + sample, savedAt: Self.earlier, in: folder, sample: sample)
+            let saved = try BlastSubmissionRecord.load(file)
+            XCTAssertEqual(saved.lineage.sample, sample)
+            XCTAssertEqual(saved.lineage.taxId, 10239)
+            return (file, saved)
+        }
+        @MainActor func pick(_ saved: BlastSubmissionRecord, at file: URL) -> Bool {
+            vc.showSavedBlastSearch(saved.result, taxId: saved.lineage.taxId ?? saved.result.taxId,
+                                    sample: saved.lineage.sample, in: file.deletingLastPathComponent())
+        }
+        @MainActor func selected() -> TaxonNode? {
+            guard outline.selectedRowIndexes.count == 1, let row = outline.selectedRowIndexes.first else { return nil }
+            return outline.item(atRow: row) as? TaxonNode
+        }
+
+        let prior = try record(other)
+        let wanted = try record(requested)
+        XCTAssertTrue(pick(prior.saved, at: prior.file))
+        XCTAssertTrue(selected() === control)
+        XCTAssertTrue(vc.lastBlastNode === control)
+        XCTAssertEqual(vc.lastBlastRecordURL, prior.file)
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-" + other)
+        XCTAssertFalse(pick(wanted.saved, at: prior.file), "A different sample's directory must fail")
+        XCTAssertEqual(vc.lastBlastRecordURL, prior.file)
+        XCTAssertTrue(selected() === control)
+
+        table.selectAndScrollTo(node: nil)
+        let reads = ColumnFilter(columnId: "reads", op: .greaterOrEqual, value: "50")
+        table.testingApplyColumnFilter(reads)
+        table.testingSetFilterText("S1")
+        XCTAssertEqual(vc.samplePickerState.selectedSamples, Set(["S1", "S2"]))
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().isEmpty)
+        XCTAssertEqual(outline.selectedRow, -1)
+        XCTAssertGreaterThanOrEqual(outline.row(forItem: s1), 0)
+        XCTAssertEqual(outline.row(forItem: s2), -1)
+        XCTAssertEqual(table.filteredNodeIDs?.contains(ObjectIdentifier(s2)), false)
+        XCTAssertEqual(s2.pathFromRoot().first { $0.taxId < 0 }?.name, "S2")
+        let hiddenOwner = vc.owningSampleId(for: s2) ?? "nil"
+
+        guard pick(wanted.saved, at: wanted.file) else {
+            XCTAssertEqual(vc.lastBlastRecordURL, prior.file)
+            return XCTFail("Refused checked \(requested). Hidden S2 owner before pick was \(hiddenOwner)")
+        }
+        XCTAssertEqual(vc.lastBlastRecordURL, wanted.file)
+        XCTAssertEqual(vc.testBlastResultsTab?.currentResult?.rid, "RID-" + requested)
+        let summary = try XCTUnwrap(vc.testBlastResultsTab?.summaryLabel.stringValue)
+        XCTAssertTrue(summary.contains(requested), summary)
+        XCTAssertFalse(summary.contains(other), summary)
+        XCTAssertEqual(vc.lastBlastSampleId, requested)
+        let bar = vc.testActionBar.infoLabel.stringValue
+        XCTAssertTrue(bar.contains(" in " + requested), bar)
+        XCTAssertTrue(bar.contains(requested == "S1" ? "60 reads" : "40 reads"), bar)
+        XCTAssertTrue(vc.lastBlastNode === target, "Wrong rerun node. Hidden S2 owner was \(hiddenOwner)")
+        XCTAssertTrue(vc.selectedTaxonNode === target)
+        XCTAssertTrue(vc.testSunburstView.selectedNode === target)
+        XCTAssertTrue(selected() === target, "Require the exact visible outline object")
+        XCTAssertEqual(table.selectedActionableNodesByIdentity(), [target])
+        XCTAssertEqual(vc.owningSampleId(for: target), requested)
+        XCTAssertGreaterThanOrEqual(outline.row(forItem: s1), 0)
+        XCTAssertEqual(table.searchField.stringValue, "S1")
+        XCTAssertEqual(table.filterText, "S1")
+        XCTAssertEqual(table.columnHeaderFilterMenuFilterSet.activeFilters, [reads])
+        XCTAssertEqual(vc.samplePickerState.selectedSamples, Set(["S1", "S2"]))
     }
 
     // MARK: - Fixtures
@@ -237,7 +508,7 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         return Saved(folder: directory, recordURL: recordURL, result: Self.verification(rid: rid, at: savedAt))
     }
 
-    private func writeRecord(rid: String, savedAt: Date, in directory: URL) throws -> URL {
+    private func writeRecord(rid: String, savedAt: Date, in directory: URL, sample: String = "S1") throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let request = BlastVerificationRequest(
             taxonName: "Viruses", taxId: 10239, sequences: [(id: "read_1", sequence: "ACGTACGTAC")],
@@ -246,7 +517,7 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         let record = BlastSubmissionRecord(
             savedAt: savedAt,
             query: .init(fileName: BlastSubmissionRecord.queryFileName, sha256: String(repeating: "0", count: 64), sequenceCount: 1),
-            lineage: .init(sourceResult: scratch.path, sample: "S1", taxId: 10239, subsampleCount: 1, subsampleSeed: 0),
+            lineage: .init(sourceResult: scratch.path, sample: sample, taxId: 10239, subsampleCount: 1, subsampleSeed: 0),
             search: .init(request),
             result: Self.verification(rid: rid, at: savedAt)
         )

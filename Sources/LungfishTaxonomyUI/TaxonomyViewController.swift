@@ -697,38 +697,10 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
         }
     }
 
-    /// Resolves the sample that owns `node` in the currently displayed tree.
-    ///
-    /// In the merged multi-sample tree each sample is a synthetic node
-    /// (`taxId < 0`), so the owning sample is found by walking up the outline
-    /// view hierarchy. In single-sample mode there is no synthetic layer, so
-    /// this falls back to ``currentBatchSampleId``.
-    ///
-    /// Callers that need per-sample sidecars (read extraction, BLAST
-    /// verification) must use this rather than ``currentBatchSampleId``, which
-    /// is only ever the FIRST selected sample.
+    /// Use the same sample as the row's read counts, even when a filter hides its outline ancestors.
+    /// A single selected sample has no synthetic branch, so it uses the current batch ID.
     public func owningSampleId(for node: TaxonNode) -> String? {
-        findSampleAncestor(of: node) ?? currentBatchSampleId
-    }
-
-    /// Walks up from `node` through the outline view's parent hierarchy to
-    /// find the synthetic sample node (taxId < 0, created by `mergedTree`).
-    /// Returns the sample name, or nil if the tree doesn't have a synthetic
-    /// sample layer (single-sample mode).
-    ///
-    /// Uses the outline view's `parent(forItem:)` instead of `parentTaxId`
-    /// because the cloned subtrees in the merged tree preserve their original
-    /// `parentTaxId` values, which don't match the synthetic tree structure.
-    private func findSampleAncestor(of node: TaxonNode) -> String? {
-        let outline = taxonomyTableView.outlineView
-        var current: Any? = node
-        while let item = current {
-            if let taxonNode = item as? TaxonNode, taxonNode.taxId < 0 {
-                return taxonNode.name
-            }
-            current = outline.parent(forItem: item)
-        }
-        return nil
+        tree?.readBase(for: node).sampleName ?? currentBatchSampleId
     }
 
     /// Resolves the Kraken2 result path.
@@ -975,7 +947,13 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
 
         // Action bar Extract FASTQ -> route to the unified extraction dialog
         actionBar.onExtractFASTQ = { [weak self] in
-            self?.presentUnifiedExtractionDialog()
+            guard let self else { return }
+            // An actionable root has no outline row. Extract it only for its own saved Results pick.
+            if self.blastPaneHoldsResultsPick, let picked = self.selectedTaxonNode, picked === self.tree?.root {
+                self.presentUnifiedExtractionDialog(explicitNodes: [picked])
+            } else {
+                self.presentUnifiedExtractionDialog()
+            }
         }
 
         // Action bar BLAST verify -> show BLAST config for current selection

@@ -76,6 +76,7 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
     public var tree: TaxonTree? {
         didSet {
             filteredNodeIDs = nil
+            savedBlastContext = nil
             directMatchNodeIDs = []
             updateBrackenColumnVisibility()
             reloadData()
@@ -147,8 +148,9 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
         }
     }
 
-    /// Set of node identities that match the current filter (or their ancestors).
+    /// The matching rows and their visible context, including a requested BLAST row outside the filter.
     private(set) var filteredNodeIDs: Set<ObjectIdentifier>?
+    private(set) var savedBlastContext: TaxonNode?
 
     /// Nodes that directly match the filter (not just ancestors).
     private var directMatchNodeIDs: Set<ObjectIdentifier> = []
@@ -420,14 +422,9 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
         outlineView.reloadData()
         updateCountLabel()
 
-        // Expand root children by default.
-        // The data source maps nil item -> root's children, so the top-level items
-        // are root's children. We expand each top-level item so the first two
-        // levels of the tree are visible on load.
+        // The root is invisible. Expand each top-level row to show two levels on load.
         if let root = tree?.root {
-            for child in sortedChildren(of: root) {
-                outlineView.expandItem(child)
-            }
+            for child in sortedChildren(of: root) { outlineView.expandItem(child) }
         }
         restoreSelectionAfterDisplayedNodesChanged()
     }
@@ -446,7 +443,14 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
     /// The count label's words: "N of M taxon rows" while a filter narrows the table, "M taxon rows" otherwise.
     static func countLabelText(filtered: Int?, total: Int) -> String { filtered.map { "\($0) of \(total) taxon rows" } ?? "\(total) taxon rows" }
 
-    private func applyFilter() {
+    /// A collapsed match needs only the normal expansion. Replace any prior Results context.
+    func revealSavedBlastResult(_ node: TaxonNode?) {
+        guard savedBlastContext !== node else { return }
+        if savedBlastContext == nil, let node, filteredNodeIDs?.contains(ObjectIdentifier(node)) != false { return }
+        applyFilter(revealing: node)
+    }
+
+    private func applyFilter(revealing result: TaxonNode? = nil) {
         let query = filterText.trimmingCharacters(in: .whitespaces).lowercased()
         // A filter on a hidden column does not apply. A tree with no Bracken estimate hides that column and its filter mark.
         var columns = columnFilterSet
@@ -476,36 +480,32 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
                     parent = p.parent
                 }
 
-                // Include all descendants so a matched taxon shows its whole
-                // clade rather than a bare leaf row.
-                if !query.isEmpty {
-                    insertDescendants(of: node, into: &context)
-                }
+                // A text match shows its entire clade.
+                if !query.isEmpty { insertDescendants(of: node, into: &context) }
             }
 
             directMatchNodeIDs = matches
             filteredNodeIDs = matches.union(context)
         }
 
+        // A saved result outside the filter is dimmed context until the next filter change.
+        savedBlastContext = nil
+        if let result, filteredNodeIDs?.contains(ObjectIdentifier(result)) == false {
+            filteredNodeIDs?.formUnion(result.pathFromRoot().map(ObjectIdentifier.init))
+            savedBlastContext = result
+        }
         outlineView.reloadData()
         updateCountLabel()
-
-        // Expand all nodes that match when filtering
-        if filteredNodeIDs != nil, let root = tree?.root {
-            expandFilteredNodes(from: root)
+        if savedBlastContext != nil { countLabel.stringValue += " · Includes BLAST result" }
+        if result == nil {
+            if filteredNodeIDs != nil, let root = tree?.root { expandFilteredNodes(from: root) }
+            restoreSelectionAfterDisplayedNodesChanged()
         }
-        restoreSelectionAfterDisplayedNodesChanged()
 
-        // Notify listeners (e.g., sunburst chart) of the new filter state
         if let filteredNodeIDs, let tree {
-            var filteredTaxIds = Set<Int>()
-            for node in tree.allNodes() where filteredNodeIDs.contains(ObjectIdentifier(node)) {
-                filteredTaxIds.insert(node.taxId)
-            }
-            onFilterChanged?(filteredTaxIds)
-        } else {
-            onFilterChanged?(nil)
-        }
+            let visible = tree.allNodes().lazy.filter { filteredNodeIDs.contains(ObjectIdentifier($0)) }
+            onFilterChanged?(Set(visible.map(\.taxId)))
+        } else { onFilterChanged?(nil) }
     }
 
     /// Recursively collects every descendant identity of `node`.

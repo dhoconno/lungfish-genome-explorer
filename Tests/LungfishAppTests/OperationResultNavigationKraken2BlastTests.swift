@@ -130,6 +130,29 @@ final class OperationResultNavigationKraken2BlastTests: XCTestCase {
         let selected = await OperationResultNavigation.selectResult(of: item, in: controller.sidebarController)
         XCTAssertTrue(selected, "Results found no row for a search saved inside a Kraken 2 result")
         await assertShowsSearch(searched, taxId: 9606)
+
+        // This one-sample fixture stores 9606 as the tree root. Results can pick it even without an outline row.
+        let view = try XCTUnwrap(controller.viewerController.taxonomyViewController)
+        let taxon = try XCTUnwrap(view.testTableView.tree?.root)
+        XCTAssertEqual(view.sampleEntries.count, 1)
+        XCTAssertEqual(taxon.taxId, 9606)
+        XCTAssertEqual(taxon.depth, 0)
+        XCTAssertTrue(view.selectedTaxonNode === taxon)
+
+        let bar = view.testActionBar
+        guard bar.extractButton.isEnabled else { return XCTFail("Extract disabled for the picked taxon") }
+        let prior = view.onExtractionRequested
+        var requests: [ClassifierExtractionRequest] = []
+        view.onExtractionRequested = { requests.append($0) }
+        defer { view.onExtractionRequested = prior }
+        let extract = try XCTUnwrap(bar.onExtractFASTQ)
+        extract()
+
+        XCTAssertEqual(requests.count, 1)
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.tool, .kraken2)
+        XCTAssertEqual(request.resultPath.standardizedFileURL.path, kraken2.standardizedFileURL.path)
+        XCTAssertEqual(request.selectors, [ClassifierRowSelector(sampleId: nil, taxIds: [9606])])
     }
 
     /// Row GH39-LANDS-AFTER-VIEW-GONE (pin). The view that began the search is gone before the run ends, since the person
