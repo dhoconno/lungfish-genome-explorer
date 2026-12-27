@@ -491,7 +491,7 @@ private struct PacksTabView: View {
                                                 viewModel.installFromCard(status)
                                             },
                                             onRemoveAll: {
-                                                viewModel.removePack(status.pack)
+                                                Task { await viewModel.requestPackRemoval(status.pack) }
                                             },
                                             onCopyOfflineCommands: {
                                                 viewModel.copyOfflinePackCommandGuidance(for: status.pack)

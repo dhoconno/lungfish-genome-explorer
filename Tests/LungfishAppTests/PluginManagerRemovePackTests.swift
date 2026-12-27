@@ -9,7 +9,9 @@
 // `sc-embed`. Every test runs on a temporary conda root and never reads or
 // writes ~/.lungfish.
 
+import AppKit
 import XCTest
+import LungfishTestSupport
 @testable import LungfishApp
 @testable import LungfishWorkflow
 
@@ -51,19 +53,58 @@ final class PluginManagerRemovePackTests: XCTestCase {
         )
     }
 
+    func testCancelKeepsTheToolsAndAnExplicitRetryRemovesOnlyThatPack() async throws {
+        let environments = ["minimap2", "bwa-mem2", "bowtie2"]
+        try await assertRemoveAllRemoves(packID: "read-mapping", environments: environments, beforeRemoval: { model, pack in
+            var prompted = false
+            await model.requestPackRemoval(pack) { alert in
+                prompted = true
+                XCTAssertTrue(alert.messageText.contains("Read Mapping"))
+                for name in environments { XCTAssertTrue(alert.informativeText.contains(name)) }
+                XCTAssertFalse(alert.informativeText.contains("samtools"))
+                XCTAssertTrue(alert.informativeText.contains("projects"))
+                XCTAssertEqual(alert.alertStyle, .warning)
+                XCTAssertEqual(alert.buttons.map(\.title), ["Remove Pack", "Cancel"])
+                XCTAssertEqual(alert.buttons.map(\.hasDestructiveAction), [true, false])
+                XCTAssertEqual(alert.buttons.map(\.keyEquivalent), ["", "\r"], "Return must cancel")
+                return .alertSecondButtonReturn
+            }
+            XCTAssertTrue(prompted)
+            XCTAssertTrue(model.installingPacks.isEmpty)
+            let remaining = try await model.condaManager.listEnvironments()
+            XCTAssertEqual(Set(remaining.map(\.name)), Set(environments + ["samtools"]))
+        })
+    }
+
+    func testAChangedCardCannotUseTheEarlierConfirmation() async throws {
+        try await assertRemoveAllRemoves(packID: "gatk-core", environments: ["gatk-core"], beforeRemoval: { model, pack in
+            let original = model.optionalPackStatuses
+            let replacement = try XCTUnwrap(PluginPack.builtInPack(id: "phasing"))
+            await model.requestPackRemoval(pack) { _ in
+                model.optionalPackStatuses = [
+                    PluginPackStatus(pack: replacement, state: .ready, toolStatuses: [], failureMessage: nil)
+                ]
+                return .alertFirstButtonReturn
+            }
+            XCTAssertEqual(model.optionalPackStatuses.first?.pack, replacement)
+            XCTAssertTrue(model.installingPacks.isEmpty)
+            model.optionalPackStatuses = original
+        })
+    }
+
     /// Puts `environments` and one environment of another pack into a temporary
     /// conda root, clicks Remove All, and expects exactly `environments` gone.
     private func assertRemoveAllRemoves(
         packID: String,
         environments: [String],
+        beforeRemoval: (PluginManagerViewModel, PluginPack) async throws -> Void = { _, _ in },
         file: StaticString = #filePath,
         line: UInt = #line
     ) async throws {
         let pack = try XCTUnwrap(PluginPack.builtInPack(id: packID), file: file, line: line)
         let bystander = "samtools"
-        let sandbox = FileManager.default.temporaryDirectory
-            .appendingPathComponent("remove-all-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let sandbox = try TestTempDirectory.make(prefix: "remove-all")
+        defer { TestTempDirectory.cleanup(sandbox) }
         let condaRoot = sandbox.appendingPathComponent("conda", isDirectory: true)
         for name in environments + [bystander] {
             try FileManager.default.createDirectory(
@@ -97,7 +138,11 @@ final class PluginManagerRemovePackTests: XCTestCase {
             file: file, line: line
         )
 
-        viewModel.removePack(pack)
+        viewModel.optionalPackStatuses = [
+            PluginPackStatus(pack: pack, state: .ready, toolStatuses: [], failureMessage: nil)
+        ]
+        try await beforeRemoval(viewModel, pack)
+        await viewModel.requestPackRemoval(pack) { _ in .alertFirstButtonReturn }
         await waitUntil(file: file, line: line) { !viewModel.installingPacks.contains(pack.id) }
 
         for name in environments {
