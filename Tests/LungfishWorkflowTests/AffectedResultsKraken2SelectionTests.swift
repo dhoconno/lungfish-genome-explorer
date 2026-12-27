@@ -80,6 +80,41 @@ final class AffectedResultsKraken2SelectionTests: XCTestCase {
         }
     }
 
+    // ExtractReadsCommand records the same nested selectors as the app File writer in its final CLI record.
+    func testOnlyTheAppFileWarnsWhenTheFinalCLIRecordHasTheSameKraken2Selection() {
+        let version = "Lungfish 2026.12.7 (18697)"
+        let runtime = ProvenanceRuntimeIdentity(appVersion: version)
+        let options = file(.string("S2")).options
+        let appName = LungfishAppIdentity.recordedToolName
+        let app = ProvenanceEnvelope(
+            workflowName: "lungfish app classifier read extraction", workflowVersion: version,
+            toolName: appName, toolVersion: version, tool: ProvenanceToolIdentity(name: appName, version: version, kind: "gui"),
+            options: options, runtimeIdentity: runtime, exitStatus: 0
+        )
+        var explicit = options.explicit
+        explicit["strategy"] = .string("Classifier")
+        explicit["selectionArgv"] = .array([.string("--sample"), .string("S2"), .string("--taxon"), .string("42")])
+        explicit["taxIds"] = .array([.integer(42)])
+        explicit["resolvedTaxIds"] = .array([.integer(42)])
+        explicit["includeChildren"] = .boolean(true)
+        let cliName = "lungfish extract reads"
+        let cli = ProvenanceEnvelope(
+            workflowName: cliName, workflowVersion: version,
+            toolName: cliName, toolVersion: version, tool: ProvenanceToolIdentity(name: cliName, version: version, kind: "cli"),
+            options: ProvenanceOptions(explicit: explicit), runtimeIdentity: runtime, exitStatus: 0
+        )
+
+        XCTAssertEqual(AffectedResults.kind(of: app), .kraken2AppReadExtraction)
+        XCTAssertEqual(shown(app, version), [saved])
+        XCTAssertNil(AffectedResults.kind(of: cli))
+        XCTAssertEqual(shown(cli, version), [])
+
+        // Isolate the workflow name from the tool identity and the CLI's additional options.
+        var changedRoot = app
+        changedRoot.workflowName = cliName
+        XCTAssertNil(AffectedResults.kind(of: changedRoot))
+    }
+
     func testNoGuessFromTheCLIClassifierAloneOrDamagedSelections() {
         var cli = bundle(batch, tool: "Classifier")
         cli.options = ProvenanceOptions(explicit: ["tool": .string("kraken2"), "strategy": .string("Classifier")])
