@@ -408,7 +408,8 @@ final class OperationFailureIssueReporterTests: XCTestCase {
         let board = Self.privatePasteboard()
         defer { board.releaseGlobally() }
         board.clearContents()
-        board.setString("COPIED-BEFORE", forType: .string)
+        XCTAssertTrue(board.setString("COPIED-BEFORE", forType: .string))
+        XCTAssertEqual(board.string(forType: .string), "COPIED-BEFORE", "Check the seed before composing the draft.")
         let changeCount = board.changeCount
         let report = "=== Lungfish Operation Failure Report ===\nOperation: Import Reads\n\nError: Import failed"
 
@@ -557,7 +558,8 @@ final class OperationFailureIssueReporterTests: XCTestCase {
 
     /// A pasteboard of this test's own, so that no test writes the one the person running the suite copies from.
     private static func privatePasteboard() -> NSPasteboard {
-        NSPasteboard.withUniqueName()
+        // Keep the name distinct even after an earlier case releases its board.
+        NSPasteboard(name: NSPasteboard.Name("OperationFailureIssueReporterTests-\(UUID().uuidString)"))
     }
 
     private static func issueURL(for item: OperationCenter.Item, report: String, pasteboard: NSPasteboard) throws -> URL {
