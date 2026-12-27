@@ -1,0 +1,102 @@
+// AffectedResultsKraken2SelectionTests.swift - Only the app's Kraken2 extractions can carry a hidden selection
+// Copyright (c) 2026 Lungfish Contributors
+// SPDX-License-Identifier: MIT
+
+import XCTest
+import LungfishCore
+@testable import LungfishWorkflow
+
+final class AffectedResultsKraken2SelectionTests: XCTestCase {
+    private let chart = "KRAKEN2-FILTERED-CHART-EXTRACTION"
+    private let saved = "KRAKEN2-FILTERED-RESULTS-EXTRACTION"
+    private let batch = #"[{"accessions":[],"sample":"S2","taxIds":[42]}]"#
+    private let single = #"[{"accessions":[],"sample":null,"taxIds":[42]}]"#
+
+    private func bundle(_ json: String, tool: String = "Kraken2") -> ProvenanceEnvelope {
+        var record = ProvenanceEnvelope.fixture(workflowName: "Classifier Read Extraction", toolName: tool)
+        record.options = ProvenanceOptions(explicit: ["selectionsJSON": .string(json)])
+        return record
+    }
+
+    private func file(_ sample: ParameterValue, tool: String = "kraken2") -> ProvenanceEnvelope {
+        var record = ProvenanceEnvelope.fixture(workflowName: "lungfish app classifier read extraction")
+        record.options = ProvenanceOptions(explicit: [
+            "tool": .string(tool),
+            "selections": .array([.dictionary(["sample": sample, "accessions": .array([]), "taxIds": .array([.integer(42)])])]),
+        ])
+        return record
+    }
+
+    private func shown(_ original: ProvenanceEnvelope, _ version: String) -> [String] {
+        var record = original
+        record.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: version)
+        guard let kind = AffectedResults.kind(of: record) else { return [] }
+        return AffectedResults.rows(for: record, kind: kind).map(\.backlogID)
+    }
+
+    func testBothAppWritersIncludeSingleAndBatchSelectionsAndGiveOneWarning() {
+        for record in [bundle(single), bundle(batch), file(.null), file(.string("S2"))] {
+            XCTAssertEqual(AffectedResults.kind(of: record), .kraken2AppReadExtraction)
+            XCTAssertEqual(shown(record, "Lungfish 2026.8.1 (4192)"), [chart])
+            XCTAssertEqual(shown(record, "Lungfish 2026.11.14 (13927)"), [chart], "patch from 2026.11.7")
+            XCTAssertEqual(shown(record, "Lungfish 2026.11.24 (16793)"), [chart])
+            XCTAssertEqual(shown(record, "Lungfish 2026.11.24 (16794)"), [saved])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.7 (18697)"), [saved])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18707)"), [saved])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18708)"), [chart])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18709)"), [])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18710)"), [])
+        }
+    }
+
+    func testEachRouteKeepsItsOwnBuildBoundsAndWords() throws {
+        let chartRow = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == chart })
+        let savedRow = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == saved })
+        XCTAssertFalse(chartRow.holds(build: 1054))
+        XCTAssertTrue(chartRow.holds(build: 1055))
+        XCTAssertFalse(savedRow.holds(build: 16793))
+        XCTAssertTrue(savedRow.holds(build: 16794))
+        XCTAssertTrue(savedRow.mayHold(build: 18707))
+        XCTAssertFalse(savedRow.mayHold(build: 18708))
+        XCTAssertTrue(chartRow.mayHold(build: 18708))
+        XCTAssertFalse(chartRow.mayHold(build: 18709))
+        XCTAssertFalse(chartRow.words.contains("BLAST"))
+        XCTAssertTrue(savedRow.words.contains("chart"))
+        XCTAssertTrue(savedRow.words.contains("BLAST"))
+        for row in [chartRow, savedRow] {
+            XCTAssertEqual(row.kinds, [.kraken2AppReadExtraction])
+            XCTAssertEqual(row.lastBuild, 18697)
+            XCTAssertTrue(row.words.contains("extract again"))
+        }
+    }
+
+    func testAmbiguousAndUnpackagedVersions() {
+        let record = bundle(batch)
+        XCTAssertEqual(shown(record, "2026.11.24"), [chart], "the range straddles the start of saved Results")
+        XCTAssertEqual(shown(record, "2026.12.7"), [saved])
+        for version in ["unknown", "Lungfish 2026.12.7 (1)", "Lungfish 2026.12.7 (dev)", "2026.12.8",
+                        "Lungfish 2026.12.8 (18697)", "Lungfish 2026.12.9 (18707)"] {
+            XCTAssertEqual(shown(record, version), [], version)
+        }
+    }
+
+    func testNoGuessFromTheCLIClassifierAloneOrDamagedSelections() {
+        var cli = bundle(batch, tool: "Classifier")
+        cli.options = ProvenanceOptions(explicit: ["tool": .string("kraken2"), "strategy": .string("Classifier")])
+        XCTAssertNil(AffectedResults.kind(of: cli))
+        cli.workflowName = "lungfish extract reads"
+        XCTAssertNil(AffectedResults.kind(of: cli))
+        var failed = file(.null)
+        failed.status = .failed
+        var missing = file(.null)
+        missing.options = ProvenanceOptions(explicit: ["tool": .string("kraken2")])
+        var ambiguous = bundle(batch)
+        ambiguous.options = ProvenanceOptions(explicit: ["strategy": .string("Classifier"), "selectionsJSON": .string(batch)])
+        for record in [failed, missing, ambiguous, bundle("["), bundle("[]"), bundle(#"[{"sample":"S1","taxIds":[]}]"#),
+                       bundle(batch, tool: "NVD"), file(.null, tool: "esviritu")] {
+            XCTAssertNil(AffectedResults.kind(of: record))
+        }
+        XCTAssertEqual(AffectedResults.kind(of: file(.null, tool: "taxtriage")), .taxTriageReadExtraction)
+        XCTAssertEqual(AffectedResults.kind(of: bundle(batch, tool: "TaxTriage")), .taxTriageReadExtraction)
+    }
+}

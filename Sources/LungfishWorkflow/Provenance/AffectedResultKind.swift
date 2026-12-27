@@ -28,6 +28,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// The reads that `lungfish extract reads --by-classifier` took from a TaxTriage result, a FASTQ file or bundle. A
     /// kind of result the record names, never a type of the sidebar.
     case taxTriageReadExtraction
+    /// Reads extracted from a Kraken2 table in the app, as a bundle or as a file with a sidecar.
+    case kraken2AppReadExtraction
     /// A narrower ``fastqDemultiplex``: Cutadapt with a kit the chance floor cannot judge (DEMUX-FLOOR-SATURATED-KIT).
     case fastqDemultiplexSaturatedKit
     /// A narrower ``fastqDemultiplex``: Exact Bare Barcode on reads whose names carry the barcodes (DEMUX-EXACT-BARE-NO-FLOOR).

@@ -59,6 +59,37 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         return (shown(model), posted)
     }
 
+    func testKraken2ExtractionShowsOneMatchingWarningInTheInspectorAndViewer() throws {
+        let message = try words("KRAKEN2-FILTERED-RESULTS-EXTRACTION")
+        let old = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.12.7 (18697)")
+        var bundle = ProvenanceEnvelope.fixture(workflowName: "Classifier Read Extraction", toolName: "Kraken2")
+        bundle.runtimeIdentity = old
+        bundle.options = ProvenanceOptions(explicit: [
+            "selectionsJSON": .string(#"[{"accessions":[],"sample":"S2","taxIds":[42]}]"#),
+        ])
+        var file = record("lungfish app classifier read extraction", app: "Lungfish 2026.12.7 (18697)")
+        file.options = ProvenanceOptions(explicit: [
+            "tool": .string("kraken2"),
+            "selections": .array([.dictionary(["sample": .null, "taxIds": .array([.integer(42)])])]),
+        ])
+        for (source, envelope) in [(item(.fastqBundle), bundle), (item(.sequence), file)] {
+            let result = shownAndPosted(source, envelope)
+            XCTAssertEqual(result.shown, [message])
+            XCTAssertEqual(result.posted?.map(\.words), [message])
+        }
+        XCTAssertEqual(shownAndPosted(item(.sequence), bundle).shown, [], "a loose file needs its own app sidecar")
+        XCTAssertFalse(shownAndPosted(item(.classificationResult), bundle).shown.contains(message))
+
+        let model = ProvenanceInspectorViewModel()
+        model.resolvedEnvelope = file
+        apply(model, item(.sequence))
+        XCTAssertEqual(shown(model), [message])
+        file.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.12.8 (18709)")
+        model.resolvedEnvelope = file
+        apply(model, item(.sequence))
+        XCTAssertEqual(shown(model), [])
+    }
+
     /// DEMUX-GROUPED-DROPS-INPUTS in UX's words (plan D5), then what to do from `docs/plans/BACKLOG.md:28`.
     private let groupedDemultiplexWords = "If you chose Grouped Result for more than one dataset, this demultiplexing "
         + "run read only the first dataset, so the reads of the others are in none of the samples. If you did, run "

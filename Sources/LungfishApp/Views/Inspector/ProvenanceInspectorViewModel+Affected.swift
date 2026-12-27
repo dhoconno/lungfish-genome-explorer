@@ -70,6 +70,9 @@ extension ProvenanceInspectorViewModel {
             if kind == .sequenceExtractionBundle, envelope.map(AffectedResults.tookAFeatureAcrossTheOrigin) == true {
                 return .sequenceExtractionFeatureAcrossOrigin
             }
+            if kind == .kraken2AppReadExtraction, envelope?.workflowName == AffectedResults.RecordName.appClassifierReadExtraction {
+                return kind
+            }
             return kind == .taxTriageReadExtraction || kind == .genBankExportCircularRecord || kind == .genBankExportGFF3Partial
                 ? kind : nil
         case .document:

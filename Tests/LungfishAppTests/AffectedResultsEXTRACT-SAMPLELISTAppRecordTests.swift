@@ -18,7 +18,9 @@ final class AffectedResultsExtractSampleListAppRecordTests: XCTestCase {
     /// The options of the action carry the file provenance, and `ClassifierReadResolver.swift:737-761` turns it into the
     /// request of the sidecar writer, which this test repeats. Red at the base, where the kind knows no such record.
     func testTheFileRecordOfTheAppForATaxTriageExtractionIsTheKind() throws {
-        let cases: [(ClassifierTool, AffectedResultKind?)] = [(.taxtriage, .taxTriageReadExtraction), (.esviritu, nil)]
+        let cases: [(ClassifierTool, AffectedResultKind?)] = [
+            (.taxtriage, .taxTriageReadExtraction), (.esviritu, nil), (.kraken2, .kraken2AppReadExtraction),
+        ]
         for (tool, expected) in cases {
             let root = try TestTempDirectory.make(prefix: "AffectedExtractFile")
             defer { TestTempDirectory.cleanup(root) }
@@ -30,7 +32,9 @@ final class AffectedResultsExtractSampleListAppRecordTests: XCTestCase {
             let options = ExtractionOptions(format: .fastq, includeUnmappedMates: false)
             let context = TaxonomyReadExtractionAction.Context(
                 tool: tool, resultPath: root,
-                selections: [ClassifierRowSelector(sampleId: "S1", accessions: ["NC_001"], taxIds: [])],
+                selections: [tool == .kraken2
+                    ? ClassifierRowSelector(sampleId: "S2", accessions: [], taxIds: [42])
+                    : ClassifierRowSelector(sampleId: "S1", accessions: ["NC_001"], taxIds: [])],
                 suggestedName: "x"
             )
             let recorded = TaxonomyReadExtractionAction.optionsByRecordingFileProvenanceForTesting(

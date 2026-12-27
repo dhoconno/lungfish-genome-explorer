@@ -37,21 +37,26 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
         XCTAssertTrue(AffectedResults.publishedReleases.contains(.init("2026.11.25", 18076)), "git rev-list --count v2026.11.25")
         // Lane F12 added Previews 2026.11.28 and 2026.12.1, whose trims its row holds, and the L6 fix round added
         // Preview 2026.12.2, whose command Viral Recon runs its two rows hold.
-        XCTAssertEqual(AffectedResults.publishedReleases.last?.version, "2026.12.2", "the newest release")
+        XCTAssertEqual(AffectedResults.publishedReleases.last?.version, "2026.12.7", "the newest release")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.24"), 15289...17377, "Preview 2026.11.24 is unchanged")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.25"), 17378...18076, "Preview 2026.11.25")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.26"), 18077...18222, "Preview 2026.11.26")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.27"), 18223...18228, "Stable 2026.11.27")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.11.28"), 18229...18372, "Preview 2026.11.28")
         XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.12.2"), 18408...18532, "Preview 2026.12.2")
-        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.12.3"), "newer than every published release")
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.12.3"), 18533...18650)
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.12.4"), 18651...18678)
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.12.5"), 18679...18689)
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.12.6"), 18690...18695)
+        XCTAssertEqual(AffectedResults.builds(ofVersion: "2026.12.7"), 18696...18697)
+        XCTAssertNil(AffectedResults.builds(ofVersion: "2026.12.8"), "newer than every published release")
     }
 
     /// The release's own build holds the fix of both rows of the export (Variants and Annotations), which show nothing on a
     /// record of 18076. Only the rows of lanes C-TOPO-AFF and C-CLIP-AFF, the ClinVar and ANIMAL rows of lane AFF1 and the
     /// variant alias row of lane AFF2, the three Variants filter rows of lane AFF3 and the two Fluidigm chimera rows and the
     /// auto mode row of lane AFF4 (bio-s1-2026-12-11), the trim row of lane F12, the command Viral Recon rows of the L6 fix
-    /// round and the moved-source row of lane L8 have a fault open in that build, since their fixes came after it.
+    /// round, the moved-source row of lane L8 and the two Kraken2 selection rows have a fault open in that build.
     func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
         let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
@@ -71,10 +76,10 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
              "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN", "GFF3-EXPORT-NON-CDS-ACROSS-ORIGIN-ONE-LINE",
              "GFF3-MERGE-SPLICED-MRNA-KEEPS-INTRON", "GFF3-MERGE-MULTIBLOCK-ROW-ONE-PART",
              "BAM-PRIMER-TRIM-SEVERAL-SEQUENCES", "PRIMER-BED-NO-STRAND-CLI", "VIRALRECON-PRIMER-BED-CR-CLI",
-             "FASTQ-MOVED-ROOT-OTHER-SAMPLE"],
+             "FASTQ-MOVED-ROOT-OTHER-SAMPLE", "KRAKEN2-FILTERED-CHART-EXTRACTION", "KRAKEN2-FILTERED-RESULTS-EXTRACTION"],
             "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b, 451e75617, 48beba0f1, 50596be36, "
                 + "7bf49e7fa, 5457ddd4b, 939fa4741, 425da7ea8, 48d149990, 997e6b9f5, 70bb27822, 1ade284e8, d4311e339, "
-                + "a92400996, 7b0aee9cd, f7550048c, d1909560f and 3f91ed5cb) are open in 18076"
+                + "a92400996, 7b0aee9cd, f7550048c, d1909560f, 3f91ed5cb, 3c9d9927e and 9ef79fe34) are open in 18076"
         )
     }
 

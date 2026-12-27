@@ -26,6 +26,16 @@ final class ProvenanceInspectorLooseFASTQAffectedTests: XCTestCase {
         XCTAssertTrue(warnings.contains(words), "the record names an extraction of a TaxTriage sample: \(warnings)")
     }
 
+    func testLooseKraken2AppFASTQReadsTheSelectionFromItsOwnSidecar() async throws {
+        let fastq = try looseFASTQ(record: "lungfish app classifier read extraction", options: [
+            "tool": .string("kraken2"),
+            "selections": .array([.dictionary(["sample": .string("S2"), "taxIds": .array([.integer(42)])])]),
+        ], app: "Lungfish 2026.12.7 (18697)")
+        let warnings = try await affectedWarnings(fastq)
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "KRAKEN2-FILTERED-RESULTS-EXTRACTION" })
+        XCTAssertEqual(warnings, [row.words])
+    }
+
     func testALooseFASTQOfAnotherExtractionOrAnotherRunShowsNoRow() async throws {
         let kraken = try looseFASTQ(record: "lungfish extract reads", options: ["tool": .string("kraken2")])
         let kept = try await affectedWarnings(kraken)
@@ -62,9 +72,10 @@ final class ProvenanceInspectorLooseFASTQAffectedTests: XCTestCase {
                        .genBankExportCircularRecord, "a loose GenBank file reads the convert kind of its record")
     }
 
-    /// A loose `reads.fastq` with, beside it, a completed record of `workflow` with `options` and the build of
-    /// Stable 2026.11.7, which EXTRACT-SCAN-EXTENDED-ID holds.
-    private func looseFASTQ(record workflow: String, options: [String: ParameterValue]) throws -> URL {
+    /// A loose `reads.fastq` with, beside it, a completed record of `workflow` with `options` and the given build.
+    private func looseFASTQ(
+        record workflow: String, options: [String: ParameterValue], app: String = "Lungfish 2026.11.7 (12972)"
+    ) throws -> URL {
         let folder = try TestTempDirectory.make(prefix: "affected-loose-fastq")
         addTeardownBlock { TestTempDirectory.cleanup(folder) }
         let fastq = folder.appendingPathComponent("reads.fastq")
@@ -72,7 +83,7 @@ final class ProvenanceInspectorLooseFASTQAffectedTests: XCTestCase {
         var envelope = ProvenanceEnvelope.fixture(
             workflowName: workflow, argv: ["lungfish-cli"] + workflow.split(separator: " ").dropFirst().map(String.init)
         )
-        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.11.7 (12972)")
+        envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
         envelope.options = ProvenanceOptions(explicit: options)
         try ProvenanceJSON.encoder.encode(envelope).write(to: ProvenanceRecorder.fileSidecarURL(for: fastq))
         return fastq

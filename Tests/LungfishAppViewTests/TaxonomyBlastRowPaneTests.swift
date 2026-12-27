@@ -196,6 +196,105 @@ final class TaxonomyBlastRowPaneTests: XCTestCase {
         XCTAssertNil(vc.testBlastResultsTab?.currentResult)
     }
 
+    // MARK: - Chart extraction under a table filter
+
+    func testDimmedChartPickReplacesAnotherTaxonInTheSameSample() throws {
+        let display = try filteredChart(selectS1: true)
+        try checkChartPick(display.controller, target: display.betacoronavirusInS1, sample: "S1", taxId: 694002)
+    }
+
+    func testDimmedChartPickExtractsS2FromNoSelection() throws {
+        let display = try filteredChart(selectS1: false)
+        try checkChartPick(display.controller, target: display.virusesInS2, sample: "S2", taxId: 10239)
+    }
+
+    private func checkChartPick(_ vc: TaxonomyViewController, target: TaxonNode, sample: String, taxId: Int) throws {
+        let table = vc.testTableView
+        let chart = vc.testSunburstView
+        let outline = table.outlineView
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        // A segment click sets the highlighted wedge just before calling the controller.
+        chart.selectedNode = target
+        try XCTUnwrap(chart.onNodeSelected)(target)
+        XCTAssertTrue(vc.selectedTaxonNode === target)
+        XCTAssertFalse(chart.isNodeDimmed(target))
+        XCTAssertEqual(outline.selectedRowIndexes.count, 1)
+        if let row = outline.selectedRowIndexes.first {
+            XCTAssertTrue((outline.item(atRow: row) as? TaxonNode) === target)
+        }
+        XCTAssertEqual(table.columnHeaderFilterMenuFilterSet.activeFilters, [Self.readsFilter])
+        XCTAssertTrue(requests.isEmpty)
+        guard vc.testActionBar.extractButton.isEnabled else { return XCTFail("Extract disabled after chart pick") }
+        try XCTUnwrap(vc.testActionBar.onExtractFASTQ)()
+        try checkExtraction(requests, sample: sample, taxId: taxId)
+    }
+
+    func testDimmedChartContextMenuExtractsHiddenS2WhileS1IsSelected() throws {
+        let display = try filteredChart(selectS1: true)
+        let vc = display.controller
+        let hidden = display.virusesInS2
+        // Hide the sample ancestor as well. Falling back to the first checked sample would choose S1.
+        vc.testTableView.testingSetFilterText("S1")
+        let branch = try XCTUnwrap(hidden.pathFromRoot().first { $0.taxId < 0 })
+        XCTAssertEqual(branch.name, "S2")
+        XCTAssertEqual(vc.testTableView.outlineView.row(forItem: branch), -1)
+        XCTAssertTrue(vc.testSunburstView.isNodeDimmed(hidden))
+        XCTAssertEqual(vc.currentBatchSampleId, "S1")
+        XCTAssertTrue(vc.testTableView.selectedActionableNodesByIdentity().first === display.virusesInS1)
+        let items = vc.contextMenuItems(for: hidden, includeNCBILinks: true)
+        let item = try XCTUnwrap(items.first { $0.title == ResultRowCommand.extractReads.title })
+        let action = try XCTUnwrap(item.action)
+        guard item.target === vc, action == NSSelectorFromString("contextExtractReads:") else {
+            return XCTFail("Expected the chart's Extract Reads action")
+        }
+        XCTAssertTrue(item.isEnabled)
+        XCTAssertTrue((item.representedObject as? TaxonNode) === hidden)
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        _ = vc.perform(action, with: item)
+        try checkExtraction(requests, sample: "S2", taxId: 10239)
+        XCTAssertTrue(vc.testTableView.selectedActionableNodesByIdentity().first === display.virusesInS1)
+        XCTAssertEqual(vc.testTableView.outlineView.row(forItem: hidden), -1)
+    }
+
+    private func checkExtraction(_ requests: [ClassifierExtractionRequest], sample: String, taxId: Int) throws {
+        XCTAssertEqual(requests.count, 1)
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.tool, .kraken2)
+        XCTAssertEqual(request.resultPath, scratch)
+        XCTAssertEqual(request.selectors, [ClassifierRowSelector(sampleId: sample, taxIds: [taxId])])
+    }
+
+    private static let readsFilter = ColumnFilter(columnId: "reads", op: .greaterOrEqual, value: "50")
+
+    private func filteredChart(selectS1: Bool) throws -> Display {
+        let display = try makeDisplay(savedIn: [], withBlastPane: false)
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        // A text match includes descendants. Use just the numeric filter to hide the S1 descendant.
+        table.testingApplyColumnFilter(Self.readsFilter)
+        table.selectAndScrollTo(node: nil)
+        XCTAssertEqual(vc.samplePickerState.selectedSamples, Set(["S1", "S2"]))
+        let row = try XCTUnwrap((0..<outline.numberOfRows).first {
+            (outline.item(atRow: $0) as? TaxonNode) === display.virusesInS1
+        }, "Missing S1 Viruses control row")
+        if selectS1 {
+            outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            XCTAssertTrue(table.selectedActionableNodesByIdentity().first === display.virusesInS1)
+        } else {
+            XCTAssertNil(vc.selectedTaxonNode)
+            XCTAssertTrue(outline.selectedRowIndexes.isEmpty)
+            XCTAssertTrue(table.selectedActionableNodesByIdentity().isEmpty)
+        }
+        for hidden in [display.betacoronavirusInS1, display.virusesInS2] {
+            XCTAssertTrue(vc.testSunburstView.isNodeDimmed(hidden))
+            XCTAssertEqual(outline.row(forItem: hidden), -1)
+        }
+        return display
+    }
+
     // MARK: - Fixtures
 
     private struct Display {
@@ -205,9 +304,9 @@ final class TaxonomyBlastRowPaneTests: XCTestCase {
         let betacoronavirusInS1: TaxonNode
     }
 
-    /// A merged two-sample display with Viruses under both samples, a resolver that maps a row to its sample's folder
-    /// and a BLAST tab to read. Each sample in `savedIn` holds a saved search of Viruses named `RID-<sample>`.
-    private func makeDisplay(savedIn samples: [String]) throws -> Display {
+    /// A merged two-sample display with Viruses under both samples. Chart-only tests omit the BLAST resolver
+    /// and drawer. Each sample in `savedIn` holds a saved search of Viruses named `RID-<sample>`.
+    private func makeDisplay(savedIn samples: [String], withBlastPane: Bool = true) throws -> Display {
         let database = try makeMultiSampleDatabase()
         let vc = TaxonomyViewController()
         isolateLayouts(vc)
@@ -236,11 +335,13 @@ final class TaxonomyBlastRowPaneTests: XCTestCase {
                 toolKind: "cli"
             )
         }
-        let scratch = scratch!
-        vc.blastVerificationDirectoryResolver = { [unowned vc] node in
-            scratch.appendingPathComponent(vc.owningSampleId(for: node) ?? "none", isDirectory: true)
+        if withBlastPane {
+            let scratch = scratch!
+            vc.blastVerificationDirectoryResolver = { [unowned vc] node in
+                scratch.appendingPathComponent(vc.owningSampleId(for: node) ?? "none", isDirectory: true)
+            }
+            vc.toggleTaxaCollectionsDrawer()
         }
-        vc.toggleTaxaCollectionsDrawer()
 
         let root = try XCTUnwrap(vc.testTableView.tree).root
         func node(_ taxId: Int, in sample: String) throws -> TaxonNode {

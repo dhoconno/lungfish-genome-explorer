@@ -89,15 +89,21 @@ final class AffectedResultsExtractSampleListTests: XCTestCase {
     /// `ReadExtractionService.createBundle` writes the record (`ReadExtractionService.swift:978`). This is the record that
     /// writer made, with no samtools. Red at the base, where the kind knows no such record.
     func testTheBundleRecordOfTheAppForATaxTriageExtractionIsTheKind() async throws {
-        let cases: [(ClassifierTool, AffectedResultKind?)] = [(.taxtriage, .taxTriageReadExtraction), (.esviritu, nil)]
+        let cases: [(ClassifierTool, AffectedResultKind?)] = [
+            (.taxtriage, .taxTriageReadExtraction), (.esviritu, nil), (.kraken2, .kraken2AppReadExtraction),
+        ]
         for (tool, expected) in cases {
             let root = try TestTempDirectory.make(prefix: "AffectedExtractBundle")
             defer { TestTempDirectory.cleanup(root) }
             let fastq = root.appendingPathComponent("selected.fastq")
             try "@r1\nACGT\n+\nIIII\n".write(to: fastq, atomically: true, encoding: .utf8)
+            var parameters = ["resultPath": root.path, "format": "fastq"]
+            if tool == .kraken2 {
+                parameters["selectionsJSON"] = #"[{"accessions":[],"sample":null,"taxIds":[42]}]"#
+            }
             let metadata = ExtractionMetadata(
                 sourceDescription: "x", toolName: tool.displayName,
-                parameters: ["resultPath": root.path, "format": "fastq"]
+                parameters: parameters
             )
             let bundle = try await ReadExtractionService().createBundle(
                 from: ExtractionResult(fastqURLs: [fastq], readCount: 1, pairedEnd: false),

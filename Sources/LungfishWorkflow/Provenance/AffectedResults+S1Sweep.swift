@@ -191,16 +191,21 @@ extension AffectedResults {
     private static func rows(
         for envelope: ProvenanceEnvelope, kind: AffectedResultKind, narrowerIn folder: URL?
     ) -> [AffectedResultRow] {
-        let recordBuilds = builds(of: envelope)
+        let recordBuilds = kind == .kraken2AppReadExtraction ? kraken2ExtractionBuilds(of: envelope) : builds(of: envelope)
         // The row of the legacy cleanup holds the build of the run that ran it, which a rebuild's record carries
         // (``legacyCleanupRun(in:)``), so a recount keeps the row (TT-LEGACY-CLEANUP-ROW-VANISHES-ON-RECOUNT).
         let cleanupBuilds = legacyCleanupRun(in: envelope).map { builds(of: $0) } ?? recordBuilds
         let kinds = narrowerKinds(of: envelope, beside: kind, recordFolder: folder).union([kind])
-        return rows.filter {
+        let matched = rows.filter {
             guard let builds = $0.kinds == [.taxTriageLegacyCleanup] ? cleanupBuilds : recordBuilds else { return false }
             return !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound)
                 && $0.mayHold(build: builds.upperBound) && !isRuledOut($0, by: envelope)
         }
+        // The saved Results span is inside the chart span. Its sentence covers both routes.
+        if kind == .kraken2AppReadExtraction, matched.contains(where: { $0.backlogID == savedResultsExtractionID }) {
+            return matched.filter { $0.backlogID != chartExtractionID }
+        }
+        return matched
     }
 
     /// The id of the row of a single-end Viral Recon run (VIRALRECON-SE-ADAPTER-ROW-ON-PAIRED-RESULTS).

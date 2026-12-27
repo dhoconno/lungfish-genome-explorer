@@ -145,7 +145,7 @@ public enum AffectedResults {
 
     /// The table as written, with the rows of the S1 fixes of 5.6 in ``loosePairAndImportRows``, those of the S1 sweep before
     /// Preview 2026.11.17 in ``s1SweepRows`` and those from 2026-11-28 on in ``sweep20261128Rows``, which ``rows`` shows in this
-    /// order after the control rows it puts first. Each release's build, to 2026.12.2 (18532), is in ``publishedReleases``.
+    /// order after the control rows it puts first. Each release's build, to 2026.12.7 (18697), is in ``publishedReleases``.
     static let writtenRows: [AffectedResultRow] = [
         AffectedResultRow(
             backlogID: "BUILDDB-BAM-FIT", kinds: [.taxTriage], firstBuild: 2979, lastBuild: 12859,
@@ -515,6 +515,7 @@ public enum AffectedResults {
         + featureNamedLikeASequenceRows
         + bamTrimSeveralSequencesRows
         + movedRootRows
+        + kraken2SelectionRows
 
     /// A published release, its version and the build of the commit it was packaged from.
     public struct PublishedRelease: Equatable, Sendable {
@@ -571,7 +572,8 @@ public enum AffectedResults {
         .init("2026.11.19", 15171), .init("2026.11.20", 15188), .init("2026.11.21", 15190), .init("2026.11.22", 15276),
         .init("2026.11.23", 15288), .init("2026.11.24", 17377), .init("2026.11.25", 18076),
         .init("2026.11.26", 18222), .init("2026.11.27", 18228), .init("2026.11.28", 18372), .init("2026.12.1", 18407),
-        .init("2026.12.2", 18532),
+        .init("2026.12.2", 18532), .init("2026.12.3", 18650), .init("2026.12.4", 18678),
+        .init("2026.12.5", 18689), .init("2026.12.6", 18695), .init("2026.12.7", 18697),
     ]
 }
 
@@ -618,8 +620,8 @@ extension AffectedResults {
     /// (`trimLeftNoAdapterToGuess`). A FASTQ import is a recipe import only when a fastp step of its recipe guessed
     /// the adapter pair, since a recipe's fastp runs on read pairs (`FastpTrimStep.swift:19`) and its dedup and
     /// length-filter steps turn adapter trimming off. Variant calls count only when iVar called them, which
-    /// IVAR-CODON-MERGE speaks of. A read extraction counts only when it took its reads from a TaxTriage result, which
-    /// EXTRACT-SCAN-EXTENDED-ID speaks of (``takesReadsFromTaxTriage(_:)``), never by its `bamScanNote`, which older builds lack.
+    /// IVAR-CODON-MERGE speaks of. Read extractions name their classifier in the tool or the recorded options.
+    /// A Kraken2 extraction must also carry a selection written by the app.
     public static func kind(of envelope: ProvenanceEnvelope) -> AffectedResultKind? {
         switch envelope.workflowName.trimmingCharacters(in: .whitespacesAndNewlines) {
         case RecordName.fastqTrim, RecordName.fastqAdapterTrim:
@@ -649,7 +651,8 @@ extension AffectedResults {
         case RecordName.variantsCall:
             return envelope.steps.contains { runs("ivar", $0) } ? .variantCalls : nil
         case RecordName.extractReads, RecordName.classifierReadExtraction, RecordName.appClassifierReadExtraction:
-            return takesReadsFromTaxTriage(envelope) ? .taxTriageReadExtraction : nil
+            if takesReadsFromTaxTriage(envelope) { return .taxTriageReadExtraction }
+            return isKraken2AppExtraction(envelope) ? .kraken2AppReadExtraction : nil
         case RecordName.fastqIngest:
             return ingestedTwoLooseFiles(envelope) ? .fastqIngestLoosePair : nil
         case RecordName.fastqRiboDetector, RecordName.fastqDeaconRibo:
