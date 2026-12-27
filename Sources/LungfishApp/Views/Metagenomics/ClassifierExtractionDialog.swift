@@ -150,6 +150,9 @@ final class ClassifierExtractionDialogViewModel {
     /// A line under the selection label, such as the rows the extraction leaves out. Nil shows no line.
     var leftOutNotice: String?
 
+    /// The batch samples in the extraction request, independent of the proposed output name.
+    private(set) var sourceSampleLabel: String?
+
     /// The selection label. It counts table rows, or the selectors for a tool that sends no row count.
     var selectedLabel: String {
         "Selected: \(selectionCount) row\(selectionCount == 1 ? "" : "s")"
@@ -169,6 +172,16 @@ final class ClassifierExtractionDialogViewModel {
             suggestedName: context.suggestedName
         )
         leftOutNotice = context.leftOutNotice
+
+        guard context.tool == .kraken2 else { return }
+        let ids = context.selections.compactMap(\.sampleId)
+        guard ids.count == context.selections.count,
+              ids.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return }
+        let samples = Set(ids).sorted()
+        guard let first = samples.first else { return }
+        sourceSampleLabel = samples.count == 1
+            ? "Extract from sample \(first)"
+            : "Extract from \(samples.count) samples (\(samples.joined(separator: ", ")))"
     }
 }
 
@@ -204,6 +217,14 @@ struct ClassifierExtractionDialog: View {
                 Text(model.selectedLabel)
                     .font(.system(size: 12, weight: .medium))
                     .lungfishHelp(LungfishHelpContent.classifierExtractionSummary)
+                if let samples = model.sourceSampleLabel {
+                    Text(verbatim: samples)
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .help(samples)
+                        .accessibilityLabel(samples)
+                }
                 if let notice = model.leftOutNotice {
                     Text(notice)
                         .font(.system(size: 11))

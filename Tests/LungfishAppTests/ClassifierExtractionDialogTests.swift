@@ -56,6 +56,35 @@ final class ClassifierExtractionDialogTests: XCTestCase {
         XCTAssertEqual(one.selectedLabel, "Selected: 1 row")
     }
 
+    private func krakenModel(_ samples: [String?]) -> ClassifierExtractionDialogViewModel {
+        let context = TaxonomyReadExtractionAction.Context(
+            tool: .kraken2,
+            resultPath: URL(fileURLWithPath: "/tmp/batch"),
+            selections: samples.map { ClassifierRowSelector(sampleId: $0, taxIds: [10239]) },
+            suggestedName: "S1_reads"
+        )
+        return ClassifierExtractionDialogViewModel(context: context)
+    }
+
+    func testSourceSampleLabelUsesTheKrakenRequestEvenWhenTheNameDiffers() {
+        let model = krakenModel(["S2"])
+        XCTAssertEqual(model.sourceSampleLabel, "Extract from sample S2")
+        XCTAssertEqual(model.selectedLabel, "Selected: 1 row")
+        XCTAssertEqual(model.name, "S1_reads")
+        model.name = "renamed"
+        XCTAssertEqual(model.sourceSampleLabel, "Extract from sample S2")
+        let batch = krakenModel(["S2", "S1", "S2"])
+        XCTAssertEqual(batch.sourceSampleLabel, "Extract from 2 samples (S1, S2)")
+    }
+
+    func testSourceSampleLabelRequiresFullyNamedKrakenSelectors() {
+        XCTAssertNil(krakenModel([nil]).sourceSampleLabel)
+        XCTAssertNil(krakenModel([]).sourceSampleLabel)
+        XCTAssertNil(krakenModel(["S2", nil]).sourceSampleLabel)
+        XCTAssertNil(krakenModel(["S2", " "]).sourceSampleLabel)
+        XCTAssertNil(ClassifierExtractionDialogViewModel(context: taxTriageContext(selectors: 2)).sourceSampleLabel)
+    }
+
     func testPresentClassifierExtractionDialog_handsRowCountAndNoticeToTheContext() {
         let action = TaxonomyReadExtractionAction.shared
         let priorCaptureOnly = action.testingCaptureOnly
