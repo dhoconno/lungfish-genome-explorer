@@ -678,11 +678,7 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
             return [ClassifierRowSelector(sampleId: nil, accessions: [], taxIds: actionable.map(\.taxId))]
         }
 
-        // Batch mode: group selected taxon nodes by their owning sample.
-        // In the merged multi-sample tree, each sample is a synthetic node
-        // (taxId < 0) at depth 1. We walk up from each selected node to find
-        // its sample ancestor. In single-sample-selected mode (no synthetic
-        // root), currentBatchSampleId identifies the sample.
+        // Group by model ancestry, even if a table filter hides the sample row.
         var bySample: [String: [Int]] = [:]
         for node in actionable {
             guard let sid = owningSampleId(for: node) else { continue }
@@ -871,15 +867,39 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
 
     // MARK: - Callback Wiring
 
+    /// A chart pick or saved search must replace the table selection before it can drive the bar.
+    func selectLinkedTaxon(_ node: TaxonNode) -> Bool {
+        let table = taxonomyTableView
+        if node === tree?.root {
+            // The root is not an outline row, even when a report's only taxon is a species.
+            table.revealLinkedSelection(nil)
+            table.selectAndScrollTo(node: nil)
+            return true
+        }
+        let previous = table.linkedSelectionContext
+        table.revealLinkedSelection(node)
+        table.selectAndScrollTo(node: node)
+        let outline = table.outlineView
+        guard outline.selectedRowIndexes.count == 1, let row = outline.selectedRowIndexes.first,
+              (outline.item(atRow: row) as? TaxonNode) === node else {
+            table.revealLinkedSelection(previous)
+            return false
+        }
+        return true
+    }
+
     private func wireCallbacks() {
         // Sunburst selection -> table sync
         sunburstView.onNodeSelected = { [weak self] node in
             guard let self, !self.suppressSelectionSync else { return }
             self.suppressSelectionSync = true
-            self.taxonomyTableView.selectAndScrollTo(node: node)
+            defer { self.suppressSelectionSync = false }
+            guard self.selectLinkedTaxon(node) else {
+                self.sunburstView.selectedNode = self.selectedTaxonNode
+                return
+            }
             self.hideMultiSelectionPlaceholder()
             self.updateActionBarSelection(node)
-            self.suppressSelectionSync = false
         }
 
         // Sunburst double-click -> zoom
@@ -948,8 +968,8 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
         // Action bar Extract FASTQ -> route to the unified extraction dialog
         actionBar.onExtractFASTQ = { [weak self] in
             guard let self else { return }
-            // An actionable root has no outline row. Extract it only for its own saved Results pick.
-            if self.blastPaneHoldsResultsPick, let picked = self.selectedTaxonNode, picked === self.tree?.root {
+            // An actionable root has no outline row. Use the selected root directly.
+            if let picked = self.selectedTaxonNode, picked === self.tree?.root {
                 self.presentUnifiedExtractionDialog(explicitNodes: [picked])
             } else {
                 self.presentUnifiedExtractionDialog()

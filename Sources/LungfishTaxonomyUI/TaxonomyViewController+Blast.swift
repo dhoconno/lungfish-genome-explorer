@@ -140,22 +140,7 @@ extension TaxonomyViewController {
               folder.deletingLastPathComponent().resolvingSymlinksInPath().path
                 == directory.appendingPathComponent(BlastVerificationArchive.directoryName).resolvingSymlinksInPath().path
         else { return false }
-        if node === tree?.root {
-            // A one-taxon report can store the species itself as the invisible outline root.
-            // Clear any earlier row before showing its search in the drawer.
-            taxonomyTableView.revealSavedBlastResult(nil)
-            taxonomyTableView.selectAndScrollTo(node: nil)
-        } else {
-            let previous = taxonomyTableView.savedBlastContext
-            taxonomyTableView.revealSavedBlastResult(node)
-            taxonomyTableView.selectAndScrollTo(node: node)
-            let outline = taxonomyTableView.outlineView
-            guard outline.selectedRowIndexes.count == 1, let row = outline.selectedRowIndexes.first,
-                  (outline.item(atRow: row) as? TaxonNode) === node else {
-                taxonomyTableView.revealSavedBlastResult(previous)
-                return false
-            }
-        }
+        guard selectLinkedTaxon(node) else { return false }
         taxonomyTableView.onNodeSelected?(node)
         ensureDrawerOpenOnBlastTab()
         applyRestoredBlastVerification(result, recordURL: recordURL, for: node, from: directory)

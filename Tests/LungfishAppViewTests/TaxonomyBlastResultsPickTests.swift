@@ -48,6 +48,38 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         try checkSavedResultsExtract(preselectS2: true)
     }
 
+    func testDimmedSunburstPickReplacesTheOtherSamplesExtractTarget() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let target = display.virusesInS1
+        let root = try XCTUnwrap(table.tree).root
+        let sample = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S2" })
+        let other = try XCTUnwrap(Self.find(target.taxId, in: sample))
+        table.testingSetFilterText("S2")
+        XCTAssertTrue(vc.testSunburstView.isNodeDimmed(target))
+        XCTAssertEqual(outline.row(forItem: target), -1)
+        let row = outline.row(forItem: other)
+        guard row >= 0 else { return XCTFail("S2 must be visible before the click") }
+        outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().first === other)
+
+        let pick = try XCTUnwrap(vc.testSunburstView.onNodeSelected)
+        pick(target)
+        XCTAssertTrue(vc.selectedTaxonNode === target)
+        XCTAssertEqual(table.filterText, "S2")
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().first === target)
+        XCTAssertEqual(outline.selectedRowIndexes.count, 1)
+        XCTAssertGreaterThanOrEqual(outline.row(forItem: target), 0)
+        XCTAssertTrue(vc.testActionBar.extractButton.isEnabled)
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        try XCTUnwrap(vc.testActionBar.onExtractFASTQ)()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.selectors, [ClassifierRowSelector(sampleId: "S1", taxIds: [10239])])
+    }
+
     /// Capture only the bar's outgoing request. Both checked samples contain the same taxon.
     private func checkSavedResultsExtract(preselectS2: Bool) throws {
         let display = try makeDisplay()

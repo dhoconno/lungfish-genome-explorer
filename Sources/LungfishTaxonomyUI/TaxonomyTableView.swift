@@ -76,7 +76,7 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
     public var tree: TaxonTree? {
         didSet {
             filteredNodeIDs = nil
-            savedBlastContext = nil
+            linkedSelectionContext = nil
             directMatchNodeIDs = []
             updateBrackenColumnVisibility()
             reloadData()
@@ -148,9 +148,9 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
         }
     }
 
-    /// The matching rows and their visible context, including a requested BLAST row outside the filter.
+    /// The matching rows and their visible context, including a linked selection outside the filter.
     private(set) var filteredNodeIDs: Set<ObjectIdentifier>?
-    private(set) var savedBlastContext: TaxonNode?
+    private(set) var linkedSelectionContext: TaxonNode?
 
     /// Nodes that directly match the filter (not just ancestors).
     private var directMatchNodeIDs: Set<ObjectIdentifier> = []
@@ -443,10 +443,10 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
     /// The count label's words: "N of M taxon rows" while a filter narrows the table, "M taxon rows" otherwise.
     static func countLabelText(filtered: Int?, total: Int) -> String { filtered.map { "\($0) of \(total) taxon rows" } ?? "\(total) taxon rows" }
 
-    /// A collapsed match needs only the normal expansion. Replace any prior Results context.
-    func revealSavedBlastResult(_ node: TaxonNode?) {
-        guard savedBlastContext !== node else { return }
-        if savedBlastContext == nil, let node, filteredNodeIDs?.contains(ObjectIdentifier(node)) != false { return }
+    /// A collapsed match needs only the normal expansion. Replace any prior linked selection.
+    func revealLinkedSelection(_ node: TaxonNode?) {
+        guard linkedSelectionContext !== node else { return }
+        if linkedSelectionContext == nil, let node, filteredNodeIDs?.contains(ObjectIdentifier(node)) != false { return }
         applyFilter(revealing: node)
     }
 
@@ -488,15 +488,15 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
             filteredNodeIDs = matches.union(context)
         }
 
-        // A saved result outside the filter is dimmed context until the next filter change.
-        savedBlastContext = nil
+        // A linked selection outside the filter is dimmed context until the next filter change.
+        linkedSelectionContext = nil
         if let result, filteredNodeIDs?.contains(ObjectIdentifier(result)) == false {
             filteredNodeIDs?.formUnion(result.pathFromRoot().map(ObjectIdentifier.init))
-            savedBlastContext = result
+            linkedSelectionContext = result
         }
         outlineView.reloadData()
         updateCountLabel()
-        if savedBlastContext != nil { countLabel.stringValue += " · Includes BLAST result" }
+        if linkedSelectionContext != nil { countLabel.stringValue += " · Includes a row outside filters" }
         if result == nil {
             if filteredNodeIDs != nil, let root = tree?.root { expandFilteredNodes(from: root) }
             restoreSelectionAfterDisplayedNodesChanged()
