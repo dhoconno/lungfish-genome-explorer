@@ -56,6 +56,10 @@ package struct PanMapRequest: Sendable, Equatable {
             guard FASTQBundle.isFASTQFileURL(file) || FASTQBundle.isDerivedBundle(file) else {
                 return "\(url.lastPathComponent) is not a FASTQ file (.fastq, .fq or the same with .gz)."
             }
+            // Import can move a loose FASTQ into a bundle after selection. Never guess a replacement.
+            guard FileManager.default.isReadableFile(atPath: file.path) else {
+                return "Cannot read \(url.lastPathComponent). Check that the file is available, then select the reads again in the sidebar."
+            }
             guard seen.insert(file.path).inserted else { return "The same file was chosen twice." }
         }
         return nil

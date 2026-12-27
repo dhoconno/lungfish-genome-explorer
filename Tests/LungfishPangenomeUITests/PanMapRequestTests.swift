@@ -44,6 +44,29 @@ struct PanMapRequestTests {
         }
     }
 
+    @Test func aMovedReadRequiresSelectingTheNewBundle() throws {
+        let scratch = try Scratch()
+        let source = try scratch.file("Reads/sample.fastq")
+        let selected = try PanMapRequest.readFiles(from: [source], project: scratch.project)
+        let bundle = try scratch.bundle("Reads/sample.lungfishfastq", files: [])
+        try FileManager.default.moveItem(at: source, to: bundle.appendingPathComponent("sample.fastq"))
+
+        let stale = PanMapRequest(reads: selected, preset: "short", threads: 1, paired: false)
+        #expect(stale.problem(in: scratch.project)?.contains("sample.fastq") == true)
+        let refreshed = try PanMapRequest.readFiles(from: [bundle], project: scratch.project)
+        #expect(PanMapRequest(reads: refreshed, preset: "short", threads: 1, paired: false)
+            .problem(in: scratch.project) == nil)
+    }
+
+    @Test func missingSecondMatePreventsAPairedRun() throws {
+        let scratch = try Scratch()
+        let first = try scratch.file("Reads/example_R1.fastq.gz")
+        let second = try scratch.file("Reads/example_R2.fastq.gz")
+        try FileManager.default.removeItem(at: second)
+        let request = PanMapRequest(reads: [first, second], preset: "short", threads: 1, paired: true)
+        #expect(request.problem(in: scratch.project)?.contains("example_R2.fastq.gz") == true)
+    }
+
     @Test func twoFilesAreOnlyForPairedShortReads() throws {
         let scratch = try Scratch()
         let r1 = try scratch.file("Reads/run_R1.fq.gz"), r2 = try scratch.file("Reads/run_R2.fq.gz")
