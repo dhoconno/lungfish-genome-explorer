@@ -1,5 +1,7 @@
 # Issues 39 and 40, then the ranked backlog (the IB plan)
 
+Status: active. Issues 39 and 40 remain open as of December 27, 2026. Check the remaining work against the current release before selecting the next backlog items.
+
 Round 2 applied on 2026-12-11 by `lge-planner` to the draft (`SCR/plan/PLAN-DRAFT.md`), from the five challenges (`SCR/challenge/*.md`), the votes (`SCR/votes/*.md`) and the rulings `SCR/rulings/BIO-RANKS.md` and `SCR/rulings/SWIFT-SANITIZER.md`. SCR is `~/lungfish-phase-records/bio-s1-2026-12-11`, and `SCR/plan/ROUND2-CHANGES.md` lists each change with its source. Every `path:line` is at `28b7a8b6b` (origin/main, 2026-12-10) unless it says `@27cc35c10d` (the program head, 2026-12-11) or names a records file. At `27cc35c10d` the tsv rows after line 501 sit one line earlier, since `408e88abee` closed one. Lane ids start `IB-`. Records, rulings, votes and lane reports stay in the records folder of the session that runs this plan.
 
 ## Name
