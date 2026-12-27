@@ -102,7 +102,7 @@ final class RNASeqReferenceRowsAtOnceTests: XCTestCase {
         XCTAssertNil(model.install("human/gencode-50"))
         XCTAssertTrue(model.isChecking)
         XCTAssertTrue(reporter.items.isEmpty)
-        let checked = await waitUntil { !model.isChecking }
+        let checked = await LungfishTestSupport.waitUntil { !model.isChecking }
         XCTAssertTrue(checked)
         XCTAssertTrue(model.rows.allSatisfy { model.canDownload($0) })
     }
