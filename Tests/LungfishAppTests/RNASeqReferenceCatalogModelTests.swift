@@ -28,7 +28,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
             stage("Building the salmon index, which takes about an hour")
             if hold { try await Task.sleep(nanoseconds: 300_000_000) }
             if let failing { throw failing }
-        }, toolsCheck: { toolsMissing })
+        }, toolsCheck: { toolsMissing }, systemRAMBytes: .max)
     }
 
     func waitUntilIdle(_ model: RNASeqReferenceCatalogModel) async {
@@ -38,6 +38,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
     func testDownloadRunsTheInstallCommandOnADownloadRowThatRecordsIt() async throws {
         let reporter = RecordingOperationReporter(), launches = Launches()
         let model = model(reporter: reporter, launches: launches)
+        await model.refresh()
         model.install("human/gencode-50")
         XCTAssertTrue(model.installing.contains("human/gencode-50"))
         await waitUntilIdle(model)
@@ -57,6 +58,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
         let reporter = RecordingOperationReporter(), launches = Launches()
         struct Refused: LocalizedError { var errorDescription: String? { "Install the RNA-Seq Analysis pack first." } }
         let model = model(reporter: reporter, launches: launches, failing: Refused())
+        await model.refresh()
         model.install("mouse/gencode-M39")
         await waitUntilIdle(model)
         let row = try XCTUnwrap(reporter.items.first)
@@ -67,6 +69,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
     func testASecondClickWhileInstallingStartsNoSecondRow() async {
         let reporter = RecordingOperationReporter(), launches = Launches()
         let model = model(reporter: reporter, launches: launches)
+        await model.refresh()
         model.install("human/gencode-50")
         XCTAssertNil(model.install("human/gencode-50"))
         await waitUntilIdle(model)
@@ -97,6 +100,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
     func testCancelOnTheRowCancelsItsOperationsRow() async throws {
         let reporter = RecordingOperationReporter()
         let model = model(reporter: reporter, launches: Launches(), hold: true)
+        await model.refresh()
         model.install("human/gencode-50")
         for _ in 0..<50 where reporter.items.first?.hasCancelCallback != true { try await Task.sleep(nanoseconds: 5_000_000) }
         model.cancel("human/gencode-50")
@@ -111,7 +115,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
 
     /// A 16 GB Mac can install a row whose index is served, since it checks a count's memory, not a build's. The
     /// refusal sits on the row only while its Download is off (UX and editorial rulings 2026-11-27).
-    func testOnA16GBMacOnlyARowWithAServedIndexHasDownloadOn() {
+    func testOnA16GBMacOnlyARowWithAServedIndexHasDownloadOn() async {
         var served = ReferenceSetCatalog.entries[0]
         served.servedIndex = ServedSalmonIndex(
             url: "https://example.org/i.zip", archiveBytes: 8_000_000_000, archiveSHA256: String(repeating: "a", count: 64),
@@ -121,6 +125,7 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
         let model = RNASeqReferenceCatalogModel(
             reporter: RecordingOperationReporter(), storageRoot: { URL(fileURLWithPath: "/nonexistent-root") },
             launch: { _, _, _, _ in }, toolsCheck: { false }, entries: [served, built], systemRAMBytes: 17_179_869_184)
+        await model.refresh()
         let rows = model.rows
         XCTAssertNil(model.statusLine(rows[0]))
         XCTAssertTrue(model.canDownload(rows[0]))
@@ -131,14 +136,16 @@ final class RNASeqReferenceCatalogModelTests: XCTestCase {
         let tiny = RNASeqReferenceCatalogModel(
             reporter: RecordingOperationReporter(), storageRoot: { URL(fileURLWithPath: "/nonexistent-root") },
             launch: { _, _, _, _ in }, toolsCheck: { false }, entries: [served], systemRAMBytes: 4_294_967_296)
+        await tiny.refresh()
         XCTAssertEqual(tiny.statusLine(tiny.rows[0]),
                        "Counting needs 6 GB of memory, more than this Mac has. "
                        + "Count on a Linux computer instead, as the RNA-seq chapter of the manual shows.")
     }
 
     /// The owner's direction of 2026-11-27: the row shows one figure, the disk space the set uses once installed.
-    func testEachRowShowsOnlyTheDiskSpaceItsSetUsesOnceInstalled() {
+    func testEachRowShowsOnlyTheDiskSpaceItsSetUsesOnceInstalled() async {
         let model = model(reporter: RecordingOperationReporter(), launches: Launches())
+        await model.refresh()
         XCTAssertEqual(model.rows.map { model.sizeWords($0.entry) }, ["18.6 GB", "15 GB", "10.9 GB", "13.5 GB"])
         XCTAssertEqual(ReferenceSetCatalog.description, "Genome, genes and salmon index for counting bulk RNA-seq reads.")
         XCTAssertEqual(RNASeqReferenceCatalogModel.sizeHelp, "Disk space this set uses once installed")

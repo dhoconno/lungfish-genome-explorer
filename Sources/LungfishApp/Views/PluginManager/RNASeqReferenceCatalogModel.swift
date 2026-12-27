@@ -33,6 +33,10 @@ final class RNASeqReferenceCatalogModel {
     var failure: [String: String] = [:]
     /// True when gffread or salmon is missing, so Download is off and the words name the pack (UX trap 5).
     private(set) var toolsMissing = false
+    private var checkedRoot: URL?
+    private var refreshGate = AsyncRequestGate<URL>()
+    var isChecking: Bool { checkedRoot == nil }
+
     private var operationIDs: [String: UUID] = [:]
 
     let systemRAMBytes: Int64
@@ -95,15 +99,15 @@ final class RNASeqReferenceCatalogModel {
             + "Count on a Linux computer instead, as the RNA-seq chapter of the manual shows."
     }
 
-    /// Whether the row's Download is on: no refusal for memory or the pack.
+    /// Download requires a completed check of the current catalog and the tools.
     func canDownload(_ row: Row) -> Bool {
-        memoryRefusal(row.entry) == nil && !toolsMissing
+        !isChecking && !row.state.isReady && !toolsMissing && memoryRefusal(row.entry) == nil
     }
 
     /// The row's one status line, nil when the icon and the action say it all. A refusal shows only while Download
     /// is off, on the row whose Download it turns off.
     func statusLine(_ row: Row) -> String? {
-        if row.state.isReady { return nil }
+        if isChecking || row.state.isReady { return nil }
         if let refusal = memoryRefusal(row.entry) { return refusal }
         if toolsMissing { return Self.packRefusal }
         if case .setWithoutIndex = row.state { return Self.partlyInstalled }
@@ -118,19 +122,37 @@ final class RNASeqReferenceCatalogModel {
 
     /// Reads what the storage root holds of each entry, off the main actor.
     func refresh() async {
-        let root = storageRoot()
-        toolsMissing = await toolsCheck()
+        checkedRoot = nil
         let entries = self.entries
-        let states = await Task.detached {
-            entries.map { ReferenceSetCatalog.state(of: $0, storageRoot: root) }
-        }.value
-        rows = zip(entries, states).map { Row(entry: $0, state: $1) }
+        while true {
+            let root = storageRoot()
+            let request = refreshGate.begin(identity: root)
+            let missing = await toolsCheck()
+            guard refreshGate.isCurrent(request) else { return }
+            let states = await Task.detached {
+                entries.map { ReferenceSetCatalog.state(of: $0, storageRoot: root) }
+            }.value
+            guard refreshGate.isCurrent(request) else { return }
+            // A storage move can finish while the check is in flight.
+            guard root == storageRoot() else { continue }
+            toolsMissing = missing
+            rows = zip(entries, states).map { Row(entry: $0, state: $1) }
+            checkedRoot = root
+            return
+        }
     }
 
     /// Registers the install row and, only when it starts, runs the command on it.
     @discardableResult
     func install(_ entryID: String) -> OperationStartResult? {
-        guard !installing.contains(entryID), let entry = entries.first(where: { $0.id == entryID }) else { return nil }
+        guard !installing.contains(entryID), let row = rows.first(where: { $0.id == entryID }),
+              canDownload(row) else { return nil }
+        guard checkedRoot == storageRoot() else {
+            checkedRoot = nil
+            Task { await refresh() }
+            return nil
+        }
+        let entry = row.entry
         let invocation = CLIManagedToolsRunner.installReference(defaultID: entryID)
         let result = reporter.begin(
             title: "RNA-seq Reference Set: \(entry.title)",
@@ -143,7 +165,7 @@ final class RNASeqReferenceCatalogModel {
         operationIDs[entryID] = operationID
         failure[entryID] = nil
         message[entryID] = "Starting\u{2026}"
-        Task {
+        Task { [self] in
             defer {
                 installing.remove(entryID)
                 operationIDs[entryID] = nil

@@ -118,7 +118,7 @@ private struct RNASeqReferenceRow: View {
 
     @ViewBuilder
     private var statusIcon: some View {
-        if installing {
+        if installing || model.isChecking {
             ProgressView()
                 .controlSize(.small)
                 .tint(.lungfishCreamsicleFallback)
@@ -145,6 +145,11 @@ private struct RNASeqReferenceRow: View {
             } label: { Text("Cancel") }
             .controlSize(.small)
             .help("Cancel this install")
+        } else if model.isChecking {
+            Text("Checking…")
+                .font(.caption)
+                .foregroundStyle(Color.lungfishSecondaryText)
+                .accessibilityIdentifier(RNASeqReferenceSetsAccessibilityID.status(row.id))
         } else if row.state.isReady {
             Text(RNASeqReferenceCatalogModel.installedWords)
                 .font(.caption)
