@@ -118,6 +118,8 @@ final class DemoProjectProvenanceLoadTests: XCTestCase {
             try fileManager.setAttributes([.modificationDate: pastDate.addingTimeInterval(60)], ofItemAtPath: file.path)
         }
         try assertSeen("a changed byte") { try Data("ONE".utf8).write(to: file) }
+        // A private umask can already leave the file at 0600. Start with owner read access only.
+        try fileManager.setAttributes([.posixPermissions: 0o400], ofItemAtPath: file.path)
         try assertSeen("a changed permission") {
             try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         }
