@@ -40,7 +40,7 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
         XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
         XCTAssertEqual(
-            ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [],
+            names.filter { !$0.hasPrefix("._") }, [],
             "a cancelled import publishes no bundle"
         )
     }
@@ -59,7 +59,7 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
         let parent = held.project.appendingPathComponent("Classifications", isDirectory: true)
         let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
         XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
-        XCTAssertEqual(ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [])
+        XCTAssertEqual(names.filter { !$0.hasPrefix("._") }, [])
     }
 
     /// Review 12.06-M1 fix 6. A cancel while the conversion writes the bundle, which the two cases above never meet,
@@ -77,7 +77,7 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
         XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
         XCTAssertEqual(
-            ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [],
+            names.filter { !$0.hasPrefix("._") }, [],
             "the cancel removed the bundle the conversion was writing"
         )
     }
@@ -96,7 +96,7 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
         let parent = held.project.appendingPathComponent("Classifications", isDirectory: true)
         let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
         XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
-        XCTAssertEqual(ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [])
+        XCTAssertEqual(names.filter { !$0.hasPrefix("._") }, [])
     }
 
     // MARK: - Holding the command at work

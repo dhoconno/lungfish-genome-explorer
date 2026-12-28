@@ -49,7 +49,7 @@ final class ImportCzIdCommandTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: bundleURL.path))
         let parent = bundleURL.deletingLastPathComponent()
         let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
-        XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") })
+        XCTAssertEqual(names.filter { !$0.hasPrefix("._") }, [bundleURL.lastPathComponent])
         let sibling = parent.appendingPathComponent("Control", isDirectory: true)
         try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
         func permissions(_ directory: URL) throws -> Int {
@@ -137,8 +137,10 @@ final class ImportCzIdCommandTests: XCTestCase {
         XCTAssertEqual(event["event"] as? String, "failed", last)
         XCTAssertFalse(((event["error"] as? String) ?? "").isEmpty, last)
         let classifications = scratch.project.appendingPathComponent("Classifications", isDirectory: true)
-        let entries = (try? FileManager.default.contentsOfDirectory(atPath: classifications.path)) ?? []
-        XCTAssertEqual(entries.filter { $0.hasSuffix(".lungfishtax") }, [], "a failed conversion publishes no bundle")
+        if FileManager.default.fileExists(atPath: classifications.path) {
+            let entries = try FileManager.default.contentsOfDirectory(atPath: classifications.path)
+            XCTAssertEqual(entries.filter { !$0.hasPrefix("._") }, [], "a failed conversion left output behind")
+        }
     }
 
     func testLateOccupiedCzIdBundleReportsOnlyOutputError() async throws {
@@ -189,10 +191,11 @@ final class ImportCzIdCommandTests: XCTestCase {
         XCTAssertEqual(names.last, "failed")
         let occupied = "Classification bundle already exists: \(scratch.normalized(bundle.path))"
         XCTAssertEqual(events.last?["error"] as? String, cancel ? ImportCancellation.message : occupied)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bundle.path), ["prior.txt"])
+        let children = try FileManager.default.contentsOfDirectory(atPath: bundle.path)
+        XCTAssertEqual(children.filter { !$0.hasPrefix("._") }, ["prior.txt"])
         XCTAssertEqual(try Data(contentsOf: marker), prior)
         let namesAfter = try FileManager.default.contentsOfDirectory(atPath: bundle.deletingLastPathComponent().path)
-        XCTAssertFalse(namesAfter.contains { $0.hasPrefix(".cz-id-") })
+        XCTAssertEqual(namesAfter.filter { !$0.hasPrefix("._") }, [bundle.lastPathComponent])
     }
 
     private func fixtureURL(_ relativePath: String) throws -> URL {

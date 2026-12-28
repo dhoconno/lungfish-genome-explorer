@@ -28,7 +28,8 @@ final class ImportCzIdPublicationTests: XCTestCase {
         try await command.run()
         let folder = project.appendingPathComponent("Classifications", isDirectory: true)
         let bundle = folder.appendingPathComponent("Shared-Sample.lungfishtax", isDirectory: true)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [bundle.lastPathComponent])
+        let entries = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(entries.filter { !$0.hasPrefix("._") }, [bundle.lastPathComponent])
         XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("classification.czid.tsv")), Data(report.utf8))
         let loaded = try ClassificationResult.load(from: bundle)
         XCTAssertEqual(loaded.tree.node(taxId: 900000001)?.readsDirect, 7)
@@ -140,6 +141,8 @@ final class ImportCzIdPublicationTests: XCTestCase {
                 files[name + "/"] = Data()
             } else {
                 guard values.isRegularFile == true else { throw CocoaError(.fileReadUnknown) }
+                // A companion can appear at any depth. Keep hidden records and all directories.
+                if item.lastPathComponent.hasPrefix("._") { continue }
                 files[name] = try Data(contentsOf: item)
             }
         }
