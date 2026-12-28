@@ -403,7 +403,11 @@ final class ProjectOperationsRestoreTests: XCTestCase {
         try await exerciseLateCancellation(acknowledgeWhileClosed: false)
     }
 
-    private func exerciseLateCancellation(acknowledgeWhileClosed: Bool) async throws {
+    func testImmediateReopenAfterClosedCancellationShowsTheSavedCloseRecord() async throws {
+        try await exerciseLateCancellation(acknowledgeWhileClosed: true, reopenImmediately: true)
+    }
+
+    private func exerciseLateCancellation(acknowledgeWhileClosed: Bool, reopenImmediately: Bool = false) async throws {
         let a = try XCTUnwrap(projectA)
         let scope = OperationsPanelScope(projectURL: a)
         let (center, restore) = SavedOperationsFixture.launch(lease: lease)
@@ -430,8 +434,10 @@ final class ProjectOperationsRestoreTests: XCTestCase {
 
         if acknowledgeWhileClosed {
             XCTAssertTrue(center.acknowledgeCancellation(id: id, finishedAt: endedAt))
-            await restore.lateUnload?.value
-            XCTAssertTrue(center.items.isEmpty)
+            if !reopenImmediately {
+                await restore.lateUnload?.value
+                XCTAssertTrue(center.items.isEmpty)
+            }
         }
         // Keep the same recorder. Its long debounce leaves any queued end pending across the lease change.
         lease.isHeld = true

@@ -86,6 +86,9 @@ public final class OperationHistoryRecorder: NSObject {
         guard attachments[root] == nil else { return [] }
         let stamp = UUID()
         attachments[root] = stamp
+        // A reopen can beat the app's deferred unload. Retire only mapped rows that ended while detached
+        // before the first suspension, so a live worker ending during the read keeps its row.
+        removeEndedRows(for: root, mappedOnly: true)
         let records = await store.load(projectRoot: projectRoot)
         // An unload may have detached this read or a new opening may already own the same root.
         guard attachments[root] == stamp else { return [] }
@@ -114,8 +117,13 @@ public final class OperationHistoryRecorder: NSObject {
     public func unloadSavedRows(for projectRoot: URL) {
         let root = OperationHistoryStore.canonicalKey(projectRoot)
         attachments[root] = nil
+        removeEndedRows(for: root, mappedOnly: false)
+    }
+
+    private func removeEndedRows(for root: String, mappedOnly: Bool) {
         let ended = center.items.filter { item in
             guard item.state.hasEnded, let url = item.routeContext?.projectURL else { return false }
+            if mappedOnly, recordIDs[RowKey(root: root, liveID: item.id)] == nil { return false }
             return OperationHistoryStore.canonicalKey(url) == root
         }.map(\.id)
         guard !ended.isEmpty else { return }
