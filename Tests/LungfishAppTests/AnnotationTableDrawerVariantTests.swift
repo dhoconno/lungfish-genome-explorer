@@ -97,6 +97,36 @@ final class AnnotationTableDrawerVariantTests: XCTestCase {
         XCTAssertEqual(Set(drawer.displayedAnnotations.map(\.chromosome)), ["record-a", "record-c"])
     }
 
+    func testDisjointTypeRuleStaysEmptyAfterScopeMetadataArrives() throws {
+        let drawer = try createDrawerWithAnnotationsAndVariants(bedLines: [
+            "a\t0\t10\tTurn-g\t0\t+\t0\t10\t0,0,0\t1\t10\t0\tgene\tID=g",
+            "a\t1\t6\tTurn-e\t0\t+\t1\t6\t0,0,0\t1\t5\t0\texon\tID=e",
+            "b\t0\t10\tTurn-other\t0\t+\t0\t10\t0,0,0\t1\t10\t0\texon\tID=other",
+        ])
+        drawer.visibleAnnotationTypes = ["gene"]
+        let gate = AnnotationScopeMetadataQueryGate()
+        drawer.debugAnnotationScopeMetadataQueryGate = gate
+        drawer.setAllowedChromosomes(["a"])
+        XCTAssertTrue(gate.waitUntilPaused())
+        drawer.debugSetAnnotationFilterText("Turn type=exon")
+        drawer.debugRefreshDisplayedAnnotations()
+        gate.resume()
+
+        waitForDisplayedAnnotations(drawer) {
+            drawer.activeAnnotationScopeMetadataQueryCancelToken == nil && drawer.activeAnnotationQueryCancelToken == nil
+        }
+        XCTAssertNil(drawer.activeAnnotationScopeMetadataQueryCancelToken)
+        XCTAssertNil(drawer.activeAnnotationQueryCancelToken)
+        XCTAssertEqual(drawer.totalAnnotationCount, 2)
+        XCTAssertEqual(drawer.visibleAnnotationTypes, ["gene"])
+        XCTAssertTrue(drawer.displayedAnnotations.isEmpty)
+        XCTAssertNil(drawer.annotationSearchRegion)
+
+        drawer.selectAllTypes(drawer)
+        waitForDisplayedAnnotations(drawer) { drawer.activeAnnotationQueryCancelToken == nil }
+        XCTAssertEqual(drawer.displayedAnnotations.map(\.name), ["Turn-e"])
+    }
+
     func testAnnotationFilterChangeDoesNotStrandInFlightScopeMetadata() throws {
         let drawer = try createDrawerWithAnnotationsAndVariants(bedLines: [
             "record-a\t0\t10\tgene-a\t0\t+\t0\t10\t0,0,0\t1\t10\t0\tgene\tscope_key=A",

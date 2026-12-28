@@ -63,17 +63,13 @@ extension AnnotationTableDrawerView {
             guard let index = searchIndex else { throw AnnotationTableExportServiceError.noScientificSources }
             let parsed = parseAnnotationFilterText(annotationFilterText.trimmingCharacters(in: .whitespacesAndNewlines))
             let visibleTypeFilter = visibleAnnotationTypes.count < availableAnnotationTypes.count ? visibleAnnotationTypes : []
-            let mergedTypes: Set<String> = {
-                guard let explicit = parsed.typeFilter, !explicit.isEmpty else { return visibleTypeFilter }
-                return visibleTypeFilter.isEmpty ? explicit : visibleTypeFilter.intersection(explicit)
-            }()
             let request = AnnotationTableAnnotationQueryRequest(
                 databases: index.annotationDatabaseHandles.map {
                     ($0.trackId, $0.db.databaseURL, index.annotationTrackName(for: $0.trackId))
                 },
                 allowedChromosomes: allowedAnnotationChromosomes,
                 nameFilter: parsed.nameFilter,
-                types: mergedTypes,
+                types: visibleTypeFilter,
                 query: parsed,
                 databaseColumnFilters: annotationDatabaseColumnFilters(featureID: parsed.featureID),
                 allColumnFilters: annotationColumnFilterClauses,

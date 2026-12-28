@@ -51,6 +51,16 @@ final class AnnotationScopeMetadataQueryGate: @unchecked Sendable {
 }
 #endif
 
+extension AnnotationTableDrawerView.AnnotationFilterQuery {
+    /// SQLite treats [] as unrestricted. Only two active, disjoint constraints produce nil (no matches).
+    nonisolated func matchingTypes(among buttons: Set<String>) -> Set<String>? {
+        guard let typeFilter, !typeFilter.isEmpty else { return buttons }
+        if buttons.isEmpty { return typeFilter }
+        let common = buttons.intersection(typeFilter)
+        return common.isEmpty ? nil : common
+    }
+}
+
 /// Snapshot of annotation database state needed for background annotation-table queries.
 /// Stores database URLs, not live handles, so each background query uses its own
 /// read-only SQLite connection instead of sharing the main actor's NOMUTEX handle.

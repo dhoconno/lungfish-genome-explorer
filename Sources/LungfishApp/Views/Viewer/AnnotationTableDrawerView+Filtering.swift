@@ -126,18 +126,22 @@ extension AnnotationTableDrawerView {
         case .samples: sampleFilterText
         }
 
-        // Build the type filter set — only pass types if not all are selected
-        let typeFilter: Set<String> = visibleTypes.count < availableTypes.count ? visibleTypes : []
-
         let entityName = activeTab == .annotations ? "annotations" : "variants"
         let activeTotal = activeTab == .annotations ? totalAnnotationCount : totalVariantCount
 
-        // Parse tab-specific advanced search expressions.
         let annotationQuery = parseAnnotationFilterText(currentFilterText)
         let variantQuery = parseVariantFilterText(currentFilterText)
         let nameFilter = activeTab == .annotations ? annotationQuery.nameFilter : variantQuery.nameFilter
 
-        // SQLite mode: query the database directly with filters
+        let buttons: Set<String> = visibleTypes.count < availableTypes.count ? visibleTypes : []
+        let resolved = activeTab == .annotations ? annotationQuery.matchingTypes(among: buttons) : buttons
+        guard let typeFilter = resolved else {
+            setAnnotationBaseResults([])
+            applyAnnotationColumnFiltersFromBase()
+            onAnnotationRowsLoaded?()
+            return
+        }
+
         if let index = searchIndex, (index.hasDatabaseBackend || index.hasVariantDatabase) {
             if activeTab == .variants {
                 updateDisplayedVariants(index: index, typeFilter: typeFilter, query: variantQuery)
@@ -145,15 +149,9 @@ extension AnnotationTableDrawerView {
                 return
             }
 
-            // Annotations tab: global query
-            let mergedTypeFilter: Set<String> = {
-                guard let explicitType = annotationQuery.typeFilter, !explicitType.isEmpty else { return typeFilter }
-                if typeFilter.isEmpty { return explicitType }
-                return typeFilter.intersection(explicitType)
-            }()
             let databaseColumnFilters = annotationDatabaseColumnFilters(featureID: annotationQuery.featureID)
             let hasNarrowingFilter = !nameFilter.isEmpty || annotationQuery.featureID != nil
-                || !mergedTypeFilter.isEmpty
+                || !typeFilter.isEmpty
                 || annotationQuery.chromosome != nil
                 || annotationQuery.start != nil
                 || annotationQuery.end != nil
@@ -173,7 +171,7 @@ extension AnnotationTableDrawerView {
                 let filtered = fetchAnnotationRowsForDisplay(
                     index: index,
                     nameFilter: nameFilter,
-                    typeFilter: mergedTypeFilter,
+                    typeFilter: typeFilter,
                     query: annotationQuery,
                     databaseColumnFilters: databaseColumnFilters,
                     requiresPostOnlyColumnFiltering: false
@@ -196,7 +194,7 @@ extension AnnotationTableDrawerView {
                     let filtered = fetchAnnotationRowsForDisplayOffMain(
                         context: context,
                         nameFilter: nameFilter,
-                        typeFilter: mergedTypeFilter,
+                        typeFilter: typeFilter,
                         query: annotationQuery,
                         databaseColumnFilters: databaseColumnFilters,
                         allColumnFilters: allColumnFilters,

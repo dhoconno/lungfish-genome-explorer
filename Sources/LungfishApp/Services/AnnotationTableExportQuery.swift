@@ -20,6 +20,7 @@ struct AnnotationTableAnnotationQueryRequest: @unchecked Sendable {
     let databases: [(trackID: String, url: URL, trackName: String?)]
     let allowedChromosomes: Set<String>?
     let nameFilter: String
+    /// Button selection at capture time. Keep the typed constraint in query until the request runs.
     let types: Set<String>
     let query: AnnotationTableDrawerView.AnnotationFilterQuery
     let databaseColumnFilters: [AnnotationDatabase.ColumnFilterClause]
@@ -30,7 +31,7 @@ struct AnnotationTableAnnotationQueryRequest: @unchecked Sendable {
 
     func run(shouldCancel: @escaping @Sendable () -> Bool) throws -> [AnnotationSearchIndex.SearchResult] {
         if shouldCancel() { throw AnnotationTableExportQueryError.cancelled }
-        if allowedChromosomes?.isEmpty == true { return [] }
+        guard allowedChromosomes?.isEmpty != true, let types = query.matchingTypes(among: types) else { return [] }
         var rows: [AnnotationSearchIndex.SearchResult] = []
         for handle in databases {
             if shouldCancel() { throw AnnotationTableExportQueryError.cancelled }
