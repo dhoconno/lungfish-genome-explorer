@@ -30,6 +30,24 @@ final class CzIdDataConverterTests: XCTestCase {
         XCTAssertEqual(sarsCoV2.nrReadCount, 5)
     }
 
+    func testCancellationDuringReportConstructionStopsBeforeWritingTheFirstFile() throws {
+        let output = try TestTempDirectory.make(prefix: "czid-cancel")
+        defer { TestTempDirectory.cleanup(output) }
+        let bundle = output.appendingPathComponent("cancel.lungfishtax", isDirectory: true)
+        var checksDuringConversion = 0
+        XCTAssertThrowsError(try CzIdDataConverter.convertTaxonReport(
+            at: fixtureURL("minimal_taxon_report.tsv"),
+            outputDirectory: bundle,
+            checkCancellation: {
+                guard FileManager.default.fileExists(atPath: bundle.path) else { return }
+                checksDuringConversion += 1
+                if checksDuringConversion == 2 { throw CancellationError() }
+            }
+        )) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(checksDuringConversion, 2)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bundle.path), [])
+    }
+
     func testConvertsTaxonReportToClassificationResult() throws {
         let fixture = fixtureURL("minimal_taxon_report.tsv")
         let outputDirectory = FileManager.default.temporaryDirectory

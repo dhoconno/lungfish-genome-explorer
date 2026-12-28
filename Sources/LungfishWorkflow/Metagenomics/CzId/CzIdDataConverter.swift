@@ -18,6 +18,13 @@ public enum CzIdDataConverter {
     /// row has no taxon ID or name (CZID-REAL-EXPORT-FORMAT). An empty cell under a count column is 0, because CZ-ID
     /// writes no count where a taxon has no hits.
     public static func parseTaxonReport(at url: URL) throws -> CzIdParsedTaxonReport {
+        try parseTaxonReport(at: url, checkCancellation: {})
+    }
+
+    private static func parseTaxonReport(
+        at url: URL, checkCancellation: () throws -> Void
+    ) throws -> CzIdParsedTaxonReport {
+        try checkCancellation()
         let text = try String(contentsOf: url, encoding: .utf8)
         let fileName = url.lastPathComponent
         // Each line keeps its number in the file, which is the row a spreadsheet shows, so a refusal can name it.
@@ -54,6 +61,7 @@ public enum CzIdDataConverter {
         var metadata = CzIdImportMetadata()
 
         for line in lines.dropFirst() {
+            try checkCancellation()
             let fields = try splitFields(line.text, delimiter: delimiter, url: url)
             guard !fields.allSatisfy({ $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
                 continue
@@ -123,10 +131,12 @@ public enum CzIdDataConverter {
         sampleNameOverride: String? = nil,
         additionalInputURLs: [URL] = [],
         provenanceToolName: String = "lungfish cz-id import",
-        provenanceParameters: [String: ParameterValue] = [:]
+        provenanceParameters: [String: ParameterValue] = [:],
+        checkCancellation: () throws -> Void = {}
     ) throws -> CzIdConversion {
         let runClock = ProvenanceRunClock()
-        let parsed = try parseTaxonReport(at: url)
+        let parsed = try parseTaxonReport(at: url, checkCancellation: checkCancellation)
+        try checkCancellation()
         let sampleName = sampleNameOverride?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             ?? parsed.metadata.sampleName
             ?? url.deletingPathExtension().lastPathComponent
@@ -134,9 +144,12 @@ public enum CzIdDataConverter {
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
         let reportURL = outputDirectory.appendingPathComponent("classification.kreport")
-        try kreportText(from: parsed.rows).write(to: reportURL, atomically: true, encoding: .utf8)
+        let report = try kreportText(from: parsed.rows, checkCancellation: checkCancellation)
+        try checkCancellation()
+        try report.write(to: reportURL, atomically: true, encoding: .utf8)
 
         let outputURL = outputDirectory.appendingPathComponent("classification.czid.tsv")
+        try checkCancellation()
         try FileManager.default.copyItemReplacingExistingItem(at: url, to: outputURL)
         let recordedSourceFiles = sourceInputURL == nil ? [url] : [outputURL]
 
@@ -155,6 +168,7 @@ public enum CzIdDataConverter {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
 
+        try checkCancellation()
         let tree = try KreportParser.parse(url: reportURL)
         var config = ClassificationConfig(
             inputFiles: sourceInputURL == nil ? [url] : [outputURL],
@@ -182,6 +196,7 @@ public enum CzIdDataConverter {
         )
         try result.save(to: outputDirectory)
 
+        try checkCancellation()
         try writeProvenance(
             input: url,
             sourceInput: sourceInputURL,
@@ -212,8 +227,17 @@ public enum CzIdDataConverter {
     /// counted twice. A report with no root row gets one, whose clade is the sample's total reads from `nt_count` /
     /// `nt_rpm` (CZ-ID writes no root and no unclassified row), or else the sum of the top-level clades.
     public static func kreportText(from rows: [CzIdTaxonReportRow]) -> String {
+        kreportText(from: rows, checkCancellation: {})
+    }
+
+    private static func kreportText(
+        from rows: [CzIdTaxonReportRow], checkCancellation: () throws -> Void
+    ) rethrows -> String {
         let isRoot: (CzIdTaxonReportRow) -> Bool = { $0.rank.normalizedHeaderKey == "root" || $0.taxId == 1 }
-        let genusIds = Set(rows.filter { $0.rank.normalizedHeaderKey == "genus" && !isRoot($0) }.map(\.taxId))
+        let genusIds = Set(try rows.filter {
+            try checkCancellation()
+            return $0.rank.normalizedHeaderKey == "genus" && !isRoot($0)
+        }.map(\.taxId))
         let parentGenus: (CzIdTaxonReportRow) -> Int? = { row in
             guard let genus = row.genusTaxId, genus != row.taxId, genusIds.contains(genus),
                   row.rank.normalizedHeaderKey != "genus", !isRoot(row) else { return nil }
@@ -227,9 +251,13 @@ public enum CzIdDataConverter {
         }
         var childrenByGenus: [Int: [CzIdTaxonReportRow]] = [:]
         for row in sortedRows {
+            try checkCancellation()
             if let genus = parentGenus(row) { childrenByGenus[genus, default: []].append(row) }
         }
-        let topLevelRows = sortedRows.filter { parentGenus($0) == nil && !isRoot($0) }
+        let topLevelRows = try sortedRows.filter {
+            try checkCancellation()
+            return parentGenus($0) == nil && !isRoot($0)
+        }
         let topLevelReads = topLevelRows.reduce(0) { $0 + $1.ntReadCount }
 
         let rootRow = rows.first(where: isRoot)
@@ -261,10 +289,12 @@ public enum CzIdDataConverter {
         }
 
         for row in sortedRows where parentGenus(row) == nil {
+            try checkCancellation()
             let children = isRoot(row) ? [] : childrenByGenus[row.taxId] ?? []
             let childReads = children.reduce(0) { $0 + $1.ntReadCount }
             append(row, direct: max(0, row.ntReadCount - childReads), indent: "  ")
             for child in children {
+                try checkCancellation()
                 append(child, direct: child.ntReadCount, indent: "    ")
             }
         }

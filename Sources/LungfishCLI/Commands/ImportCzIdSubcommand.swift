@@ -14,8 +14,8 @@ extension ImportCommand {
     /// The Import Center's CZ-ID row runs this command with `--format json` and shows its events (Phase 2.12
     /// lane 12.06). SIGTERM, the row's Cancel, cancels the import (decision S7 of Phase 2.11). A report file is
     /// read on a thread of its own first, so a cancel while it is read ends the run at once and writes nothing.
-    /// The conversion then writes the bundle on the run's own task, so a cancel during the write waits for it,
-    /// and the run removes the bundle it made before it records the cancel and exits 125.
+    /// Conversion checks for cancellation between rows on the importing task. Once the writer stops,
+    /// the run removes its bundle before recording the cancellation and exiting 125.
     struct CzIdSubcommand: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "cz-id",
@@ -132,7 +132,8 @@ extension ImportCommand {
                             "outputBundle": .file(bundleURL),
                             "metadataPath": metadataURL.map(ParameterValue.file) ?? .null,
                             "nonHostFastqPath": nonHostFastqURL.map(ParameterValue.file) ?? .null,
-                        ]
+                        ],
+                        checkCancellation: { try Task.checkCancellation() }
                     )
                 }
                 // A cancel that came during the write is still a cancel. Nothing writes to the bundle any more,
