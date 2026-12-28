@@ -847,8 +847,7 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
 
     // MARK: - Row commands
 
-    /// Extracts the reads of the selected taxa, or of `row` alone when
-    /// nothing actionable is selected.
+    /// Menu commands use the selection, falling back to the clicked row.
     private func extractReads(targeting row: Int) {
         if selectedActionableNodesByIdentity().isEmpty {
             selectClickedRowForContextMenuIfNeeded(row)
@@ -958,10 +957,7 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
 
     // MARK: - Accessibility cell actions
 
-    /// The commands every cell of an actionable row publishes to AX clients,
-    /// named as the context menu names them. Handlers resolve the row from
-    /// the cell when they run; the outline rebuilds its cells on every
-    /// reload, and a row's index moves as the tree expands and collapses.
+    /// Resolve the row at invocation because expanding or reloading the outline can move it.
     private func accessibilityActions(for cellView: NSView, node: TaxonNode) -> [NSAccessibilityCustomAction] {
         guard actionableNode(node) != nil else { return [] }
         func action(_ name: String, _ body: @escaping @MainActor (TaxonomyTableView, Int) -> Void) -> NSAccessibilityCustomAction {
@@ -971,12 +967,16 @@ public class TaxonomyTableView: NSView, NSOutlineViewDataSource, NSOutlineViewDe
             }
         }
         var actions: [NSAccessibilityCustomAction] = []
-        // Only the commands that apply to this row now: a leaf offers no
-        // expand or collapse, an expanded branch only Collapse and a collapsed
-        // one only the Expand pair. Expanding or collapsing refreshes the list
-        // (see ``refreshAccessibilityActions(forItem:)``).
         if readLevelActionsAvailable {
-            actions.append(action(ResultRowCommand.extractReads.title) { table, row in table.extractReads(targeting: row) })
+            actions.append(action(ResultRowCommand.extractReads.title) { table, row in
+                guard table.readLevelActionsAvailable, let target = table.actionableNode(at: row) else { return }
+                table.selectClickedRowForContextMenuIfNeeded(row)
+                // A selection callback can rebuild the outline. Only extract the addressed row.
+                let selected = table.selectedActionableNodesByIdentity()
+                guard table.readLevelActionsAvailable, table.outlineView.selectedRowIndexes == IndexSet(integer: row),
+                      table.actionableNode(at: row) === target, selected.count == 1, selected.first === target else { return }
+                table.onExtractReadsRequested?()
+            })
         }
         if canExpand(item: node) {
             actions.append(action("Expand") { table, row in table.expand(row: row, children: false) })

@@ -40,6 +40,128 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         TestTempDirectory.cleanup(scratch)
     }
 
+    // MARK: - Cell and selection commands
+
+    func testAXExtractTargetsS1CellWhenOnlyS2IsSelected() throws {
+        try checkExtractRoute(cell: "S1", selected: ["S2"], expected: ["S1"])
+    }
+
+    func testAXExtractTargetsS2CellWhenOnlyS1IsSelected() throws {
+        try checkExtractRoute(cell: "S2", selected: ["S1"], expected: ["S2"])
+    }
+
+    func testAXExtractTargetsOnlyTheAddressedMemberOfASelection() throws {
+        try checkExtractRoute(cell: "S1", selected: ["S1", "S2"], expected: ["S1"])
+    }
+
+    func testAXExtractTargetsTheAddressedTaxonWithinS1() throws {
+        try checkExtractRoute(cell: "S1", selected: ["S1-other"], expected: ["S1"])
+    }
+
+    func testAXExtractOnSelectedS2KeepsS2() throws {
+        try checkExtractRoute(cell: "S2", selected: ["S2"], expected: ["S2"])
+    }
+
+    func testAXExtractOnS1WithoutSelectionUsesS1() throws {
+        try checkExtractRoute(cell: "S1", selected: [], expected: ["S1"])
+    }
+
+    func testAXExtractOnS2WithoutSelectionUsesS2() throws {
+        try checkExtractRoute(cell: "S2", selected: [], expected: ["S2"])
+    }
+
+    func testBarExtractUsesSelectedS2() throws {
+        try checkExtractRoute(cell: nil, selected: ["S2"], expected: ["S2"])
+    }
+
+    func testBarExtractUsesBothSelectedSamples() throws {
+        try checkExtractRoute(cell: nil, selected: ["S1", "S2"], expected: ["S1", "S2"])
+    }
+
+    /// A cell command addresses one row, even within a multiple selection. The bar
+    /// addresses the whole selection. The in-process probe does not move the VoiceOver cursor.
+    private func checkExtractRoute(cell: String?, selected: [String], expected: [String]) throws {
+        let withOtherTaxon = selected.contains("S1-other")
+        let display = try makeDisplay(withOtherTaxon: withOtherTaxon)
+        let vc = display.controller
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let root = try XCTUnwrap(table.tree).root
+        let s2 = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S2" })
+        let other = try XCTUnwrap(Self.find(10239, in: s2))
+        var nodes = ["S1": display.virusesInS1, "S2": other]
+        if withOtherTaxon {
+            let s1 = try XCTUnwrap(display.virusesInS1.parent)
+            nodes["S1-other"] = try XCTUnwrap(Self.find(2, in: s1))
+        }
+        XCTAssertEqual(vc.samplePickerState.selectedSamples, Set(["S1", "S2"]))
+        XCTAssertEqual(vc.owningSampleId(for: other), "S2")
+        var requests: [ClassifierExtractionRequest] = []
+        var visibleAtDispatch = IndexSet()
+        var selectedAtDispatch: Set<ObjectIdentifier> = []
+        vc.onExtractionRequested = { request in
+            visibleAtDispatch = outline.selectedRowIndexes
+            selectedAtDispatch = Set(table.selectedActionableNodesByIdentity().map(ObjectIdentifier.init))
+            requests.append(request)
+        }
+        defer { vc.onExtractionRequested = nil }
+
+        vc.view.layoutSubtreeIfNeeded()
+        table.expandAll()
+        outline.layoutSubtreeIfNeeded()
+        let prior = try selected.map { try XCTUnwrap(nodes[$0]) }
+        let indexes = prior.map { outline.row(forItem: $0) }
+        guard indexes.allSatisfy({ $0 >= 0 }) else { return XCTFail("Missing selected taxon") }
+        outline.selectRowIndexes(IndexSet(indexes), byExtendingSelection: false)
+        outline.layoutSubtreeIfNeeded()
+
+        let expectedIndexes: IndexSet
+        if let cell {
+            let addressed = try XCTUnwrap(nodes[cell])
+            let group = try XCTUnwrap(addressed.parent)
+            let proxies = AccessibilityRowProbe.outlineRowProxies(of: outline)
+            let row = outline.row(forItem: addressed)
+            let parent = outline.row(forItem: group)
+            guard group.name == cell, group.taxId < 0, proxies.count == outline.numberOfRows,
+                  proxies.indices.contains(row), proxies.indices.contains(parent),
+                  (outline.item(atRow: row) as? TaxonNode) === addressed,
+                  (outline.item(atRow: parent) as? TaxonNode) === group else {
+                return XCTFail("Could not match the AX rows to the expanded sample and taxon")
+            }
+            expectedIndexes = IndexSet(integer: row)
+            let action = "Extract Reads\u{2026}"
+            XCTAssertEqual(action, ResultRowCommand.extractReads.title)
+            guard !AccessibilityRowProbe.performCellAction(named: action, in: proxies[parent]),
+                  requests.isEmpty else { return XCTFail("A sample heading must not extract reads") }
+            guard AccessibilityRowProbe.firstCellActionNames(proxies[row]).filter({ $0 == action }).count == 1 else {
+                return XCTFail("Expected one Extract Reads action on the addressed cell")
+            }
+            let actual = table.selectedActionableNodesByIdentity()
+            guard outline.selectedRowIndexes == IndexSet(indexes), actual.count == prior.count,
+                  Set(actual.map(ObjectIdentifier.init)) == Set(prior.map(ObjectIdentifier.init)) else {
+                return XCTFail("The prior selection changed before the AX action")
+            }
+            guard AccessibilityRowProbe.performCellAction(named: action, in: proxies[row]) else {
+                return XCTFail("Could not perform the cell's Extract Reads action")
+            }
+        } else {
+            expectedIndexes = IndexSet(indexes)
+            XCTAssertEqual(outline.selectedRowIndexes, expectedIndexes)
+            XCTAssertTrue(requests.isEmpty)
+            guard vc.testActionBar.extractButton.isEnabled else { return XCTFail("Extract is disabled") }
+            try XCTUnwrap(vc.testActionBar.onExtractFASTQ)()
+        }
+        XCTAssertEqual(requests.count, 1)
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.tool, .kraken2)
+        XCTAssertEqual(request.resultPath, scratch)
+        let selectors = expected.map { ClassifierRowSelector(sampleId: $0, taxIds: [10239]) }
+        XCTAssertEqual(request.selectors, selectors, "Prior selection \(selected)")
+        XCTAssertEqual(visibleAtDispatch, expectedIndexes)
+        let expectedNodes = try expected.map { try XCTUnwrap(nodes[$0]) }
+        XCTAssertEqual(selectedAtDispatch, Set(expectedNodes.map(ObjectIdentifier.init)))
+    }
+
     func testSavedResultsExtractTargetsS1FromNoSelection() throws {
         try checkSavedResultsExtract(preselectS2: false)
     }
@@ -128,6 +250,132 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
         XCTAssertEqual(request.tool, .kraken2)
         XCTAssertEqual(request.resultPath, scratch)
         XCTAssertEqual(request.selectors, [ClassifierRowSelector(sampleId: "S1", taxIds: [10239])])
+    }
+
+    // MARK: - Saved accessibility actions
+
+    private struct SavedExtractCell {
+        let cell: NSView
+        let row: Int
+        let action: NSAccessibilityCustomAction
+
+        @MainActor func invoke() throws {
+            let handler = try XCTUnwrap(action.handler)
+            // The wrapper can return true even when the row vanished. Check the request instead.
+            withExtendedLifetime(cell) { _ = handler() }
+        }
+    }
+
+    private func saveExtractCell(_ node: TaxonNode, in vc: TaxonomyViewController) throws -> SavedExtractCell {
+        let outline = vc.testTableView.outlineView
+        vc.view.layoutSubtreeIfNeeded()
+        outline.layoutSubtreeIfNeeded()
+        let row = try XCTUnwrap((0..<outline.numberOfRows).first {
+            (outline.item(atRow: $0) as? TaxonNode) === node
+        })
+        let name = try XCTUnwrap(outline.tableColumns.firstIndex { $0.identifier.rawValue == "name" })
+        let cell = try XCTUnwrap(outline.view(atColumn: name, row: row, makeIfNecessary: true))
+        XCTAssertTrue((AccessibilityCellActions.currentItem(of: cell) as? TaxonNode) === node)
+        let actions = (cell.accessibilityCustomActions() ?? []).filter { $0.name == "Extract Reads\u{2026}" }
+        XCTAssertEqual(actions.count, 1)
+        return SavedExtractCell(cell: cell, row: row, action: try XCTUnwrap(actions.first))
+    }
+
+    private func secondViruses(_ display: Display) throws -> TaxonNode {
+        let root = try XCTUnwrap(display.controller.testTableView.tree).root
+        let sample = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S2" })
+        let other = try XCTUnwrap(Self.find(10239, in: sample))
+        XCTAssertEqual(display.controller.owningSampleId(for: other), "S2")
+        return other
+    }
+
+    func testSavedAXExtractIgnoresDetachedCellWhenAnotherSampleTakesItsIndex() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        vc.blastVerificationDirectoryResolver = nil
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let other = try secondViruses(display)
+        let saved = try saveExtractCell(display.virusesInS1, in: vc)
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        table.testingSetFilterText("S2")
+        outline.layoutSubtreeIfNeeded()
+        let fresh = try saveExtractCell(other, in: vc)
+        guard fresh.row == saved.row, fresh.cell !== saved.cell, outline.row(forItem: display.virusesInS1) < 0,
+              AccessibilityCellActions.currentRow(of: saved.cell) == nil else {
+            return XCTFail("Expected the detached S1 cell's former row to contain the S2 cell")
+        }
+        outline.selectRowIndexes(IndexSet(integer: fresh.row), byExtendingSelection: false)
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().first === other)
+        try saved.invoke()
+        XCTAssertTrue(requests.isEmpty)
+        try fresh.invoke()
+        XCTAssertEqual(requests.map(\.selectors), [[ClassifierRowSelector(sampleId: "S2", taxIds: [10239])]])
+    }
+
+    func testSavedAXExtractResolvesTheNewIndexOfAStillAttachedCell() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        vc.blastVerificationDirectoryResolver = nil
+        let table = vc.testTableView
+        let outline = table.outlineView
+        let other = try secondViruses(display)
+        let saved = try saveExtractCell(other, in: vc)
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        outline.collapseItem(try XCTUnwrap(display.virusesInS1.parent))
+        outline.layoutSubtreeIfNeeded()
+        guard saved.row > 0, outline.row(forItem: other) == saved.row - 1,
+              (AccessibilityCellActions.currentItem(of: saved.cell) as? TaxonNode) === other,
+              table.selectedActionableNodesByIdentity().isEmpty else {
+            return XCTFail("Expected the same attached S2 cell one row higher with no selection")
+        }
+        try saved.invoke()
+        XCTAssertEqual(requests.map(\.selectors), [[ClassifierRowSelector(sampleId: "S2", taxIds: [10239])]])
+        XCTAssertEqual(outline.selectedRowIndexes, IndexSet(integer: saved.row - 1))
+    }
+
+    func testSavedAXExtractChecksReadAvailabilityAgainAtInvocation() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        vc.blastVerificationDirectoryResolver = nil
+        let saved = try saveExtractCell(display.virusesInS1, in: vc)
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        vc.readLevelActionsAvailable = false
+        XCTAssertFalse(vc.testTableView.readLevelActionsAvailable)
+        XCTAssertTrue((AccessibilityCellActions.currentItem(of: saved.cell) as? TaxonNode) === display.virusesInS1)
+        try saved.invoke()
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertTrue(vc.testTableView.selectedActionableNodesByIdentity().isEmpty)
+    }
+
+    func testSavedAXExtractStopsWhenSelectionCallbackReplacesTheTarget() throws {
+        let display = try makeDisplay()
+        let vc = display.controller
+        vc.blastVerificationDirectoryResolver = nil
+        let table = vc.testTableView
+        let first = display.virusesInS1
+        let other = try secondViruses(display)
+        let saved = try saveExtractCell(first, in: vc)
+        let original = try XCTUnwrap(table.onNodeSelected)
+        defer { table.onNodeSelected = original }
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { requests.append($0) }
+        var swaps = 0
+        table.onNodeSelected = { [weak table] node in
+            original(node)
+            guard let table, node === first, swaps == 0 else { return }
+            swaps += 1
+            table.selectedNode = other
+            XCTAssertTrue(table.selectedActionableNodesByIdentity().first === other)
+            XCTAssertEqual(table.outlineView.selectedRow, table.outlineView.row(forItem: other))
+        }
+        XCTAssertTrue(table.selectedActionableNodesByIdentity().isEmpty)
+        try saved.invoke()
+        XCTAssertEqual(swaps, 1)
+        XCTAssertTrue(requests.isEmpty, "Do not dispatch the replacement selection \(requests.map(\.selectors))")
     }
 
     /// Row 1. Results on an older search O of Viruses, then a newer saved search N of Viruses and its news post. The pane
@@ -474,8 +722,8 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
 
     /// A merged two-sample display with Viruses under both samples, a resolver that maps a row to its sample's folder and
     /// an open BLAST tab to read.
-    private func makeDisplay() throws -> Display {
-        let database = try makeMultiSampleDatabase()
+    private func makeDisplay(withOtherTaxon: Bool = false) throws -> Display {
+        let database = try makeMultiSampleDatabase(withOtherTaxon: withOtherTaxon)
         let vc = TaxonomyViewController()
         isolateLayouts(vc)
         _ = vc.view
@@ -577,13 +825,19 @@ final class TaxonomyBlastResultsPickTests: XCTestCase {
     }
 
     /// S1 and S2 each hold Viruses.
-    private func makeMultiSampleDatabase() throws -> Kraken2Database {
-        let rows = [
+    private func makeMultiSampleDatabase(withOtherTaxon: Bool) throws -> Kraken2Database {
+        var rows = [
             Kraken2ClassificationRow(sample: "S1", taxonName: "root", taxId: 1, rank: "R", rankDisplayName: "Root", readsDirect: 0, readsClade: 100, percentage: 100.0, parentTaxId: nil, depth: 0, fractionDirect: 0),
             Kraken2ClassificationRow(sample: "S1", taxonName: "Viruses", taxId: 10239, rank: "D", rankDisplayName: "Domain", readsDirect: 60, readsClade: 60, percentage: 60.0, parentTaxId: 1, depth: 1, fractionDirect: 0.6),
             Kraken2ClassificationRow(sample: "S2", taxonName: "root", taxId: 1, rank: "R", rankDisplayName: "Root", readsDirect: 0, readsClade: 90, percentage: 100.0, parentTaxId: nil, depth: 0, fractionDirect: 0),
             Kraken2ClassificationRow(sample: "S2", taxonName: "Viruses", taxId: 10239, rank: "D", rankDisplayName: "Domain", readsDirect: 40, readsClade: 40, percentage: 44.4, parentTaxId: 1, depth: 1, fractionDirect: 0.44),
         ]
+        if withOtherTaxon {
+            rows.append(Kraken2ClassificationRow(
+                sample: "S1", taxonName: "Bacteria", taxId: 2, rank: "D", rankDisplayName: "Domain",
+                readsDirect: 40, readsClade: 40, percentage: 40.0, parentTaxId: 1, depth: 1, fractionDirect: 0.4
+            ))
+        }
         return try Kraken2Database.create(
             at: scratch.appendingPathComponent("kraken2.sqlite"),
             rows: rows,

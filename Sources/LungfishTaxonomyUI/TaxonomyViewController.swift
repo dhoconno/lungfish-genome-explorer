@@ -699,11 +699,7 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
         tree?.readBase(for: node).sampleName ?? currentBatchSampleId
     }
 
-    /// Resolves the Kraken2 result path.
-    ///
-    /// - Single-result mode: returns `classificationResult.config.outputDirectory`.
-    /// - Batch mode: returns the **batch root** directory so the resolver can
-    ///   locate per-sample subdirectories via the selector's `sampleId`.
+    /// Single results use their output folder. The batch resolver finds each sample below the batch root.
     private func resolveKraken2ResultPath() -> URL? {
         if let cr = classificationResult { return cr.config.outputDirectory }
         if isBatchMode, let batchURL { return batchURL }
@@ -713,9 +709,13 @@ public final class TaxonomyViewController: NSViewController, NSSplitViewDelegate
     private func presentUnifiedExtractionDialog(explicitNodes: [TaxonNode]? = nil) {
         guard let resultPath = resolveKraken2ResultPath() else { return }
         let name = (explicitNodes?.first ?? taxonomyTableView.selectedNode)?.name ?? "extract"
+        let selectors = buildKraken2Selectors(explicit: explicitNodes)
+        // One selector can carry several taxon rows from the same sample.
+        let rowCount = selectors.reduce(0) { $0 + $1.taxIds.count }
         onExtractionRequested?(ClassifierExtractionRequest(
-            tool: .kraken2, resultPath: resultPath, selectors: buildKraken2Selectors(explicit: explicitNodes),
-            suggestedName: "kraken2_\(name.replacingOccurrences(of: " ", with: "_"))"))
+            tool: .kraken2, resultPath: resultPath, selectors: selectors,
+            suggestedName: "kraken2_\(name.replacingOccurrences(of: " ", with: "_"))",
+            selectedRowCount: rowCount > selectors.count ? rowCount : nil))
     }
 
     // MARK: - Setup: Summary Bar

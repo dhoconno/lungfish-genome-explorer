@@ -1380,6 +1380,84 @@ final class ViewerViewControllerTaxonomyTests: XCTestCase {
         XCTAssertEqual(capturedCount, 25)
     }
 
+    func testKrakenExtractionDialogCountsTwoRowsGroupedIntoOneSample() throws {
+        let resultDir = try makeTempDir(prefix: "KrakenGroupedRows")
+        defer { try? FileManager.default.removeItem(at: resultDir) }
+        let db = try makeMultiSampleKrakenDatabase(in: resultDir)
+        let vc = TaxonomyViewController()
+        isolateLayouts(vc)
+        let host = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        host.isReleasedWhenClosed = false
+        let content = try XCTUnwrap(host.contentView)
+        vc.view.frame = content.bounds
+        content.addSubview(vc.view)
+        defer {
+            vc.onExtractionRequested = nil
+            vc.view.removeFromSuperview()
+            host.close()
+        }
+
+        vc.batchURL = resultDir
+        vc.configureFromDatabase(db)
+        vc.testTableView.expandAll()
+        let outline = vc.testTableView.outlineView
+        outline.layoutSubtreeIfNeeded()
+        let root = try XCTUnwrap(vc.testTableView.tree?.root)
+        let sample = try XCTUnwrap(root.children.first { $0.taxId < 0 && $0.name == "S1" })
+        let expectedIDs = [11118, 694002]
+        var rows = IndexSet()
+        for id in expectedIDs {
+            let node = try XCTUnwrap(findNode(in: sample, taxId: id))
+            let index = outline.row(forItem: node)
+            guard index >= 0 else { return XCTFail("Expected a visible S1 row for \(id)") }
+            rows.insert(index)
+        }
+        XCTAssertEqual(rows.count, 2)
+        outline.selectRowIndexes(rows, byExtendingSelection: false)
+        XCTAssertEqual(outline.selectedRowIndexes, rows)
+        XCTAssertEqual(vc.testActionBar.infoLabel.stringValue, "2 rows selected")
+        guard vc.testActionBar.extractButton.isEnabled else { return XCTFail("Extract should be enabled") }
+
+        // Capture the app's actual request and presenter context before any sheet or resolver.
+        let action = TaxonomyReadExtractionAction.shared
+        let previousOnly = action.testingCaptureOnly
+        let previousCapture = action.testingCapture
+        action.testingCaptureOnly = true
+        action.testingCapture = .init()
+        defer {
+            action.testingCapture = previousCapture
+            action.testingCaptureOnly = previousOnly
+        }
+        var requests: [ClassifierExtractionRequest] = []
+        vc.onExtractionRequested = { [weak vc] request in
+            requests.append(request)
+            vc?.presentClassifierExtractionDialog(request)
+        }
+        let extract = try XCTUnwrap(vc.testActionBar.onExtractFASTQ)
+        extract()
+
+        XCTAssertEqual(requests.count, 1)
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.tool, .kraken2)
+        XCTAssertEqual(request.resultPath, resultDir)
+        XCTAssertEqual(request.selectors.count, 1)
+        let selector = try XCTUnwrap(request.selectors.first)
+        XCTAssertEqual(selector.sampleId, "S1")
+        XCTAssertEqual(selector.taxIds.sorted(), expectedIDs)
+        XCTAssertTrue(selector.accessions.isEmpty)
+
+        XCTAssertEqual(action.testingCapture.presentCount, 1)
+        let context = try XCTUnwrap(action.testingCapture.lastContext)
+        XCTAssertEqual(context.selections, request.selectors)
+        XCTAssertEqual(context.selectedRowCount, request.selectedRowCount)
+        let model = ClassifierExtractionDialogViewModel(context: context)
+        XCTAssertEqual(model.sourceSampleLabel, "Extract from sample S1")
+        XCTAssertEqual(model.selectedLabel, "Selected: 2 rows")
+    }
+
     func testDisplayTaxonomyFromDatabase_singleSampleExtractUsesNilSampleId() throws {
         let resultDir = try makeTempDir(prefix: "KrakenSingleSampleDB")
         defer { try? FileManager.default.removeItem(at: resultDir) }
