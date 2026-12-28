@@ -120,6 +120,52 @@ final class ImportCzIdCommandTests: XCTestCase {
         XCTAssertEqual(entries.filter { $0.hasSuffix(".lungfishtax") }, [], "a failed conversion publishes no bundle")
     }
 
+    func testLateOccupiedCzIdBundleReportsOnlyOutputError() async throws {
+        try await checkLateOccupant(cancel: false)
+    }
+
+    func testCancellationWinsLateCzIdCollisionWithOneTerminalEvent() async throws {
+        try await checkLateOccupant(cancel: true)
+    }
+
+    private func checkLateOccupant(cancel: Bool) async throws {
+        let scratch = try ImportStreamCapture.Scratch()
+        defer { scratch.remove() }
+        let source = try scratch.write("input/report.tsv", "tax_id\tname\tnt_count\n2\tExample\t1\n")
+        let project = scratch.project.standardizedFileURL
+        let bundle = project.appendingPathComponent("Classifications/Late.lungfishtax", isDirectory: true)
+        let marker = bundle.appendingPathComponent("prior.txt")
+        let prior = Data("owned by another run".utf8)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.path))
+        let command = try ImportCommand.CzIdSubcommand.parse([
+            source.path, "--project", project.path, "--sample-name", "Late", "--format", "json",
+        ])
+        let output = try await ImportStreamCapture.capture(in: scratch) {
+            try await command.run(recheckVacancy: { url in
+                // The real resolver returned and the importing task has not claimed a destination.
+                try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
+                try prior.write(to: marker, options: .withoutOverwriting)
+                if cancel { withUnsafeCurrentTask { $0?.cancel() } }
+                try ImportCommand.CzIdSubcommand.requireVacantBundle(url)
+            })
+        }
+
+        let exit = try XCTUnwrap(output.thrown as? ExitCode)
+        XCTAssertEqual(exit.rawValue, cancel ? 125 : 4)
+        let events = try output.standardOutput.map { line in
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], line)
+        }
+        let names = try events.map { try XCTUnwrap($0["event"] as? String) }
+        XCTAssertEqual(names.first, "start")
+        XCTAssertTrue(names.contains("progress"))
+        XCTAssertEqual(names.filter { ["failed", "complete", "waiting", "output"].contains($0) }, ["failed"])
+        XCTAssertEqual(names.last, "failed")
+        let occupied = "Classification bundle already exists: \(scratch.normalized(bundle.path))"
+        XCTAssertEqual(events.last?["error"] as? String, cancel ? ImportCancellation.message : occupied)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bundle.path), ["prior.txt"])
+        XCTAssertEqual(try Data(contentsOf: marker), prior)
+    }
+
     private func fixtureURL(_ relativePath: String) throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         while dir.path != "/" {

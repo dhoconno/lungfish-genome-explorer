@@ -40,6 +40,10 @@ extension ImportCommand {
         @OptionGroup var globalOptions: GlobalOptions
 
         func run() async throws {
+            try await run(recheckVacancy: Self.requireVacantBundle)
+        }
+
+        func run(recheckVacancy: @escaping @Sendable (URL) throws -> Void) async throws {
             let fileManager = FileManager.default
             let inputURL = URL(fileURLWithPath: inputPath)
             let projectURL = URL(fileURLWithPath: projectPath).standardizedFileURL
@@ -81,7 +85,15 @@ extension ImportCommand {
                 "\(CzIdProjectImportWorkflow.bundleFileName(for: trimmedSampleName)).lungfishtax",
                 isDirectory: true
             )
-            try Self.requireVacantBundle(bundleURL, emitter: emitter)
+            func refuse(_ conflict: CzIdProjectImportError) -> ExitCode {
+                emitter.emitFailed(conflict.localizedDescription)
+                return CLIExitCode.outputError.exitCode
+            }
+            do {
+                try Self.requireVacantBundle(bundleURL)
+            } catch let conflict as CzIdProjectImportError {
+                throw refuse(conflict)
+            }
 
             var command = [
                 CLICommandIdentity.executableName,
@@ -115,8 +127,8 @@ extension ImportCommand {
                     from: inputURL,
                     checkCancellation: { try Task.checkCancellation() }
                 ) { resolved in
-                    // Discovery never owns a destination. Recheck after a potentially long search.
-                    try Self.requireVacantBundle(bundleURL, emitter: emitter)
+                    // A concurrent cancellation can still win. Emit only after arbitration.
+                    try recheckVacancy(bundleURL)
                     try Task.checkCancellation()
                     destination.set(bundleURL)
                     return try CzIdDataConverter.convertTaxonReport(
@@ -172,6 +184,8 @@ extension ImportCommand {
                     recordDirectory: projectURL,
                     startedAt: startedAt
                 )
+            case .failure(let conflict as CzIdProjectImportError):
+                throw refuse(conflict)
             case .failure(let exitCode as ExitCode):
                 throw exitCode
             case .failure(let error):
@@ -182,12 +196,11 @@ extension ImportCommand {
             }
         }
 
-        private static func requireVacantBundle(_ url: URL, emitter: ImportCLIEventEmitter) throws {
+        static func requireVacantBundle(_ url: URL) throws {
             let files = FileManager.default
             guard !files.fileExists(atPath: url.path),
                   (try? files.destinationOfSymbolicLink(atPath: url.path)) == nil else {
-                emitter.emitFailed("Classification bundle already exists: \(url.path)")
-                throw CLIExitCode.outputError.exitCode
+                throw CzIdProjectImportError.bundleAlreadyExists(url)
             }
         }
 
