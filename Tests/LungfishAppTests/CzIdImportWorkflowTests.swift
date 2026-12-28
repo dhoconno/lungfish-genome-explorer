@@ -88,6 +88,62 @@ final class CzIdImportWorkflowTests: XCTestCase {
         XCTAssertEqual(preview.reportURL.standardizedFileURL, reportURL.standardizedFileURL)
     }
 
+    func testPublicReportResolutionKeepsCancellationOptIn() async throws {
+        let directory = try TestTempDirectory.make(prefix: "czid-resolution")
+        defer { TestTempDirectory.cleanup(directory) }
+        let report = directory.appendingPathComponent("report.tsv")
+        try "tax_id\tname\tnt_count\n2\tExample\t1\n".write(to: report, atomically: true, encoding: .utf8)
+
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            XCTAssertTrue(Task.isCancelled)
+            return try await CzIdImportPreview.withResolvedReport(from: report) { $0.reportURL }
+        }
+        let selected = try await task.value
+        XCTAssertEqual(selected, report)
+    }
+
+    func testCancellationInsideReportValidationStopsBeforeConversion() async throws {
+        let directory = try TestTempDirectory.make(prefix: "czid-discovery")
+        defer { TestTempDirectory.cleanup(directory) }
+        let folder = directory.appendingPathComponent("reports", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let preferred = folder.appendingPathComponent("taxon_report.tsv")
+        let fallback = folder.appendingPathComponent("report.tsv")
+        let report = "tax_id\tname\tnt_count\n" + String(repeating: "2\tExample\t1\n", count: 16)
+        for file in [preferred, fallback] {
+            try report.write(to: file, atomically: true, encoding: .utf8)
+        }
+        let archive = directory.appendingPathComponent("reports.zip")
+        try makeZipArchive(from: folder, to: archive)
+
+        for input in [preferred, folder, archive] {
+            // Both candidates are valid. Whichever appears first, check eight is within its rows.
+            // Throw once so that swallowing the cancellation would let the second candidate win.
+            var checks = 0
+            do {
+                try await CzIdImportPreview.withResolvedReport(from: input, checkCancellation: {
+                    checks += 1
+                    if checks == 8 { throw CancellationError() }
+                }) { _ in
+                    XCTFail("The conversion body must not run")
+                }
+                XCTFail("Expected cancellation")
+            } catch is CancellationError {
+                XCTAssertEqual(checks, 8)
+            }
+
+            let selected = try await CzIdImportPreview.withResolvedReport(from: input, checkCancellation: {}) {
+                $0.reportURL.lastPathComponent
+            }
+            XCTAssertEqual(selected, preferred.lastPathComponent)
+        }
+
+        try "invalid\n".write(to: preferred, atomically: true, encoding: .utf8)
+        let selected = try await CzIdImportPreview.withResolvedReport(from: folder) { $0.reportURL }
+        XCTAssertEqual(selected.standardizedFileURL, fallback.standardizedFileURL)
+    }
+
     func testPreviewDetectsZipArchiveReport() async throws {
         let tempDir = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: tempDir) }

@@ -43,12 +43,24 @@ public struct CzIdImportPreview: Sendable, Equatable {
         from url: URL,
         _ body: (CzIdResolvedImportSource) throws -> T
     ) async throws -> T {
-        let resolved = try await resolve(url)
+        try await withResolvedReport(from: url, checkCancellation: {}, body)
+    }
+
+    package static func withResolvedReport<T>(
+        from url: URL,
+        checkCancellation: () throws -> Void,
+        _ body: (CzIdResolvedImportSource) throws -> T
+    ) async throws -> T {
+        try checkCancellation()
+        let resolved = try await resolve(url, checkCancellation: checkCancellation)
         defer { resolved.cleanup() }
+        try checkCancellation()
         return try body(resolved)
     }
 
-    private static func resolve(_ url: URL) async throws -> CzIdResolvedImportSource {
+    private static func resolve(
+        _ url: URL, checkCancellation: () throws -> Void
+    ) async throws -> CzIdResolvedImportSource {
         var isDirectory = ObjCBool(false)
         let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
         guard exists else {
@@ -56,7 +68,7 @@ public struct CzIdImportPreview: Sendable, Equatable {
         }
 
         if isDirectory.boolValue {
-            let reportURL = try findTaxonReport(in: url)
+            let reportURL = try findTaxonReport(in: url, checkCancellation: checkCancellation)
             return CzIdResolvedImportSource(
                 selectedSourceURL: url,
                 sourceKind: .extractedFolder,
@@ -72,7 +84,7 @@ public struct CzIdImportPreview: Sendable, Equatable {
             try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
             do {
                 try await unzipArchive(url, to: tempDir)
-                let reportURL = try findTaxonReport(in: tempDir)
+                let reportURL = try findTaxonReport(in: tempDir, checkCancellation: checkCancellation)
                 return CzIdResolvedImportSource(
                     selectedSourceURL: url,
                     sourceKind: .zipArchive,
@@ -88,7 +100,7 @@ public struct CzIdImportPreview: Sendable, Equatable {
             }
         }
 
-        _ = try CzIdDataConverter.parseTaxonReport(at: url)
+        _ = try CzIdDataConverter.parseTaxonReport(at: url, checkCancellation: checkCancellation)
         return CzIdResolvedImportSource(
             selectedSourceURL: url,
             sourceKind: .taxonReportFile,
@@ -161,7 +173,9 @@ public struct CzIdImportPreview: Sendable, Equatable {
         }
     }
 
-    private static func findTaxonReport(in directoryURL: URL) throws -> URL {
+    private static func findTaxonReport(
+        in directoryURL: URL, checkCancellation: () throws -> Void
+    ) throws -> URL {
         guard let enumerator = FileManager.default.enumerator(
             at: directoryURL,
             includingPropertiesForKeys: [.isRegularFileKey],
@@ -172,18 +186,25 @@ public struct CzIdImportPreview: Sendable, Equatable {
 
         var candidates: [(url: URL, score: Int)] = []
         for case let fileURL as URL in enumerator {
+            try checkCancellation()
             guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
                 continue
             }
             guard isCandidateReportName(fileURL.lastPathComponent) else {
                 continue
             }
-            guard (try? CzIdDataConverter.parseTaxonReport(at: fileURL)) != nil else {
+            do {
+                _ = try CzIdDataConverter.parseTaxonReport(at: fileURL, checkCancellation: checkCancellation)
+            } catch let cancellation as CancellationError {
+                throw cancellation
+            } catch {
+                // A malformed candidate can be skipped. Cancellation ends the entire search.
                 continue
             }
             candidates.append((fileURL, candidateScore(fileURL)))
         }
 
+        try checkCancellation()
         guard let best = candidates.sorted(by: { lhs, rhs in
             if lhs.score == rhs.score {
                 return lhs.url.path.count < rhs.url.path.count

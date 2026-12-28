@@ -81,10 +81,7 @@ extension ImportCommand {
                 "\(CzIdProjectImportWorkflow.bundleFileName(for: trimmedSampleName)).lungfishtax",
                 isDirectory: true
             )
-            guard !fileManager.fileExists(atPath: bundleURL.path) else {
-                emitter.emitFailed("Classification bundle already exists: \(bundleURL.path)")
-                throw CLIExitCode.outputError.exitCode
-            }
+            try Self.requireVacantBundle(bundleURL, emitter: emitter)
 
             var command = [
                 CLICommandIdentity.executableName,
@@ -109,14 +106,20 @@ extension ImportCommand {
             let destination = ImportDestination()
             let outcome = await ImportCancellation.run { () async throws -> CzIdConversion in
                 try FileManager.default.createDirectory(at: classificationsURL, withIntermediateDirectories: true)
-                destination.set(bundleURL)
                 if readsReportFirst {
                     emitter.emitProgress(0.12, message: "Reading \(inputURL.lastPathComponent)...")
                     _ = try await ImportCancellation.blocking { try CzIdDataConverter.parseTaxonReport(at: inputURL) }
                 }
                 emitter.emitProgress(0.35, message: "Converting \(inputURL.lastPathComponent)...")
-                let conversion = try await CzIdImportPreview.withResolvedReport(from: inputURL) { resolved in
-                    try CzIdDataConverter.convertTaxonReport(
+                let conversion = try await CzIdImportPreview.withResolvedReport(
+                    from: inputURL,
+                    checkCancellation: { try Task.checkCancellation() }
+                ) { resolved in
+                    // Discovery never owns a destination. Recheck after a potentially long search.
+                    try Self.requireVacantBundle(bundleURL, emitter: emitter)
+                    try Task.checkCancellation()
+                    destination.set(bundleURL)
+                    return try CzIdDataConverter.convertTaxonReport(
                         at: resolved.reportURL,
                         outputDirectory: bundleURL,
                         command: recordedCommand,
@@ -176,6 +179,15 @@ extension ImportCommand {
                 destination.removeIfCreatedByThisRun()
                 emitter.emitFailed(CLIFailureWords.describe(error))
                 throw CLIExitCode.formatError.exitCode
+            }
+        }
+
+        private static func requireVacantBundle(_ url: URL, emitter: ImportCLIEventEmitter) throws {
+            let files = FileManager.default
+            guard !files.fileExists(atPath: url.path),
+                  (try? files.destinationOfSymbolicLink(atPath: url.path)) == nil else {
+                emitter.emitFailed("Classification bundle already exists: \(url.path)")
+                throw CLIExitCode.outputError.exitCode
             }
         }
 

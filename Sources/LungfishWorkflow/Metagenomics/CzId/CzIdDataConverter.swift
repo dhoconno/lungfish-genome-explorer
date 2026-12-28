@@ -21,7 +21,7 @@ public enum CzIdDataConverter {
         try parseTaxonReport(at: url, checkCancellation: {})
     }
 
-    private static func parseTaxonReport(
+    static func parseTaxonReport(
         at url: URL, checkCancellation: () throws -> Void
     ) throws -> CzIdParsedTaxonReport {
         try checkCancellation()
