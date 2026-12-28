@@ -56,7 +56,8 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
     /// record of 18076. Only the rows of lanes C-TOPO-AFF and C-CLIP-AFF, the ClinVar and ANIMAL rows of lane AFF1 and the
     /// variant alias row of lane AFF2, the three Variants filter rows of lane AFF3 and the two Fluidigm chimera rows and the
     /// auto mode row of lane AFF4 (bio-s1-2026-12-11), the trim row of lane F12, the command Viral Recon rows of the L6 fix
-    /// round, the moved-source row of lane L8 and the two Kraken2 selection rows have a fault open in that build.
+    /// round, the moved-source row of lane L8, the two Kraken2 selection rows and the two
+    /// annotation rows for conflicting type filters and related feature selection have a fault open in that build.
     func testARecordOfPreview20261125ShowsNoRowWhoseFixIsInIt() {
         let variants = export("filter!=PASS", tab: "variants", app: "Lungfish 2026.11.25 (18076)")
         XCTAssertEqual(AffectedResults.builds(of: variants), 18076...18076)
@@ -76,10 +77,11 @@ final class AffectedResultsPreview20261125Tests: XCTestCase {
              "GFF3-EXPORT-CDS-PHASE-ACROSS-ORIGIN", "GFF3-EXPORT-NON-CDS-ACROSS-ORIGIN-ONE-LINE",
              "GFF3-MERGE-SPLICED-MRNA-KEEPS-INTRON", "GFF3-MERGE-MULTIBLOCK-ROW-ONE-PART",
              "BAM-PRIMER-TRIM-SEVERAL-SEQUENCES", "PRIMER-BED-NO-STRAND-CLI", "VIRALRECON-PRIMER-BED-CR-CLI",
-             "FASTQ-MOVED-ROOT-OTHER-SAMPLE", "KRAKEN2-FILTERED-CHART-EXTRACTION", "KRAKEN2-FILTERED-RESULTS-EXTRACTION"],
+             "FASTQ-MOVED-ROOT-OTHER-SAMPLE", "KRAKEN2-FILTERED-CHART-EXTRACTION", "KRAKEN2-FILTERED-RESULTS-EXTRACTION",
+             "ANNOTATION-TYPE-INTERSECTION", "ANNOTATION-RELATED-SELECTION"],
             "only the faults fixed after 18076 (9edab6f36, b5c66d33b, ba05ea02b, 451e75617, 48beba0f1, 50596be36, "
                 + "7bf49e7fa, 5457ddd4b, 939fa4741, 425da7ea8, 48d149990, 997e6b9f5, 70bb27822, 1ade284e8, d4311e339, "
-                + "a92400996, 7b0aee9cd, f7550048c, d1909560f, 3f91ed5cb, 3c9d9927e and 9ef79fe34) are open in 18076"
+                + "a92400996, 7b0aee9cd, f7550048c, d1909560f, 3f91ed5cb, 3c9d9927e, 9ef79fe34, 13cf02202 and 5c816bad1) are open in 18076"
         )
     }
 
