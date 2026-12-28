@@ -134,6 +134,23 @@ public enum CzIdDataConverter {
         provenanceParameters: [String: ParameterValue] = [:],
         checkCancellation: () throws -> Void = {}
     ) throws -> CzIdConversion {
+        try convertTaxonReport(
+            at: url, outputDirectory: outputDirectory, command: command, sourceInputURL: sourceInputURL,
+            sampleNameOverride: sampleNameOverride, additionalInputURLs: additionalInputURLs,
+            provenanceToolName: provenanceToolName, provenanceParameters: provenanceParameters,
+            checkCancellation: checkCancellation, staging: nil,
+            prepare: { try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true) },
+            verify: {}
+        )
+    }
+
+    /// Write and hash the staged files. Every URL stored in the result and manifest names the final bundle.
+    package static func convertTaxonReport(
+        at url: URL, outputDirectory: URL, command: [String]?, sourceInputURL: URL?,
+        sampleNameOverride: String?, additionalInputURLs: [URL],
+        provenanceToolName: String, provenanceParameters: [String: ParameterValue],
+        checkCancellation: () throws -> Void, staging: URL?, prepare: () throws -> Void, verify: () throws -> Void
+    ) throws -> CzIdConversion {
         let runClock = ProvenanceRunClock()
         let parsed = try parseTaxonReport(at: url, checkCancellation: checkCancellation)
         try checkCancellation()
@@ -141,16 +158,20 @@ public enum CzIdDataConverter {
             ?? parsed.metadata.sampleName
             ?? url.deletingPathExtension().lastPathComponent
 
-        try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-
+        try prepare()
+        let work = staging ?? outputDirectory
         let reportURL = outputDirectory.appendingPathComponent("classification.kreport")
         let report = try kreportText(from: parsed.rows, checkCancellation: checkCancellation)
         try checkCancellation()
-        try report.write(to: reportURL, atomically: true, encoding: .utf8)
+        try verify()
+        let stagedReport = work.appendingPathComponent("classification.kreport")
+        try report.write(to: stagedReport, atomically: true, encoding: .utf8)
 
         let outputURL = outputDirectory.appendingPathComponent("classification.czid.tsv")
         try checkCancellation()
-        try FileManager.default.copyItemReplacingExistingItem(at: url, to: outputURL)
+        try verify()
+        let stagedOutput = work.appendingPathComponent("classification.czid.tsv")
+        try FileManager.default.copyItemReplacingExistingItem(at: url, to: stagedOutput)
         let recordedSourceFiles = sourceInputURL == nil ? [url] : [outputURL]
 
         let manifest = CzIdImportManifest(
@@ -163,13 +184,15 @@ public enum CzIdDataConverter {
             sourceFiles: recordedSourceFiles,
             rowCount: parsed.rows.count
         )
-        let manifestURL = outputDirectory.appendingPathComponent("cz-id-manifest.json")
+        let manifestURL = work.appendingPathComponent("cz-id-manifest.json")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try verify()
         try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
 
         try checkCancellation()
-        let tree = try KreportParser.parse(url: reportURL)
+        try verify()
+        let tree = try KreportParser.parse(url: stagedReport)
         var config = ClassificationConfig(
             inputFiles: sourceInputURL == nil ? [url] : [outputURL],
             isPairedEnd: false,
@@ -194,14 +217,16 @@ public enum CzIdDataConverter {
             toolVersion: parsed.metadata.pipelineVersion ?? "unknown",
             provenanceId: nil
         )
-        try result.save(to: outputDirectory)
+        try verify()
+        try result.save(to: work)
 
         try checkCancellation()
+        try verify()
         try writeProvenance(
             input: url,
             sourceInput: sourceInputURL,
-            outputs: [reportURL, outputURL, manifestURL, outputDirectory.appendingPathComponent("classification-result.json")],
-            outputDirectory: outputDirectory,
+            outputs: [stagedReport, stagedOutput, manifestURL, work.appendingPathComponent("classification-result.json")],
+            outputDirectory: outputDirectory, staging: staging, verify: verify,
             command: command ?? [CLICommandIdentity.executableName, "cz-id", "import", url.path, "--output-dir", outputDirectory.path],
             toolVersion: parsed.metadata.pipelineVersion ?? "unknown",
             runClock: runClock,
@@ -440,6 +465,8 @@ public enum CzIdDataConverter {
         sourceInput: URL?,
         outputs: [URL],
         outputDirectory: URL,
+        staging: URL?,
+        verify: () throws -> Void,
         command: [String],
         toolVersion: String,
         runClock: ProvenanceRunClock,
@@ -533,7 +560,14 @@ public enum CzIdDataConverter {
             endedAt: endedAt,
             legacyWorkflowRun: legacyRun
         )
-        try ProvenanceWriter().write(envelope, to: outputDirectory)
+        try verify()
+        if let staging {
+            // Relocate before encoding and signing, preserving the checksums of the exact staged bytes.
+            let final = envelope.relocated(from: staging, to: outputDirectory)
+            try ProvenanceWriter().write(final, to: staging, bundleLayoutRoot: outputDirectory)
+        } else {
+            try ProvenanceWriter().write(envelope, to: outputDirectory)
+        }
     }
 
     private static func appendInputRecord(

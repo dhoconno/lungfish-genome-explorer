@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import ArgumentParser
+import Darwin
 import Foundation
 import LungfishCore
 import LungfishIO
@@ -14,8 +15,8 @@ extension ImportCommand {
     /// The Import Center's CZ-ID row runs this command with `--format json` and shows its events (Phase 2.12
     /// lane 12.06). SIGTERM, the row's Cancel, cancels the import (decision S7 of Phase 2.11). A report file is
     /// read on a thread of its own first, so a cancel while it is read ends the run at once and writes nothing.
-    /// Conversion checks for cancellation between rows on the importing task. Once the writer stops,
-    /// the run removes its bundle before recording the cancellation and exiting 125.
+    /// Conversion checks cancellation between rows. A cancellation before the exclusive publication
+    /// discards the private stage. A published bundle is never rolled back by name.
     struct CzIdSubcommand: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "cz-id",
@@ -115,7 +116,6 @@ extension ImportCommand {
             let recordedCommand = command
             let readsReportFirst = Self.isReportFile(inputURL)
             let startedAt = Date()
-            let destination = ImportDestination()
             let outcome = await ImportCancellation.run { () async throws -> CzIdConversion in
                 try FileManager.default.createDirectory(at: classificationsURL, withIntermediateDirectories: true)
                 if readsReportFirst {
@@ -123,15 +123,15 @@ extension ImportCommand {
                     _ = try await ImportCancellation.blocking { try CzIdDataConverter.parseTaxonReport(at: inputURL) }
                 }
                 emitter.emitProgress(0.35, message: "Converting \(inputURL.lastPathComponent)...")
-                let conversion = try await CzIdImportPreview.withResolvedReport(
+                return try await CzIdImportPreview.withResolvedReport(
                     from: inputURL,
                     checkCancellation: { try Task.checkCancellation() }
                 ) { resolved in
-                    // A concurrent cancellation can still win. Emit only after arbitration.
                     try recheckVacancy(bundleURL)
                     try Task.checkCancellation()
-                    destination.set(bundleURL)
-                    return try CzIdDataConverter.convertTaxonReport(
+                    let stage = CzIdImportStage(destination: bundleURL)
+                    defer { stage.cleanup() }
+                    let conversion = try CzIdDataConverter.convertTaxonReport(
                         at: resolved.reportURL,
                         outputDirectory: bundleURL,
                         command: recordedCommand,
@@ -148,13 +148,12 @@ extension ImportCommand {
                             "metadataPath": metadataURL.map(ParameterValue.file) ?? .null,
                             "nonHostFastqPath": nonHostFastqURL.map(ParameterValue.file) ?? .null,
                         ],
-                        checkCancellation: { try Task.checkCancellation() }
+                        checkCancellation: { try Task.checkCancellation() },
+                        staging: stage.payload, prepare: stage.prepare, verify: stage.verify
                     )
+                    try stage.publish()
+                    return conversion
                 }
-                // A cancel that came during the write is still a cancel. Nothing writes to the bundle any more,
-                // so the cancel arm removes all of it.
-                try Task.checkCancellation()
-                return conversion
             }
 
             switch outcome {
@@ -176,7 +175,6 @@ extension ImportCommand {
                     printHumanLine(formatter.success("Imported CZ-ID result into \(bundleURL.path)"), eventsOn: eventsOn)
                 }
             case .failure(let error) where error is CancellationError:
-                destination.removeIfCreatedByThisRun()
                 throw await ImportCancellation.finish(
                     emitter: emitter,
                     command: "import cz-id",
@@ -188,9 +186,10 @@ extension ImportCommand {
                 throw refuse(conflict)
             case .failure(let exitCode as ExitCode):
                 throw exitCode
+            case .failure(let error as CzIdImportStage.Unavailable):
+                emitter.emitFailed(CLIFailureWords.describe(error))
+                throw CLIExitCode.outputError.exitCode
             case .failure(let error):
-                // The in-process import the app ran before removed a bundle it could not finish, and so does this.
-                destination.removeIfCreatedByThisRun()
                 emitter.emitFailed(CLIFailureWords.describe(error))
                 throw CLIExitCode.formatError.exitCode
             }
@@ -210,6 +209,128 @@ extension ImportCommand {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return false }
             return !isDirectory.boolValue && url.pathExtension.lowercased() != "zip"
+        }
+    }
+}
+
+/// A private sibling holds the unpublished directory. Only payload moves into the public namespace.
+private final class CzIdImportStage {
+    struct Unavailable: LocalizedError {
+        var errorDescription: String? {
+            "Could not publish the CZ-ID result. Check the Classifications folder and its permissions."
+        }
+    }
+
+    let payload: URL
+    private let destination: URL
+    private let name = ".cz-id-\(UUID().uuidString)"
+    private var parent: Int32 = -1
+    private var stage: Int32 = -1
+    private var content: Int32 = -1
+    private var published = false
+
+    init(destination: URL) {
+        self.destination = destination
+        payload = destination.deletingLastPathComponent()
+            .appendingPathComponent(name, isDirectory: true)
+            .appendingPathComponent("payload", isDirectory: true)
+    }
+
+    /// Called only after the report has parsed. The eventual bundle follows the ordinary directory
+    /// umask, while the enclosing directory stays private for the duration of the conversion.
+    func prepare() throws {
+        guard let directory = try? NoFollowFileSystem.openDirectoryHierarchy(destination.deletingLastPathComponent())
+        else { throw Unavailable() }
+        parent = directory
+        stage = try createDirectory(parent, name, 0o700)
+        content = try createDirectory(stage, "payload", 0o777)
+        try verify()
+    }
+
+    private func createDirectory(_ directory: Int32, _ leaf: String, _ mode: mode_t) throws -> Int32 {
+        guard Darwin.mkdirat(directory, leaf, mode) == 0 else { throw Unavailable() }
+        var created = stat()
+        guard Darwin.fstatat(directory, leaf, &created, AT_SYMLINK_NOFOLLOW) == 0,
+              created.st_mode & S_IFMT == S_IFDIR else { throw Unavailable() }
+        let fd = Darwin.openat(directory, leaf, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw Unavailable() }
+        var held = stat()
+        guard Darwin.fstat(fd, &held) == 0, held.st_dev == created.st_dev, held.st_ino == created.st_ino else {
+            Darwin.close(fd)
+            throw Unavailable()
+        }
+        return fd
+    }
+
+    private func matches(_ fd: Int32, in directory: Int32, named leaf: String) -> Bool {
+        var held = stat(), current = stat()
+        return fd >= 0 && Darwin.fstat(fd, &held) == 0
+            && Darwin.fstatat(directory, leaf, &current, AT_SYMLINK_NOFOLLOW) == 0
+            && current.st_mode & S_IFMT == S_IFDIR
+            && held.st_dev == current.st_dev && held.st_ino == current.st_ino
+    }
+
+    func verify() throws {
+        guard let visible = try? NoFollowFileSystem.openDirectoryHierarchy(destination.deletingLastPathComponent())
+        else { throw Unavailable() }
+        defer { Darwin.close(visible) }
+        guard matches(stage, in: visible, named: name), matches(stage, in: parent, named: name),
+              matches(content, in: stage, named: "payload") else { throw Unavailable() }
+    }
+
+    func publish() throws {
+        try verify()
+        let finalName = destination.lastPathComponent
+        // The last cancellation checkpoint precedes the exclusive name reservation. Once the
+        // move succeeds the import is committed, even if SIGTERM arrives during the syscall.
+        try Task.checkCancellation()
+        var code = "payload".withCString { from in
+            finalName.withCString { to -> Int32 in
+                let status = PortableRename.nativeRenameatx(stage, from, parent, to, UInt32(RENAME_EXCL))
+                return status == 0 ? 0 : errno
+            }
+        }
+        if PortableRename.isUnsupportedExclusiveRename(code) {
+            // Serialize the reservation fallback per destination without lengthening its leaf name.
+            let lockName = ".cz-id-" + destination.deletingPathExtension().lastPathComponent + ".lock"
+            let lock = try createDirectory(parent, lockName, 0o700)
+            defer {
+                if matches(lock, in: parent, named: lockName) {
+                    Darwin.unlinkat(parent, lockName, AT_REMOVEDIR)
+                }
+                Darwin.close(lock)
+            }
+            try verify()
+            guard matches(lock, in: parent, named: lockName) else { throw Unavailable() }
+            try Task.checkCancellation()
+            code = "payload".withCString { from in
+                finalName.withCString { to -> Int32 in
+                    let status = PortableRename.fallbackExclusiveRename(stage, from, parent, to)
+                    return status == 0 ? 0 : errno
+                }
+            }
+        }
+        guard code == 0 else {
+            if code == EEXIST || code == ENOTEMPTY {
+                throw CzIdProjectImportError.bundleAlreadyExists(destination)
+            }
+            throw Unavailable()
+        }
+        published = true
+    }
+
+    func cleanup() {
+        defer {
+            if content >= 0 { Darwin.close(content) }
+            if stage >= 0 { Darwin.close(stage) }
+            if parent >= 0 { Darwin.close(parent) }
+        }
+        guard matches(stage, in: parent, named: name) else { return }
+        if !published && matches(content, in: stage, named: "payload") {
+            Darwin.removefileat(stage, "payload", nil, UInt32(REMOVEFILE_RECURSIVE))
+        }
+        if matches(stage, in: parent, named: name) {
+            Darwin.unlinkat(parent, name, AT_REMOVEDIR)
         }
     }
 }

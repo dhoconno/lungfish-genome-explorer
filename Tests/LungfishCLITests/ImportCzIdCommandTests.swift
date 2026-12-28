@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import ArgumentParser
+import LungfishCore
 import XCTest
 @testable import LungfishCLI
 @testable import LungfishWorkflow
@@ -17,6 +18,16 @@ final class ImportCzIdCommandTests: XCTestCase {
     }
 
     func testImportCzIdCreatesProjectClassificationBundleWithProvenance() async throws {
+        try await checkPublishedBundle()
+    }
+
+    func testImportCzIdPublishesWithUnsupportedRenameFlags() async throws {
+        try await PortableRename.simulatingUnsupportedFlags {
+            try await self.checkPublishedBundle()
+        }
+    }
+
+    private func checkPublishedBundle() async throws {
         let fixture = try fixtureURL("czid/minimal_taxon_report.tsv")
         let projectURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("czid-project-\(UUID().uuidString).lungfish", isDirectory: true)
@@ -36,6 +47,16 @@ final class ImportCzIdCommandTests: XCTestCase {
             .appendingPathComponent("Classifications", isDirectory: true)
             .appendingPathComponent("Imported-CZ-Sample.lungfishtax", isDirectory: true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: bundleURL.path))
+        let parent = bundleURL.deletingLastPathComponent()
+        let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") })
+        let sibling = parent.appendingPathComponent("Control", isDirectory: true)
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        func permissions(_ directory: URL) throws -> Int {
+            let attrs = try FileManager.default.attributesOfItem(atPath: directory.path)
+            return try XCTUnwrap(attrs[.posixPermissions] as? NSNumber).intValue & 0o777
+        }
+        XCTAssertEqual(try permissions(bundleURL), try permissions(sibling))
         XCTAssertTrue(FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("classification.kreport").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("classification-result.json").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("classification.czid.tsv").path))
@@ -128,7 +149,13 @@ final class ImportCzIdCommandTests: XCTestCase {
         try await checkLateOccupant(cancel: true)
     }
 
-    private func checkLateOccupant(cancel: Bool) async throws {
+    func testImportCzIdRefusesWinnerAfterRecheckWithUnsupportedRenameFlags() async throws {
+        try await PortableRename.simulatingUnsupportedFlags {
+            try await self.checkLateOccupant(cancel: false, afterRecheck: true)
+        }
+    }
+
+    private func checkLateOccupant(cancel: Bool, afterRecheck: Bool = false) async throws {
         let scratch = try ImportStreamCapture.Scratch()
         defer { scratch.remove() }
         let source = try scratch.write("input/report.tsv", "tax_id\tname\tnt_count\n2\tExample\t1\n")
@@ -142,11 +169,11 @@ final class ImportCzIdCommandTests: XCTestCase {
         ])
         let output = try await ImportStreamCapture.capture(in: scratch) {
             try await command.run(recheckVacancy: { url in
-                // The real resolver returned and the importing task has not claimed a destination.
+                if afterRecheck { try ImportCommand.CzIdSubcommand.requireVacantBundle(url) }
                 try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
                 try prior.write(to: marker, options: .withoutOverwriting)
                 if cancel { withUnsafeCurrentTask { $0?.cancel() } }
-                try ImportCommand.CzIdSubcommand.requireVacantBundle(url)
+                if !afterRecheck { try ImportCommand.CzIdSubcommand.requireVacantBundle(url) }
             })
         }
 
@@ -164,6 +191,8 @@ final class ImportCzIdCommandTests: XCTestCase {
         XCTAssertEqual(events.last?["error"] as? String, cancel ? ImportCancellation.message : occupied)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bundle.path), ["prior.txt"])
         XCTAssertEqual(try Data(contentsOf: marker), prior)
+        let namesAfter = try FileManager.default.contentsOfDirectory(atPath: bundle.deletingLastPathComponent().path)
+        XCTAssertFalse(namesAfter.contains { $0.hasPrefix(".cz-id-") })
     }
 
     private func fixtureURL(_ relativePath: String) throws -> URL {

@@ -36,6 +36,9 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
             record: { ImportCommandsSIGTERMTests.recordStatus(in: held.project) }
         )
         try ImportCommandsSIGTERMTests.assertCancelledEvents(stop.standardOutput)
+        let parent = held.project.appendingPathComponent("Classifications", isDirectory: true)
+        let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
         XCTAssertEqual(
             ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [],
             "a cancelled import publishes no bundle"
@@ -53,13 +56,15 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
             record: { ImportCommandsSIGTERMTests.recordStatus(in: held.project) }
         )
         try ImportCommandsSIGTERMTests.assertCancelledEvents(stop.standardOutput)
+        let parent = held.project.appendingPathComponent("Classifications", isDirectory: true)
+        let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
         XCTAssertEqual(ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [])
     }
 
     /// Review 12.06-M1 fix 6. A cancel while the conversion writes the bundle, which the two cases above never meet,
-    /// since they cancel during the pre-read of a plain report. An export folder has no pre-read. The converter makes
-    /// `Classifications/Held-Sample.lungfishtax` after its parse and goes on writing into it, on the leaf's task, and
-    /// the leaf checks the cancel once the conversion returned, removes the bundle and exits 125.
+    /// since they cancel during the pre-read of a plain report. The converter creates its private
+    /// payload after parsing the export, before it writes any output files.
     func testImportCzIdCancelsDuringTheConversionOfAnExportFolderAndRemovesTheBundle() async throws {
         let held = try await startOnAnExportFolder()
         defer { held.run.stop() }
@@ -68,6 +73,9 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
             record: { ImportCommandsSIGTERMTests.recordStatus(in: held.project) }
         )
         try ImportCommandsSIGTERMTests.assertCancelledEvents(stop.standardOutput)
+        let parent = held.project.appendingPathComponent("Classifications", isDirectory: true)
+        let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
         XCTAssertEqual(
             ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [],
             "the cancel removed the bundle the conversion was writing"
@@ -85,6 +93,9 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
             record: { ImportCommandsSIGTERMTests.recordStatus(in: held.project) }
         )
         try ImportCommandsSIGTERMTests.assertCancelledEvents(stop.standardOutput)
+        let parent = held.project.appendingPathComponent("Classifications", isDirectory: true)
+        let names = try FileManager.default.contentsOfDirectory(atPath: parent.path)
+        XCTAssertFalse(names.contains { $0.hasPrefix(".cz-id-") }, "private stage left after cancellation")
         XCTAssertEqual(ImportCommandsSIGTERMTests.bundles(in: held.project, folder: "Classifications"), [])
     }
 
@@ -128,15 +139,8 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
         return Held(run: run, project: project)
     }
 
-    /// Starts `import cz-id` on an export folder that holds a large report and waits until the converter has made
-    /// the bundle folder, which it does after its parse and before it writes the bundle's files.
-    ///
-    /// The row count comes from timing the debug lungfish-cli on this Mac Studio with other lanes building
-    /// (`czid_timing.py` in the lane's records). Three runs each, the bundle's first appearance after the launch and
-    /// the exit after that appearance: 20,000 rows 4.8 to 9.7 s and 0.4 to 1.0 s, 50,000 rows 9.6 to 24.9 s and 0.6
-    /// to 1.5 s, 100,000 rows 25.9, 28.2 and 35.9 s and 1.7, 1.9 and 2.7 s, 200,000 rows 39.7 to 48.7 s and 2.0 to
-    /// 3.1 s. So 100,000 rows keep the write going 1 to 3 s after the bundle appears, and the wait for the bundle,
-    /// which follows two full parses of the report (the folder search and the conversion), gets 60 s.
+    /// Keep the same report size, 60-second discovery budget and poll interval. The private
+    /// payload replaces the former visible bundle as the signal that both parses have finished.
     func startOnAnExportFolder() async throws -> Held {
         let project = root.appendingPathComponent("Project.lungfish", isDirectory: true)
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -148,12 +152,24 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
             workingDirectory: root,
             testClass: Self.self
         )
-        let bundle = project.appendingPathComponent("Classifications/Held-Sample.lungfishtax", isDirectory: true)
-        let reached = await CLISIGTERMHarness.waitForFile(bundle, timeout: .seconds(60))
+        let parent = project.appendingPathComponent("Classifications", isDirectory: true)
+        let bundle = parent.appendingPathComponent("Held-Sample.lungfishtax", isDirectory: true)
+        let reached = await waitUntil(timeout: .seconds(60), pollInterval: .milliseconds(20)) {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path) else { return false }
+            let prefix = ".cz-id-"
+            let stages = names.filter {
+                $0.hasPrefix(prefix) && UUID(uuidString: String($0.dropFirst(prefix.count))) != nil
+            }
+            guard stages.count == 1, let stage = stages.first else { return false }
+            let payload = parent.appendingPathComponent(stage).appendingPathComponent("payload", isDirectory: true)
+            var directory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: payload.path, isDirectory: &directory) && directory.boolValue
+        }
         if !reached {
             run.stop()
-            XCTFail("the converter never made the bundle folder")
+            XCTFail("the converter never made its private payload")
         }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bundle.path))
         return Held(run: run, project: project)
     }
 }
