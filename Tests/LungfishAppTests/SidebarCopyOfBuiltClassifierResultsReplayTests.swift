@@ -97,6 +97,45 @@ final class SidebarCopyOfBuiltClassifierResultsReplayTests: XCTestCase {
         try assertFilesWithASidecarRehydrate(in: batch, ["kraken2.sqlite", "SRR35517703/classification-result.json"])
     }
 
+    /// A loose copy has no adjacent sidecar. Its project record is the only history naming the copy.
+    /// Cancelling a different operation must leave that record readable, including the import step.
+    func testCancellingAnImportPreservesTheSidebarCopyRecord() async throws {
+        let batch = project.appendingPathComponent("Analyses/esviritu-batch", isDirectory: true)
+        try Self.makeEsVirituStandIn(at: batch, samples: ["S1", "S2"])
+        try await BuildDbCommand.EsVirituSubcommand.parse([batch.path, "-q"]).run()
+        let copy = try sidebarCopy(of: batch.appendingPathComponent("esviritu.sqlite"))
+        let file = try Data(contentsOf: copy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ProvenanceRecorder.fileSidecarURL(for: copy).path))
+        let focused = try XCTUnwrap(ProvenanceWriter.bundleOutputSidecarURL(for: copy, inBundle: project))
+        let original = try Data(contentsOf: focused)
+        let before = try XCTUnwrap(ProvenanceRecorder.findProvenanceEnvelope(for: copy)).envelope
+        XCTAssertEqual(before.steps.last?.toolName, LungfishAppIdentity.recordedToolName)
+        let output = try XCTUnwrap(before.outputs.first {
+            BuiltResultRecordChecks.resolved($0.path) == BuiltResultRecordChecks.resolved(copy.path)
+        })
+        XCTAssertEqual(output.checksumSHA256, ProvenanceRecorder.sha256(of: copy))
+
+        let report = root.appendingPathComponent("unrelated.tsv")
+        try Data("tax_id\tname\trank\tnt_count\n2\tExample\tspecies\t5\n".utf8).write(to: report)
+        let code = await ImportCancellation.finish(
+            emitter: ImportCLIEventEmitter(enabled: false),
+            command: "import cz-id",
+            parameters: ["input": .file(report), "project": .file(project)],
+            recordDirectory: project,
+            startedAt: Date()
+        )
+        XCTAssertEqual(code.rawValue, 125)
+        XCTAssertEqual(try Data(contentsOf: copy), file)
+        XCTAssertEqual(try Data(contentsOf: focused), original)
+        let after = try XCTUnwrap(ProvenanceRecorder.findProvenanceEnvelope(for: copy)).envelope
+        XCTAssertEqual(after.id, before.id)
+        XCTAssertEqual(after.steps.last?.toolName, LungfishAppIdentity.recordedToolName)
+        XCTAssertTrue(after.outputs.contains {
+            BuiltResultRecordChecks.resolved($0.path) == BuiltResultRecordChecks.resolved(copy.path)
+                && $0.checksumSHA256 == output.checksumSHA256
+        })
+    }
+
     // MARK: - The sidebar's copy
 
     /// What the sidebar does for an item: copies it, then rehydrates its provenance.

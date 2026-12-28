@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import LungfishCore
 import LungfishWorkflow
 
 enum CLIProvenanceSupport {
@@ -106,6 +107,83 @@ enum CLIProvenanceSupport {
             || filename.contains(".lungfish-provenance.json")
     }
 
+    /// An import that produced nothing has no claim on any earlier result. Keep the first
+    /// project record and rollup contract, without invoking bundle projection or pruning.
+    static func publishImportCancellation(
+        _ envelope: ProvenanceEnvelope, in directory: URL, writer: ProvenanceWriter,
+        onRollupFailure: () -> Void = {}
+    ) throws -> URL {
+        guard envelope.status == .cancelled, envelope.exitStatus == Int(CLIExitCode.cancelled.rawValue),
+              envelope.output == nil, envelope.outputs.isEmpty, envelope.steps.allSatisfy({ $0.outputs.isEmpty }),
+              directory.isFileURL, directory.standardizedFileURL.path != "/" else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        let parent = try NoFollowFileSystem.openDirectoryHierarchy(directory)
+        defer { Darwin.close(parent) }
+        var owner = stat()
+        var currentRoot = stat()
+        guard Darwin.fstat(parent, &owner) == 0, owner.st_uid == geteuid(),
+              directory.path.withCString({ Darwin.lstat($0, &currentRoot) }) == 0,
+              currentRoot.st_dev == owner.st_dev, currentRoot.st_ino == owner.st_ino else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+
+        // Claim a new component exclusively. A pre-existing link, file or directory is never reused.
+        func claim(_ name: String) throws -> URL {
+            let child = directory.appendingPathComponent(name, isDirectory: true)
+            guard name.withCString({ Darwin.mkdirat(parent, $0, 0o700) }) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            var entry = stat()
+            var current = stat()
+            guard name.withCString({ Darwin.fstatat(parent, $0, &entry, AT_SYMLINK_NOFOLLOW) }) == 0,
+                  entry.st_mode & S_IFMT == S_IFDIR, entry.st_uid == geteuid(),
+                  child.path.withCString({ Darwin.lstat($0, &current) }) == 0,
+                  current.st_dev == entry.st_dev, current.st_ino == entry.st_ino,
+                  Darwin.fsync(parent) == 0 else { throw CocoaError(.fileWriteNoPermission) }
+            return child
+        }
+
+        func writeSeparateRun() throws -> URL {
+            // A flat file sidecar could take precedence over a named record or alias a track.
+            let run = try claim(".lungfish-run-\(envelope.id.uuidString)")
+            return try writer.writeNew(envelope, toSidecar: run.appendingPathComponent(ProvenanceRecorder.provenanceFilename))
+        }
+
+        // Inspect immediate names only. Reserve even dangling links, orphan signing artifacts,
+        // interrupted writes, focused-only histories and folders used by the operation finder.
+        let isProject = directory.pathExtension.lowercased() == "lungfish"
+        let operationNames: Set<String> = [
+            "assembly", "metadata", "annotations", "variants", "alignments", "extraction-metadata.json", "viralrecon-result.json"
+        ]
+        let prior = try FileManager.default.contentsOfDirectory(atPath: directory.path).contains { name in
+            guard !name.hasPrefix("._") else { return false }
+            let lower = name.lowercased()
+            return lower == ProvenanceWriter.bundleProvenanceDirectoryName || lower.contains("-provenance.")
+                || lower.hasPrefix(".lungfish-run-")
+                || operationNames.contains(lower)
+        }
+        if prior || (ProvenanceWriter.isBundleDirectory(directory) && !isProject) {
+            return try writeSeparateRun()
+        }
+        let canonical = directory.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        do {
+            try writer.writeNew(envelope, toSidecar: canonical)
+        } catch ProvenanceWriterError.exclusivePublicationFailed(_, let code) where code == EEXIST {
+            return try writeSeparateRun()
+        }
+        if isProject {
+            do {
+                let layout = try claim(ProvenanceWriter.bundleProvenanceDirectoryName)
+                try writer.writeNew(envelope, toSidecar: layout.appendingPathComponent(ProvenanceWriter.bundleRollupFilename))
+            } catch {
+                // The root is already durable. Do not retry, roll back or touch a competing layout.
+                onRollupFailure()
+            }
+        }
+        return canonical
+    }
+
     /// An existing folder record can be the only account of an earlier export.
     /// Leave it and its signing files in place. A file keeps its own focused
     /// record. Runs with several outputs or none also need a whole-run record.
@@ -160,6 +238,7 @@ enum CLIProvenanceSupport {
         outputDirectory: URL,
         writeFileSidecars: Bool = true,
         sharedOutputDirectory: Bool = false,
+        cancelledImport: ImportCLIEventEmitter? = nil,
         looseFiles: LooseReadIDPublication? = nil,
         stagedBundle: ExtractionBundleRecording? = nil,
         envelopeTransform: ((ProvenanceEnvelope) throws -> ProvenanceEnvelope)? = nil,
@@ -268,6 +347,20 @@ enum CLIProvenanceSupport {
         let writer = publicationArtifactDidWrite.map {
             ProvenanceWriter(publicationMutationDidOccur: $0)
         } ?? ProvenanceWriter()
+        if let cancelledImport {
+            guard !writeFileSidecars, !sharedOutputDirectory, looseFiles == nil, stagedBundle == nil else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            let record = try publishImportCancellation(envelope, in: outputDirectory, writer: writer) {
+                cancelledImport.emitWarning("The cancellation was recorded at the project root only. Its rollup could not be saved.")
+            }
+            let parent = record.deletingLastPathComponent()
+            if parent.standardizedFileURL.path != outputDirectory.standardizedFileURL.path {
+                let relative = parent.lastPathComponent + "/" + record.lastPathComponent
+                cancelledImport.emitWarning("The cancellation was recorded separately in \(relative).")
+            }
+            return envelope
+        }
         if let looseFiles {
             guard sharedOutputDirectory, writeFileSidecars, outputDirectory == looseFiles.directory else {
                 throw ExtractReadsRefusal("The extraction record does not match its output folder.")

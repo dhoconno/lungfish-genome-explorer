@@ -10,8 +10,7 @@ import LungfishWorkflow
 import os
 import Synchronization
 
-/// The version 2 events of the four import commands, `import msa`, `import tree`, `import geneious`
-/// and `import application-export`, written through the shared `CLIEventEmitter` and `printEventLine`.
+/// Version 2 import events written through the shared `CLIEventEmitter` and `printEventLine`.
 ///
 /// Before version 2 each pair of commands had a private emitter and event names of its own, which
 /// `CLIEventLegacyNames` still reads for an older CLI (decision V13). A warning is a `log` event at
@@ -129,7 +128,7 @@ final class ImportDestination: Sendable {
     }
 }
 
-/// The cancel that the four import commands share (Phase 2.11 lane A63, decision S7).
+/// The cancel shared by import commands (Phase 2.11 lane A63, decision S7).
 ///
 /// The app's Cancel sends the command SIGTERM and gives it `operationGrace` before SIGKILL. A command
 /// that scopes ``run(_:)`` around its import turns the signal into a cancel of that import, records the
@@ -192,21 +191,26 @@ enum ImportCancellation {
         recordDirectory: URL,
         startedAt: Date
     ) async -> ExitCode {
-        _ = try? await CLIProvenanceSupport.recordSingleStepRun(
-            name: "lungfish \(command)",
-            parameters: parameters,
-            toolName: "lungfish \(command)",
-            toolVersion: LungfishCLI.configuration.version,
-            command: [CLICommandIdentity.executableName] + Array(CommandLine.arguments.dropFirst()),
-            inputs: [],
-            outputs: [],
-            exitCode: CLIExitCode.cancelled.exitCode.rawValue,
-            wallTime: Date().timeIntervalSince(startedAt),
-            stderr: message,
-            status: .cancelled,
-            outputDirectory: recordDirectory,
-            writeFileSidecars: false
-        )
+        do {
+            _ = try await CLIProvenanceSupport.recordSingleStepRun(
+                name: "lungfish \(command)",
+                parameters: parameters,
+                toolName: "lungfish \(command)",
+                toolVersion: LungfishCLI.configuration.version,
+                command: [CLICommandIdentity.executableName] + Array(CommandLine.arguments.dropFirst()),
+                inputs: [],
+                outputs: [],
+                exitCode: CLIExitCode.cancelled.exitCode.rawValue,
+                wallTime: Date().timeIntervalSince(startedAt),
+                stderr: message,
+                status: .cancelled,
+                outputDirectory: recordDirectory,
+                writeFileSidecars: false,
+                cancelledImport: emitter
+            )
+        } catch {
+            emitter.emitWarning("The import was cancelled, but its record could not be saved.")
+        }
         emitter.emitFailed(message)
         return CLIExitCode.cancelled.exitCode
     }
