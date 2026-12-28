@@ -48,6 +48,52 @@ final class CzIdDataConverterTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bundle.path), [])
     }
 
+    func testCancellationAfterWritingTheReportStopsBeforeCopyingTheInput() throws {
+        try assertCancellationAtFile("classification.kreport", expectedFiles: ["classification.kreport"])
+    }
+
+    func testCancellationAfterSavingTheResultStopsBeforeRecordingSuccess() throws {
+        try assertCancellationAtFile("classification-result.json", expectedFiles: [
+            "classification.kreport", "classification.czid.tsv", "cz-id-manifest.json", "classification-result.json",
+        ])
+    }
+
+    // Exercise the real writer on its importing task. Only the CLI owns removal of an interrupted bundle.
+    private func assertCancellationAtFile(_ filename: String, expectedFiles: Set<String>) throws {
+        let root = try TestTempDirectory.make(prefix: "czid-late-cancel")
+        defer { TestTempDirectory.cleanup(root) }
+        let source = root.appendingPathComponent("report.tsv")
+        let input = Data("tax_id\tname\trank\tnt_count\n2\tExample\tspecies\t5\n".utf8)
+        try input.write(to: source, options: .withoutOverwriting)
+        let bundle = root.appendingPathComponent("output.lungfishtax", isDirectory: true)
+        let marker = bundle.appendingPathComponent(filename)
+        let files = FileManager.default
+        var cancellationCount = 0
+
+        XCTAssertThrowsError(try CzIdDataConverter.convertTaxonReport(
+            at: source,
+            outputDirectory: bundle,
+            sourceInputURL: source,
+            checkCancellation: {
+                guard files.fileExists(atPath: marker.path) else { return }
+                cancellationCount += 1
+                throw CancellationError()
+            }
+        )) { XCTAssertTrue($0 is CancellationError) }
+
+        XCTAssertEqual(cancellationCount, 1)
+        XCTAssertEqual(try Data(contentsOf: source), input)
+        XCTAssertEqual(Set(try files.contentsOfDirectory(atPath: bundle.path)), expectedFiles)
+        let report = try String(contentsOf: bundle.appendingPathComponent("classification.kreport"), encoding: .utf8)
+        XCTAssertEqual(report, "100.00\t5\t0\tR\t1\troot\n100.00\t5\t5\tS\t2\t  Example\n")
+        if expectedFiles.contains("classification-result.json") {
+            XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("classification.czid.tsv")), input)
+            let result = try ClassificationResult.load(from: bundle)
+            XCTAssertEqual(result.tree.totalReads, 5)
+            XCTAssertEqual(result.tree.node(taxId: 2)?.readsDirect, 5)
+        }
+    }
+
     func testConvertsTaxonReportToClassificationResult() throws {
         let fixture = fixtureURL("minimal_taxon_report.tsv")
         let outputDirectory = FileManager.default.temporaryDirectory
