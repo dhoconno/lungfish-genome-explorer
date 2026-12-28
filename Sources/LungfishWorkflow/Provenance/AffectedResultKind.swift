@@ -149,6 +149,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     /// An Annotations table `lungfish bundle export-annotation-table` wrote under filter bar text a released build misread
     /// (ANNOTATION-BAR-DROPPED-RULE).
     case annotationTableExportDroppedRule
+    /// An Annotations table exported with a type rule disjoint from the recorded type buttons.
+    case annotationTableExportTypeConflict
     /// A narrower ``sequenceExtractionBundle``: the extraction of a feature whose ascending parts touch the first and the last
     /// base of a circular source record, which a released build read as the box (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX).
     case sequenceExtractionFeatureAcrossOrigin

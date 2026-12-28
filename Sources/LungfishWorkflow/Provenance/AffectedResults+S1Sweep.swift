@@ -371,6 +371,10 @@ extension AffectedResults {
         if root == RecordName.fastqDemultiplex, searchedAPacBioSingleEndKitAnywhere(envelope, recordFolder: recordFolder) {
             kinds.insert(.fastqDemultiplexPacBioSingleEndAnywhere)
         }
+        // A type= rule can also name the old dropped-rule kind, even on a later build.
+        if kind == .annotationTableExportDroppedRule, exportedWithConflictingAnnotationTypes(envelope) {
+            kinds.insert(.annotationTableExportTypeConflict)
+        }
         // One record names one kind, so a Variants export under misread bar text and a ClinVar rule shows both rows.
         if kind == .variantTableExportNegatedRule, exportedVariantsUnderAClinvarRule(envelope) {
             kinds.insert(.variantTableExportClinvarDiseaseName)
@@ -421,7 +425,10 @@ extension AffectedResults {
             // misread rule it is a narrower kind (``narrowerKinds``).
             if exportedVariantsUnderAClinvarRule(envelope) { return .variantTableExportClinvarDiseaseName }
             if let kind = variantFilterExportKinds(envelope).first { return kind }
-            return exportedAnnotationsUnderADroppedRule(envelope) ? .annotationTableExportDroppedRule : nil
+            if exportedAnnotationsUnderADroppedRule(envelope) { return .annotationTableExportDroppedRule }
+            fallthrough
+        case RecordName.legacyAnnotationTableExport:
+            return exportedWithConflictingAnnotationTypes(envelope) ? .annotationTableExportTypeConflict : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)
