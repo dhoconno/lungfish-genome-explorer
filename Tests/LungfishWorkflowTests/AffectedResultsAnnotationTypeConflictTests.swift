@@ -71,7 +71,7 @@ final class AffectedResultsAnnotationTypeConflictTests: XCTestCase {
 
     func testRecordedRowsMayUseColonsInTrackIDsAndOldAppUUIDs() {
         let distinct = record(count: 2, identities: ["t:a:7", "b:7"])
-        XCTAssertEqual(warnings(distinct), [id])
+        XCTAssertEqual(warnings(distinct), [id, "ANNOTATION-RELATED-SELECTION"])
         let oldID = "features:00000000-0000-0000-0000-000000000007"
         XCTAssertEqual(warnings(record("type:exon", app: "2026.9.36", oldWriter: true, identities: [oldID])), [id])
         for bad in [" ", "features:", "features:none", oldID] {

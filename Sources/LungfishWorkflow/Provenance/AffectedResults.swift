@@ -504,7 +504,7 @@ public enum AffectedResults {
         + pacBioOverlapRows + genBankExportRows
         + naoMgsStreamRows
         + pacBioSingleEndRows
-        + variantTableExportRows + annotationTypeConflictRows
+        + variantTableExportRows + annotationTypeConflictRows + relatedAnnotationRows
         + originExtractionRows
         + circularEndRows
         + acrossOriginOrderRows

@@ -43,9 +43,19 @@ final class ProvenanceInspectorAnnotationTypeConflictTests: XCTestCase {
         XCTAssertEqual(overlap, [])
     }
 
+    func testRelatedSelectionNoticeOnDocumentsAndRecordedJSON() async throws {
+        for ext in ["tsv", "csv", "json", "xlsx"] {
+            let messages = try await warnings(ext, buttons: "exon,gene", multi: true)
+            let words = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "ANNOTATION-RELATED-SELECTION" }).words
+            XCTAssertEqual(messages, [words], ext)
+        }
+        let mismatch = try await warnings("json", recordedFormat: "tsv", multi: true)
+        XCTAssertEqual(mismatch, [])
+    }
+
     private func warnings(
         _ ext: String, workflow: String = "lungfish bundle export-annotation-table",
-        recordedFormat: String? = nil, buttons: String = "gene", text: String = "type:exon"
+        recordedFormat: String? = nil, buttons: String = "gene", text: String = "type:exon", multi: Bool = false
     ) async throws -> [String] {
         let folder = try TestTempDirectory.make(prefix: "annotation-type-conflict")
         defer { TestTempDirectory.cleanup(folder) }
@@ -55,9 +65,14 @@ final class ProvenanceInspectorAnnotationTypeConflictTests: XCTestCase {
         let format = try XCTUnwrap(ScientificTableFormat(rawValue: ext))
         let bundle = folder.appendingPathComponent("source.lungfishref")
         let selection = folder.appendingPathComponent("selection.json")
+        var rows = [AnnotationSearchResult(name: "Turn", chromosome: "chr1", start: 1, end: 4, trackId: "features",
+                                           type: buttons == "gene" ? "gene" : "exon", annotationRowId: 7)]
+        if multi {
+            rows.append(.init(name: "Turn", chromosome: "chr1", start: 32, end: 38, trackId: "features",
+                              type: "exon", annotationRowId: 8))
+        }
         let snapshot = AnnotationTableExportSnapshot.captureAnnotations(
-            [.init(name: "Turn", chromosome: "chr1", start: 1, end: 4, trackId: "features",
-                   type: buttons == "gene" ? "gene" : "exon", annotationRowId: 7)],
+            rows,
             columns: [.init(id: "TypeColumn", title: "Type")], scope: .selected,
             sourceURLs: [bundle], queryDescription: [
                 "text": text, "types": buttons, "allowedChromosomes": "all",
@@ -122,13 +137,14 @@ final class ProvenanceInspectorAnnotationTypeConflictTests: XCTestCase {
         let loaded = try XCTUnwrap(model.resolvedEnvelope)
         if format == .xlsx {
             let archive = try Data(contentsOf: table)
-            XCTAssertEqual(snapshot.table.rows, [[.text("gene")]])
+            XCTAssertEqual(snapshot.table.rows, multi ? [[.text("exon")], [.text("exon")]] : [[.text("gene")]])
             XCTAssertTrue(archive.starts(with: [0x50, 0x4b, 0x03, 0x04]))
             XCTAssertNotNil(archive.range(of: Data("xl/worksheets/sheet1.xml".utf8)))
             XCTAssertEqual(loaded.output?.format, .unknown)
             XCTAssertEqual(loaded.output?.checksumSHA256, output.checksumSHA256)
             XCTAssertEqual(loaded.options.resolvedDefaults["xlsxArchiveTool"], .string("/usr/bin/zip"))
-            XCTAssertEqual(loaded.options.resolvedDefaults["rowIdentities"], .array([.string("features:7")]))
+            XCTAssertEqual(loaded.options.resolvedDefaults["rowIdentities"],
+                           .array(multi ? [.string("features:7"), .string("features:8")] : [.string("features:7")]))
         }
         if legacy {
             let original = try ProvenanceEnvelopeReader.read(bytes)

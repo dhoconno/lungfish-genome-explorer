@@ -80,16 +80,18 @@ extension ProvenanceInspectorViewModel {
             // Genotypes export under misread bar text (VARIANT-BAR-NEGATED-FILTER-TYPE), under a ClinVar rule
             // (VARIANT-CLINVAR-CLNDN-MATCH), under only the High impact chip (VARIANT-CALLED-HIGH-IMPACT-RAW-INFO) or from
             // variant tracks of 25 GB or more (VARIANT-CLINICAL-PROFILE-LARGE-DB-NO-CLINVAR), or of an Annotations export
-            // under a dropped rule or conflicting type filters.
+            // under a dropped rule, conflicting type filters or a potentially expanded related selection.
             let kind = envelope.flatMap(AffectedResults.kind(of:))
             return kind == .variantTableExportNegatedRule || kind == .variantTableExportClinvarDiseaseName
                 || kind == .variantTableExportRawInfoHighImpact || kind == .variantTableExportLargeSetFilterDropped
-                || kind == .annotationTableExportDroppedRule || kind == .annotationTableExportTypeConflict ? kind : nil
+                || kind == .annotationTableExportDroppedRule || kind == .annotationTableExportTypeConflict
+                || kind == .annotationRelatedSelection ? kind : nil
         case .unknown:
             // The sidebar previews JSON as unknown. Admit only this recorded JSON export.
             guard item.url?.pathExtension.lowercased() == "json", let envelope,
                   case .string("json")? = envelope.options.explicit["outputFormat"],
-                  AffectedResults.exportedWithConflictingAnnotationTypes(envelope) else { return nil }
+                  AffectedResults.exportedWithConflictingAnnotationTypes(envelope)
+                    || AffectedResults.mayIncludeUnrelatedAnnotations(envelope) else { return nil }
             return AffectedResults.kind(of: envelope)
         case .registeredBundle:
             // A kind registered by data has no sidebar type of its own (`SidebarItem.swift:69-72`), so its record names the kind.

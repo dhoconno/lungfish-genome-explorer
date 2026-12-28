@@ -375,6 +375,10 @@ extension AffectedResults {
         if kind == .annotationTableExportDroppedRule, exportedWithConflictingAnnotationTypes(envelope) {
             kinds.insert(.annotationTableExportTypeConflict)
         }
+        if kind == .annotationTableExportDroppedRule || kind == .annotationTableExportTypeConflict,
+           mayIncludeUnrelatedAnnotations(envelope) {
+            kinds.insert(.annotationRelatedSelection)
+        }
         // One record names one kind, so a Variants export under misread bar text and a ClinVar rule shows both rows.
         if kind == .variantTableExportNegatedRule, exportedVariantsUnderAClinvarRule(envelope) {
             kinds.insert(.variantTableExportClinvarDiseaseName)
@@ -428,7 +432,8 @@ extension AffectedResults {
             if exportedAnnotationsUnderADroppedRule(envelope) { return .annotationTableExportDroppedRule }
             fallthrough
         case RecordName.legacyAnnotationTableExport:
-            return exportedWithConflictingAnnotationTypes(envelope) ? .annotationTableExportTypeConflict : nil
+            if exportedWithConflictingAnnotationTypes(envelope) { return .annotationTableExportTypeConflict }
+            return mayIncludeUnrelatedAnnotations(envelope) ? .annotationRelatedSelection : nil
         default:
             if mergedIngestOfTwoLooseFiles(envelope) { return .fastqIngestLoosePair }
             return kindOfASampleSplitOrAlignmentExtraction(envelope)

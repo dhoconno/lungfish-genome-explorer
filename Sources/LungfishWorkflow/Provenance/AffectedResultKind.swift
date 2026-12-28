@@ -151,6 +151,8 @@ public enum AffectedResultKind: String, CaseIterable, Sendable {
     case annotationTableExportDroppedRule
     /// An Annotations table exported with a type rule disjoint from the recorded type buttons.
     case annotationTableExportTypeConflict
+    /// A multi-row annotation export that could have used Select Related Gene Features.
+    case annotationRelatedSelection
     /// A narrower ``sequenceExtractionBundle``: the extraction of a feature whose ascending parts touch the first and the last
     /// base of a circular source record, which a released build read as the box (CIRCULAR-SPAN-AND-FLANKS-LINEAR-BOX).
     case sequenceExtractionFeatureAcrossOrigin
