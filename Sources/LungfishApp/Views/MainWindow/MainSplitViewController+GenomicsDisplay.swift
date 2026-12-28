@@ -12,11 +12,11 @@ import os.log
 
 extension MainSplitViewController {
     /// Display genomics file - cache-first, then load via DocumentManager.
-    func displayGenomicsFile(url: URL) {
+    func displayGenomicsFile(url: URL, sequenceToken: AsyncRequestToken<ContentSelectionIdentity>? = nil) {
         // Selection is read-only. The loose file and a same-name bundle can hold
         // different samples. Keep the exact selection for both the viewer and Inspector.
         if FASTQBundle.isBundleURL(url) || FASTQBundle.isFASTQFileURL(url) {
-            loadFASTQDatasetInBackground(sourceURL: url)
+            loadFASTQDatasetInBackground(sourceURL: url, sequenceToken: sequenceToken)
             return
         }
 
@@ -245,7 +245,9 @@ extension MainSplitViewController {
     /// Shows the FASTQ dashboard for `sourceURL` from cached statistics, or computes them in one pass and keeps them in memory.
     /// - Returns: the background task the selection started, if any, so a test can wait for its answer.
     @discardableResult
-    func loadFASTQDatasetInBackground(sourceURL: URL) -> Task<Void, Never>? {
+    func loadFASTQDatasetInBackground(
+        sourceURL: URL, sequenceToken: AsyncRequestToken<ContentSelectionIdentity>? = nil
+    ) -> Task<Void, Never>? {
         let standardizedSourceURL = sourceURL.standardizedFileURL
         let fastqURL = FASTQBundle.resolvePrimaryFASTQURL(for: standardizedSourceURL)?.standardizedFileURL
         let resolvedFASTQURLs: [URL]? = FASTQBundle.isBundleURL(standardizedSourceURL)
@@ -273,6 +275,10 @@ extension MainSplitViewController {
 
         let isCurrentRequest: @MainActor () -> Bool = { [weak self] in
             guard let self = self else { return false }
+            // A new sidebar intent invalidates its display token before the debounced FASTQ cancellation.
+            if let sequenceToken, !self.canCommitDisplayRequest(sequenceToken, identity: sequenceToken.identity) {
+                return false
+            }
             return self.fastqLoadGeneration == generation &&
                 self.activeFASTQSourceURL?.standardizedFileURL == standardizedSourceURL
         }
@@ -319,8 +325,12 @@ extension MainSplitViewController {
         // The reads are asked whether they carry placeholder scores off the main actor, since every file of a bundle is
         // read and each `.fastq.gz` starts a gzip child (lane X10-8R). `show` puts up the cards for an answer.
         let askReads = Self.fastqPlaceholderScoreCheck
-        let show: @MainActor (FASTQDatasetStatistics, Bool, Bool) -> Bool = { statistics, placeholders, checking in
-            viewerController.displayFASTQDataset(
+        // A loose file has no bundle notification to restore its record after the Inspector clears.
+        // Keep its row identity on both paths. A cached return must also discard prior bundle metadata.
+        let row = isBundled ? nil : sequenceToken?.identity
+        if row != nil { clearInspectorKeepingRowIdentity() }
+        let show: @MainActor (FASTQDatasetStatistics, Bool, Bool) -> Bool = { [weak self] statistics, placeholders, checking in
+            let displayed = viewerController.displayFASTQDataset(
                 statistics: placeholders ? statistics.withoutQualities : statistics,
                 records: [],
                 fastqURL: fastqURL,
@@ -331,6 +341,13 @@ extension MainSplitViewController {
                 fastqDerivativeManifest: derivedManifest,
                 fastqQualityCheckPending: checking
             )
+            if displayed, let row, row.standardizedURLPath == standardizedSourceURL.path,
+               let self, isCurrentRequest(), self.inspectorController.activeContentSelectionIdentity == row {
+                self.inspectorController.updateProvenanceTarget(
+                    url: standardizedSourceURL, sidebarType: .sequence, displayName: row.resultID
+                )
+            }
+            return displayed
         }
         if let cachedStats = cachedStatisticsMeta?.computedStatistics.flatMap({ $0.isMeasured ? $0 : nil }) ?? sessionStatistics {
             mainSplitLogger.info("loadFASTQDatasetInBackground: Using cached statistics (\(cachedStats.readCount) reads)")
@@ -355,7 +372,7 @@ extension MainSplitViewController {
             return fastqQualityCheckTask
         }
 
-        inspectorController.clearSelection()
+        if row == nil { inspectorController.clearSelection() }
         viewerController.showFASTQLoadProgress("Computing FASTQ statistics...")
 
         fastqLoadTask = Task.detached(priority: .userInitiated) { [weak self] in

@@ -144,7 +144,7 @@ extension MainSplitViewController {
 
         // Genomics files - check cache first
         if let url = item.url {
-            displayGenomicsFile(url: url)
+            displayGenomicsFile(url: url, sequenceToken: item.type == .sequence ? displayToken : nil)
         } else if item.type == .sequence || item.type == .annotation || item.type == .alignment {
             // Check for already-loaded document by name
             if let documentID = item.userInfo["documentID"].flatMap(UUID.init(uuidString:)),
