@@ -109,8 +109,8 @@ public final class OperationHistoryRecorder: NSObject {
     }
 
     /// Takes the ended rows of a closed project out of memory without forgetting them, and stops writing the root's
-    /// new rows, so the next open brings them back. A row still running keeps its map entry, so its end is tried and
-    /// the store's gate refuses it once the lease is gone (R2-b). It is never ``OperationCenter/clearItem(id:)``.
+    /// new rows, so the next open brings them back. A running row keeps its mapping if the project reopens before
+    /// the row ends. An end received while detached leaves the saved close record intact (R2-b).
     public func unloadSavedRows(for projectRoot: URL) {
         let root = OperationHistoryStore.canonicalKey(projectRoot)
         attachments[root] = nil
@@ -268,6 +268,8 @@ public final class OperationHistoryRecorder: NSObject {
             guard let row = rows[id], let recordID = recordIDs[RowKey(root: row.root, liveID: id)],
                   let item = center.items.first(where: { $0.id == id }) else { return }
             heldBegins.remove(id)
+            // A delayed write could otherwise see a new lease after the project reopens.
+            guard attachments[row.root] != nil else { return }
             store.recordEnded(.init(item: item, recordID: recordID, trackedAnalysisDirectory: row.trackedFolder),
                               projectRoot: row.projectRoot)
         case .cancelling, .interrupted:

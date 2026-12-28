@@ -395,6 +395,85 @@ final class ProjectOperationsRestoreTests: XCTestCase {
         XCTAssertEqual(item.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path)
     }
 
+    func testCancellationWhileClosedCannotReplaceTheCloseRecordOnReopen() async throws {
+        try await exerciseLateCancellation(acknowledgeWhileClosed: true)
+    }
+
+    func testAcknowledgingALiveCancellationAfterReopenKeepsOneConsistentRow() async throws {
+        try await exerciseLateCancellation(acknowledgeWhileClosed: false)
+    }
+
+    private func exerciseLateCancellation(acknowledgeWhileClosed: Bool) async throws {
+        let a = try XCTUnwrap(projectA)
+        let scope = OperationsPanelScope(projectURL: a)
+        let (center, restore) = SavedOperationsFixture.launch(lease: lease)
+        center.cancelGracePeriod = 3_600
+        await restore.restore(projectURL: a, routeContext: route(a))
+        let id = SavedOperationsFixture.beginTrackedRow(center, restore, in: a, run: nil)
+        center.cancel(id: id)
+        XCTAssertEqual(center.items.map(\.state), [.cancelling])
+        let closedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let endedAt = closedAt.addingTimeInterval(1)
+        restore.flushBeforeClose(projectRoot: a, at: closedAt)
+        lease.isHeld = false
+        restore.unloadAfterClose(projectRoot: a)
+
+        let name = PersistedOperationRecord.fileName(for: id)
+        let file = OperationHistoryTestFiles.folder(a).appendingPathComponent(name)
+        let saved = try Data(contentsOf: file)
+        let close = try PersistedOperationRecord.decode(saved)
+        XCTAssertEqual(close.recordID, id)
+        XCTAssertEqual(close.state, .cancelling)
+        XCTAssertEqual(close.stopMark, .projectClose)
+        XCTAssertEqual(close.finishedAt, closedAt)
+        XCTAssertEqual(OperationHistoryTestFiles.names(a), [name])
+
+        if acknowledgeWhileClosed {
+            XCTAssertTrue(center.acknowledgeCancellation(id: id, finishedAt: endedAt))
+            await restore.lateUnload?.value
+            XCTAssertTrue(center.items.isEmpty)
+        }
+        // Keep the same recorder. Its long debounce leaves any queued end pending across the lease change.
+        lease.isHeld = true
+        await restore.restore(projectURL: a, routeContext: route(a))
+        XCTAssertEqual(try Data(contentsOf: file), saved)
+        let reopened = scope.items(in: center.items)
+        XCTAssertEqual(reopened.count, 1)
+        let item = try XCTUnwrap(reopened.first)
+        if acknowledgeWhileClosed {
+            XCTAssertEqual(item.state, .interrupted)
+            XCTAssertEqual(item.detail, PersistedOperationRecord.stoppedByProjectCloseWords)
+            XCTAssertEqual(item.finishedAt, closedAt)
+        } else {
+            XCTAssertEqual(item.id, id)
+            XCTAssertEqual(item.state, .cancelling)
+            XCTAssertTrue(center.acknowledgeCancellation(id: id, finishedAt: endedAt))
+        }
+
+        restore.recorder.flushSynchronously()
+        let visible = scope.items(in: center.items).map(\.state)
+        XCTAssertEqual(visible, [acknowledgeWhileClosed ? .interrupted : .cancelled])
+        let bytes = try Data(contentsOf: file)
+        let finalRecord = try PersistedOperationRecord.decode(bytes)
+        XCTAssertEqual(finalRecord.recordID, id)
+        XCTAssertEqual([finalRecord.restoredStateAndDetail.state], visible, "The panel and saved row must agree")
+        if acknowledgeWhileClosed {
+            XCTAssertEqual(bytes, saved, "An end received while closed cannot borrow the next lease")
+            XCTAssertEqual(OperationHistoryTestFiles.names(a), [name], "No late log")
+        } else {
+            XCTAssertEqual(finalRecord.state, .cancelled)
+            XCTAssertNil(finalRecord.stopMark)
+            XCTAssertEqual(finalRecord.finishedAt, endedAt)
+            XCTAssertTrue(finalRecord.hasSavedLog)
+            let log = PersistedOperationRecord.logFileName(for: id)
+            XCTAssertEqual(OperationHistoryTestFiles.names(a), [name, log].sorted())
+        }
+
+        let (next, reader) = SavedOperationsFixture.launch(lease: OperationHistoryLeaseSwitch(held: false))
+        await reader.restore(projectURL: a, routeContext: route(a))
+        XCTAssertEqual(scope.items(in: next.items).map(\.state), visible, "A fresh reader must see the same state")
+    }
+
     func testACrashedRowThatTrackedItsFolderLateGivesOneRow() async throws {
         do {
             let (center, restore) = SavedOperationsFixture.launch(lease: lease)
