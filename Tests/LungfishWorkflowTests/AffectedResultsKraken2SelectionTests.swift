@@ -9,6 +9,7 @@ import LungfishCore
 final class AffectedResultsKraken2SelectionTests: XCTestCase {
     private let chart = "KRAKEN2-FILTERED-CHART-EXTRACTION"
     private let saved = "KRAKEN2-FILTERED-RESULTS-EXTRACTION"
+    private let cell = "KRAKEN2-CELL-ACTION-EXTRACTION"
     private let batch = #"[{"accessions":[],"sample":"S2","taxIds":[42]}]"#
     private let single = #"[{"accessions":[],"sample":null,"taxIds":[42]}]"#
 
@@ -44,8 +45,9 @@ final class AffectedResultsKraken2SelectionTests: XCTestCase {
             XCTAssertEqual(shown(record, "Lungfish 2026.12.7 (18697)"), [saved])
             XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18707)"), [saved])
             XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18708)"), [chart])
-            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18709)"), [])
-            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18710)"), [])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18709)"), [cell])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18710)"), [cell])
+            XCTAssertEqual(shown(record, "Lungfish 2026.12.8 (18744)"), [cell])
         }
     }
 
@@ -68,6 +70,60 @@ final class AffectedResultsKraken2SelectionTests: XCTestCase {
             XCTAssertEqual(row.lastBuild, 18697)
             XCTAssertTrue(row.words.contains("extract again"))
         }
+    }
+
+    func testCellActionHasItsOwnBoundsAndDoesNotReplaceTheOtherRegistryRows() throws {
+        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == cell })
+        XCTAssertEqual(row.firstBuild, 5934)
+        XCTAssertEqual(row.lastBuild, 18697)
+        XCTAssertEqual(row.kinds, [.kraken2AppReadExtraction])
+        XCTAssertFalse(row.holds(build: 5933))
+        XCTAssertTrue(row.holds(build: 5934))
+        let fixed = try XCTUnwrap(AffectedResults.fixCommitBuilds[row.fixCommit])
+        XCTAssertGreaterThan(fixed, 18744)
+        XCTAssertTrue(row.mayHold(build: fixed - 1))
+        XCTAssertFalse(row.mayHold(build: fixed))
+        XCTAssertEqual(shown(bundle(single), "Lungfish 2026.12.8 (\(fixed - 1))"), [cell])
+        XCTAssertEqual(shown(bundle(single), "Lungfish 2026.12.8 (\(fixed))"), [])
+        let ids = AffectedResults.rows(forBuilds: 18697...18697, kind: .kraken2AppReadExtraction).map(\.backlogID)
+        XCTAssertEqual(ids, [chart, saved, cell])
+    }
+
+    func testOnlyApplicableRoutesAppearInOneWarning() throws {
+        func notice(_ version: String) throws -> AffectedResultRow {
+            var record = file(.string("S2"))
+            record.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: version)
+            let matches = AffectedResults.rows(for: record, kind: .kraken2AppReadExtraction)
+            XCTAssertEqual(matches.count, 1, version)
+            return try XCTUnwrap(matches.first)
+        }
+        for version in ["Lungfish 2026.9.73 (5933)", "2026.9.73"] {
+            let early = try notice(version)
+            XCTAssertEqual(early.backlogID, chart)
+            XCTAssertFalse(early.words.contains("accessibility"))
+        }
+        for version in ["Lungfish 2026.9.73 (5934)", "Lungfish 2026.11.14 (13927)", "2026.11.24",
+                        "Lungfish 2026.12.8 (18708)"] {
+            let mixed = try notice(version)
+            XCTAssertEqual(mixed.backlogID, chart)
+            XCTAssertTrue(mixed.words.contains("chart"))
+            XCTAssertTrue(mixed.words.contains("accessibility"))
+            XCTAssertFalse(mixed.words.contains("BLAST"))
+        }
+        for version in ["Lungfish 2026.11.24 (16794)", "2026.12.7", "Lungfish 2026.12.8 (18707)"] {
+            let all = try notice(version)
+            XCTAssertEqual(all.backlogID, saved)
+            XCTAssertTrue(all.words.contains("chart"))
+            XCTAssertTrue(all.words.contains("BLAST"))
+            XCTAssertTrue(all.words.contains("accessibility"))
+            XCTAssertEqual(all.words.components(separatedBy: "extract again").count, 2)
+        }
+        let only = try notice("Lungfish 2026.12.8 (18744)")
+        XCTAssertEqual(only.backlogID, cell)
+        XCTAssertTrue(only.words.contains("accessibility"))
+        XCTAssertTrue(only.words.contains("extract again"))
+        XCTAssertFalse(only.words.contains("chart"))
+        XCTAssertFalse(only.words.contains("BLAST"))
     }
 
     func testAmbiguousAndUnpackagedVersions() {

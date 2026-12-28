@@ -32,8 +32,11 @@ final class ProvenanceInspectorLooseFASTQAffectedTests: XCTestCase {
             "selections": .array([.dictionary(["sample": .string("S2"), "taxIds": .array([.integer(42)])])]),
         ], app: "Lungfish 2026.12.7 (18697)")
         let warnings = try await affectedWarnings(fastq)
-        let row = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "KRAKEN2-FILTERED-RESULTS-EXTRACTION" })
-        XCTAssertEqual(warnings, [row.words])
+        let cell = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "KRAKEN2-CELL-ACTION-EXTRACTION" })
+        let message = "Kraken 2 could use the previous selection if a filter hid your choice from the chart or saved BLAST results "
+            + "or if you used a cell’s Extract Reads accessibility action with other rows selected, even without filters. "
+            + cell.whatToDo
+        XCTAssertEqual(warnings, [message])
     }
 
     func testALooseFASTQOfAnotherExtractionOrAnotherRunShowsNoRow() async throws {

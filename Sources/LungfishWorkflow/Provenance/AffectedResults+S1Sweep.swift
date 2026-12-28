@@ -201,11 +201,7 @@ extension AffectedResults {
             return !kinds.isDisjoint(with: $0.kinds) && $0.mayHold(build: builds.lowerBound)
                 && $0.mayHold(build: builds.upperBound) && !isRuledOut($0, by: envelope)
         }
-        // The saved Results span is inside the chart span. Its sentence covers both routes.
-        if kind == .kraken2AppReadExtraction, matched.contains(where: { $0.backlogID == savedResultsExtractionID }) {
-            return matched.filter { $0.backlogID != chartExtractionID }
-        }
-        return matched
+        return kind == .kraken2AppReadExtraction ? kraken2SelectionWarnings(matched) : matched
     }
 
     /// The id of the row of a single-end Viral Recon run (VIRALRECON-SE-ADAPTER-ROW-ON-PAIRED-RESULTS).

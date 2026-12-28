@@ -60,7 +60,10 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
     }
 
     func testKraken2ExtractionShowsOneMatchingWarningInTheInspectorAndViewer() throws {
-        let message = try words("KRAKEN2-FILTERED-RESULTS-EXTRACTION")
+        let cell = try XCTUnwrap(AffectedResults.rows.first { $0.backlogID == "KRAKEN2-CELL-ACTION-EXTRACTION" })
+        let message = "Kraken 2 could use the previous selection if a filter hid your choice from the chart or saved BLAST results "
+            + "or if you used a cell’s Extract Reads accessibility action with other rows selected, even without filters. "
+            + cell.whatToDo
         let old = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.12.7 (18697)")
         var bundle = ProvenanceEnvelope.fixture(workflowName: "Classifier Read Extraction", toolName: "Kraken2")
         bundle.runtimeIdentity = old
@@ -74,6 +77,7 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         ])
         for (source, envelope) in [(item(.fastqBundle), bundle), (item(.sequence), file)] {
             let result = shownAndPosted(source, envelope)
+            XCTAssertEqual(result.posted?.map(\.backlogID), ["KRAKEN2-FILTERED-RESULTS-EXTRACTION"])
             XCTAssertEqual(result.shown, [message])
             XCTAssertEqual(result.posted?.map(\.words), [message])
         }
@@ -85,6 +89,10 @@ final class ProvenanceInspectorAffectedTests: XCTestCase {
         apply(model, item(.sequence))
         XCTAssertEqual(shown(model), [message])
         file.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.12.8 (18709)")
+        model.resolvedEnvelope = file
+        apply(model, item(.sequence))
+        XCTAssertEqual(shown(model), [cell.words])
+        file.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: "Lungfish 2026.12.8 (dev)")
         model.resolvedEnvelope = file
         apply(model, item(.sequence))
         XCTAssertEqual(shown(model), [])
