@@ -609,14 +609,29 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                     resolvedPreparation = preparation
                 }
                 split.projectOpenTask = nil
+                // Acceptance can replace the last writable handle before the old history is saved.
+                let previousProject = session.project
                 let result = try self.projectOpenCoordinator.completePreparedOpen(resolvedPreparation, at: projectURL, using: session, generation: generation)
                 // Session acceptance and all matching UI state commit in this turn.
                 if self.mainWindowController === controller { self.workingDirectoryURL = projectURL }
-                self.completeProjectOpen(result, in: controller, previousProjectURL: previousProjectURL, restoring: snapshot ?? recoverySnapshot)
+                withExtendedLifetime(previousProject) {
+                    self.completeProjectOpen(result, in: controller, previousProjectURL: previousProjectURL, restoring: snapshot ?? recoverySnapshot)
+                    self.drainEndsForRemainingReaders(previousProject, at: previousProjectURL,
+                                                      windows: self.mainWindowControllers)
+                }
                 self.replaceOperationsPanelAfterProjectSwitch(in: controller)
                 if snapshot != nil || recoverySnapshot != nil { await split.externalDocumentLoadTask?.value }
             } catch { /* Superseded/cancelled preparations have no publication. */ }
         }
+    }
+
+    private func finishProjectSwitch(from previous: URL?, to next: URL) {
+        guard let previous, projectSessionRegistry.sessions(forProjectURL: previous).isEmpty else { return }
+        stopAutomaticProjectStorageCleanup(for: previous)
+        // Filesystem fallback windows can still show this root without a registry entry.
+        guard previous.path != OperationHistoryStore.canonicalKey(next), controller(forProjectURL: previous) == nil else { return }
+        ProjectOperationsRestore.shared?.flushBeforeClose(projectRoot: previous)
+        unloadOperations(afterClosing: previous)
     }
 
     private func completeProjectOpen(_ result: ProjectOpenCoordinator.OpenResult, in controller: MainWindowController, previousProjectURL: URL?, restoring snapshot: ProjectWindowSnapshot?) {
@@ -626,15 +641,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
                 ProjectSessionRegistry.canonicalProjectURL(project.url)
             DocumentManager.shared.refreshMirror(ifOwnedBy: controller.projectSession)
             projectSessionRegistry.register(controller.projectSession, projectURL: project.url)
-            if let previousProjectURL,
-               previousProjectURL != openedProjectURL,
-               projectSessionRegistry
-                .sessions(forProjectURL: previousProjectURL)
-                .isEmpty {
-                stopAutomaticProjectStorageCleanup(
-                    for: previousProjectURL
-                )
-            }
+            finishProjectSwitch(from: previousProjectURL, to: openedProjectURL)
             controller.mainSplitViewController?.applyProjectSessionState(restoring: snapshot)
             updateProjectWindowTitle(controller)
             startProjectTempCleanupTimer(for: openedProjectURL)
@@ -650,14 +657,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
             if isNativeProject {
                 controller.projectSession.openReadOnlyFilesystemFallback(at: fallback.url)
             }
-            if let previousProjectURL,
-               projectSessionRegistry
-                .sessions(forProjectURL: previousProjectURL)
-                .isEmpty {
-                stopAutomaticProjectStorageCleanup(
-                    for: previousProjectURL
-                )
-            }
+            finishProjectSwitch(from: previousProjectURL, to: fallback.url)
             let missingDatabase: Bool
             if case .missingDatabase? = fallback.error as? ProjectStoreError { missingDatabase = true } else { missingDatabase = false }
             let accessSuffix = isNativeProject ? " (Read Only)" : ""
@@ -2150,7 +2150,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         guard !isTerminating else { return }
 
         let affectedProjectURLs = Set(closedControllers.compactMap { $0.projectSession.projectURL })
-        saveOperations(beforeClosing: closedControllers, sessionsOf: projectSessionRegistry.sessions(forProjectURL:))
+        saveOperations(beforeClosing: closedControllers, windows: mainWindowControllers, sessionsOf: projectSessionRegistry.sessions(forProjectURL:))
         for controller in closedControllers {
             controller.mainSplitViewController?.invalidateDisplayRequest()
             controller.mainSplitViewController?.sidebarController?.closeProject()
@@ -2178,7 +2178,7 @@ public class AppDelegate: NSObject, NSApplicationDelegate,
         for projectURL in affectedProjectURLs {
             if projectSessionRegistry.sessions(forProjectURL: projectURL).isEmpty {
                 stopAutomaticProjectStorageCleanup(for: projectURL)
-                unloadOperations(afterClosing: projectURL)
+                if controller(forProjectURL: projectURL) == nil { unloadOperations(afterClosing: projectURL) }
             }
             refreshProjectWindowTitles(forProjectURL: projectURL)
         }

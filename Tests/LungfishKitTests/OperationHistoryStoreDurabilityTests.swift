@@ -71,6 +71,45 @@ final class OperationHistoryStoreDurabilityTests: XCTestCase {
         return try PersistedOperationRecord.decode(Data(contentsOf: url))
     }
 
+    func testWriterHandoffDrainsOnlyPendingEndsForThatCanonicalProject() async throws {
+        let (center, recorder) = launch()
+        await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
+        await recorder.restoreSavedRows(for: projectB, routeContext: route(projectB))
+        let a = begin(center, "End A", in: projectA)
+        let b = begin(center, "End B", in: projectB)
+        XCTAssertTrue(center.complete(id: a, detail: "A done"))
+        XCTAssertTrue(center.complete(id: b, detail: "B done"))
+        let running = OperationCenter.Item(title: "Still active", detail: "Working", progress: 0,
+                                           state: .running, operationType: .download, cliCommand: nil)
+        let active = UUID()
+        recorder.store.recordBegan(.init(item: running, recordID: active, trackedAnalysisDirectory: nil),
+                                   projectRoot: projectA)
+        let alias = scratch.appendingPathComponent("A alias.lungfish")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: projectA)
+        XCTAssertTrue(OperationHistoryTestFiles.names(projectA).isEmpty)
+        recorder.store.flushPendingEnds(for: alias)
+
+        XCTAssertEqual(OperationHistoryTestFiles.names(projectA),
+                       [PersistedOperationRecord.fileName(for: a), PersistedOperationRecord.logFileName(for: a)].sorted())
+        XCTAssertTrue(try record(a, in: projectA).hasSavedLog)
+        XCTAssertTrue(OperationHistoryTestFiles.names(projectB).isEmpty)
+        recorder.flushSynchronously()
+        XCTAssertEqual(try record(active, in: projectA).state, .running)
+        XCTAssertEqual(try record(b, in: projectB).state, .completed)
+    }
+
+    func testWriterHandoffStillRefusesAfterLeaseLoss() async {
+        let (center, recorder) = launch()
+        await recorder.restoreSavedRows(for: projectA, routeContext: route(projectA))
+        let a = begin(center, "No permission", in: projectA)
+        XCTAssertTrue(center.complete(id: a, detail: "Done"))
+        lease.isHeld = false
+        recorder.store.flushPendingEnds(for: projectA)
+        XCTAssertEqual(recorder.store.saveState(projectRoot: projectA), .readOnly)
+        XCTAssertTrue(OperationHistoryTestFiles.names(projectA).isEmpty)
+        recorder.flushSynchronously()
+    }
+
     // MARK: - Round trip
 
     func testARowFinishedForProjectAComesBackInANewCenterAndNotInB() async throws {

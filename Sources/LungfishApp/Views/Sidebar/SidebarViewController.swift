@@ -1034,9 +1034,9 @@ public class SidebarViewController: NSViewController {
 
         sidebarLogger.info("openProject: Project opened, subscribed for filesystem changes")
 
-        // Runs that never finished stay out of the sidebar. List them in the
-        // Operations Panel so they can be reviewed and removed.
-        Task { @MainActor [windowStateScope] in // the saved rows first, then discovery (ProjectOperationsRestore)
+        // Restore the saved rows before discovering unfinished runs for this sidebar binding.
+        Task { @MainActor [weak self, windowStateScope] in
+            guard self?.projectBindingID == binding else { return }
             await ProjectOperationsRestore.restoreThenDiscover(projectURL: url, routeContext: .init(projectURL: url, windowStateScope: windowStateScope))
         }
     }

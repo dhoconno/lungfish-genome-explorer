@@ -59,7 +59,7 @@ public final class OperationHistoryRecorder: NSObject {
     private(set) var recordIDs: [RowKey: UUID] = [:]
     private var rows: [UUID: Row] = [:]
     /// The roots whose rows are written: opened by ``restoreSavedRows(for:routeContext:)`` and not unloaded.
-    private var attachedRoots: Set<String> = []
+    private var attachments: [String: UUID] = [:]
     private var heldBegins: Set<UUID> = []
     private var heldBeginsTask: Task<Void, Never>?
 
@@ -83,8 +83,12 @@ public final class OperationHistoryRecorder: NSObject {
     @discardableResult
     public func restoreSavedRows(for projectRoot: URL, routeContext: OperationRouteContext?) async -> [UUID] {
         let root = OperationHistoryStore.canonicalKey(projectRoot)
-        guard attachedRoots.insert(root).inserted else { return [] }
+        guard attachments[root] == nil else { return [] }
+        let stamp = UUID()
+        attachments[root] = stamp
         let records = await store.load(projectRoot: projectRoot)
+        // An unload may have detached this read or a new opening may already own the same root.
+        guard attachments[root] == stamp else { return [] }
         let live = Set(recordIDs.filter { $0.key.root == root }.values)
         let context = PortablePath.Context(projectURL: projectRoot.standardizedFileURL)
         let route = routeContext ?? OperationRouteContext(projectURL: projectRoot, windowStateScopeID: nil)
@@ -109,7 +113,7 @@ public final class OperationHistoryRecorder: NSObject {
     /// the store's gate refuses it once the lease is gone (R2-b). It is never ``OperationCenter/clearItem(id:)``.
     public func unloadSavedRows(for projectRoot: URL) {
         let root = OperationHistoryStore.canonicalKey(projectRoot)
-        attachedRoots.remove(root)
+        attachments[root] = nil
         let ended = center.items.filter { item in
             guard item.state.hasEnded, let url = item.routeContext?.projectURL else { return false }
             return OperationHistoryStore.canonicalKey(url) == root
@@ -282,7 +286,7 @@ public final class OperationHistoryRecorder: NSObject {
     private func mapBegunRow(_ id: UUID) {
         guard let url = center.items.first(where: { $0.id == id })?.routeContext?.projectURL else { return }
         let root = OperationHistoryStore.canonicalKey(url)
-        guard attachedRoots.contains(root) else { return }
+        guard attachments[root] != nil else { return }
         recordIDs[RowKey(root: root, liveID: id)] = id
         rows[id] = Row(root: root, projectRoot: url, trackedFolder: nil, restoredFolderText: nil, logPending: false)
         holdBegin(id)

@@ -21,8 +21,8 @@ final class ProjectOperationsRestore: NSObject {
     let recorder: OperationHistoryRecorder
     var center: OperationCenter { recorder.center }
 
-    /// Restores still reading the disk, by canonical root, so a second window of the project waits for the first.
-    private var restoresInFlight: [String: Task<Void, Never>] = [:]
+    /// Peers share one opening. Its stamp survives the read and expires at the last close, even on immediate reopen.
+    private var openings: [String: (stamp: UUID, reader: Task<Void, Never>?)] = [:]
     /// The canonical roots closed and not opened again.
     private var closedRoots: Set<String> = []
     /// Rows still running when their project closed, with the root. Each leaves memory once it ends (R2-b).
@@ -41,6 +41,7 @@ final class ProjectOperationsRestore: NSObject {
 
     /// The sidebar's project open: the saved rows first, then discovery. With no restore attached, discovery alone.
     static func restoreThenDiscover(projectURL: URL, routeContext: OperationRouteContext?) async {
+        guard !Task.isCancelled else { return }
         guard let shared else {
             await InterruptedAnalysisRunDiscovery.registerInterruptedRuns(in: projectURL)
             return
@@ -53,32 +54,48 @@ final class ProjectOperationsRestore: NSObject {
     /// - Returns: The ids of the rows discovery added.
     @discardableResult
     func restoreThenDiscover(projectURL: URL, routeContext: OperationRouteContext?) async -> [UUID] {
-        await restore(projectURL: projectURL, routeContext: routeContext)
+        guard !Task.isCancelled else { return [] }
+        let (root, stamp) = await attach(projectURL: projectURL, routeContext: routeContext)
+        guard !Task.isCancelled, openings[root]?.stamp == stamp else { return [] }
         return await InterruptedAnalysisRunDiscovery.registerInterruptedRuns(
-            in: projectURL, center: center, merge: { runs in self.runsLeftToList(runs, projectURL: projectURL) })
+            in: projectURL, center: center, merge: { runs in
+                // The detached scan can finish after a close and a new open of the same path.
+                guard !Task.isCancelled, self.openings[root]?.stamp == stamp else { return [] }
+                return self.runsLeftToList(runs, projectURL: projectURL)
+            })
     }
 
     /// Restores the project's saved rows. A second window's open waits for a restore still reading, so its
     /// discovery never runs ahead of the rows (ARCH R6). The recorder restores a root once until it is unloaded.
     func restore(projectURL: URL, routeContext: OperationRouteContext?) async {
+        guard !Task.isCancelled else { return }
+        _ = await attach(projectURL: projectURL, routeContext: routeContext)
+    }
+
+    private func attach(projectURL: URL, routeContext: OperationRouteContext?) async -> (String, UUID) {
         let root = OperationHistoryStore.canonicalKey(projectURL)
+        if let opening = openings[root] {
+            await opening.reader?.value
+            return (root, opening.stamp)
+        }
         closedRoots.remove(root)
         rowsOfClosedProjects = rowsOfClosedProjects.filter { OperationHistoryStore.canonicalKey($0.value) != root }
-        if let running = restoresInFlight[root] {
-            await running.value
-            return
-        }
+        let stamp = UUID()
         let recorder = self.recorder
-        let task = Task { @MainActor in
+        // The root owns the reader. Cancelling one waiter must not cancel a peer's restore.
+        let task = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, self?.openings[root]?.stamp == stamp else { return }
             let ids = await recorder.restoreSavedRows(for: projectURL, routeContext: routeContext)
+            guard !Task.isCancelled, self?.openings[root]?.stamp == stamp else { return }
             // The row actions learn the recorder that holds the saved logs and which rows came back, and check
             // what each still has on disk (H-ROWS W1).
             RestoredRowFacts.shared.recorder = recorder
             RestoredRowFacts.shared.noteRestored(ids, items: recorder.center.items)
         }
-        restoresInFlight[root] = task
+        openings[root] = (stamp, task)
         await task.value
-        restoresInFlight[root] = nil
+        if openings[root]?.stamp == stamp { openings[root]?.reader = nil }
+        return (root, stamp)
     }
 
     /// The runs of `runs` that no restored row stands for. Each goes to the adopt call (H7): a restored Interrupted,
@@ -117,8 +134,9 @@ final class ProjectOperationsRestore: NSObject {
     /// restores them. A row still running leaves once it ends, and its end writes nothing, since the store's gate
     /// finds no lease (R2-b). This is never `clearItem` (vote V2).
     func unloadAfterClose(projectRoot: URL) {
-        recorder.unloadSavedRows(for: projectRoot)
         let root = OperationHistoryStore.canonicalKey(projectRoot)
+        openings.removeValue(forKey: root)?.reader?.cancel()
+        recorder.unloadSavedRows(for: projectRoot)
         closedRoots.insert(root)
         for item in center.items where !item.state.hasEnded {
             guard let url = item.routeContext?.projectURL, OperationHistoryStore.canonicalKey(url) == root else { continue }

@@ -5,6 +5,7 @@
 // Issue 37, lane H-RESTORE (plan H6 to H8, R2-b, votes V1 and V2). Each launch of the app is a new center, recorder
 // and restore over the same project folders, with a store whose writes land at a flush.
 
+import Dispatch
 import XCTest
 import LungfishCore
 @testable import LungfishApp
@@ -116,6 +117,126 @@ final class ProjectOperationsRestoreTests: XCTestCase {
         XCTAssertEqual(item.detail, PersistedOperationRecord.stoppedByQuitWords)
         XCTAssertEqual(item.interruptedRunDirectory?.standardizedFileURL.path, run.standardizedFileURL.path,
                        "The restored row takes its delete target from the run found on disk")
+    }
+
+    func testUnloadingDuringARestorePreventsLateRows() async throws {
+        try await exerciseOverlappingRestore(reopen: false)
+    }
+
+    func testReopeningDuringARestoreReadsTheFinalSnapshotAndKeepsRecording() async throws {
+        try await exerciseOverlappingRestore(reopen: true)
+    }
+
+    func testOldDiscoveryCannotListAnInterruptedRunForAReopenedProject() async throws {
+        try await exerciseOverlappingRestore(reopen: true, discover: true)
+    }
+
+    private func exerciseOverlappingRestore(reopen: Bool, discover: Bool = false) async throws {
+        let a = try XCTUnwrap(projectA)
+        let b = try XCTUnwrap(projectB)
+        let interrupted: URL?
+        if discover { interrupted = try SavedOperationsFixture.makeRun(in: a) }
+        else { interrupted = nil }
+        let writerLease = try XCTUnwrap(lease)
+        await SavedOperationsFixture.saveFinishedRow(in: a, title: "Earlier", lease: writerLease)
+        await SavedOperationsFixture.saveFinishedRow(in: b, title: "Other", lease: writerLease)
+        let untouched = OperationHistoryTestFiles.digest(b)
+        let seed = OperationHistoryTestFiles.names(a)
+        XCTAssertEqual(seed.count, 2)
+        let firstRoute = route(a, window: UUID())
+        let newRoute = route(a, window: UUID())
+
+        // readRecords checks the lease on its serial writer after the recorder attaches A.
+        // Only the first check waits. Closing must release this queue BEFORE joining it.
+        let entered = OperationHistoryLeaseSwitch(held: false)
+        let proceed = DispatchSemaphore(value: 0)
+        let store = OperationHistoryStore(debounce: 3_600, gate: .init { _ in
+            if !entered.isHeld {
+                entered.isHeld = true
+                if Thread.isMainThread || proceed.wait(timeout: .now() + WaitBudget.standard.seconds) != .success {
+                    writerLease.isHeld = false
+                }
+            }
+            return writerLease.isHeld
+        }, operations: nil)
+        let center = OperationCenter()
+        center.failureReportStore = .temporaryForTesting()
+        let recorder = OperationHistoryRecorder(center: center, store: store, captureDelay: 3_600)
+        let restore = ProjectOperationsRestore(recorder: recorder)
+        let first = Task { @MainActor in
+            if discover {
+                let stale = await restore.restoreThenDiscover(projectURL: a, routeContext: firstRoute)
+                XCTAssertTrue(stale.isEmpty, "The retired request must not list a run")
+            } else {
+                await restore.restore(projectURL: a, routeContext: firstRoute)
+            }
+        }
+        guard await waitUntil(budget: .standard, { entered.isHeld }) else {
+            proceed.signal()
+            first.cancel()
+            return XCTFail("The first restore did not reach its disk read")
+        }
+
+        // Same main-actor turn through unload. The reader can finish on the writer, but its
+        // continuation cannot publish here. Its snapshot predates the queued terminal write.
+        proceed.signal()
+        let pending = center.begin(title: "During", detail: "Start", operationType: .download,
+                                   cliCommand: nil, routeContext: firstRoute).rowID
+        XCTAssertTrue(center.complete(id: pending, detail: "Done"))
+        restore.flushBeforeClose(projectRoot: a)
+        XCTAssertTrue(writerLease.isHeld, "Invalid fixture if the writer timed out or ran on main")
+        let atClose = seed + [PersistedOperationRecord.fileName(for: pending),
+                              PersistedOperationRecord.logFileName(for: pending)]
+        XCTAssertEqual(OperationHistoryTestFiles.names(a), atClose.sorted(), "The terminal write must land")
+        restore.unloadAfterClose(projectRoot: a)
+        XCTAssertTrue(center.items.isEmpty)
+
+        if reopen {
+            // Enter directly on this actor while the preceding restore is outstanding.
+            await restore.restore(projectURL: a, routeContext: newRoute)
+        }
+        await first.value
+        XCTAssertEqual(OperationHistoryTestFiles.digest(b), untouched)
+        XCTAssertEqual(OperationHistoryTestFiles.names(a), atClose.sorted())
+        guard reopen else {
+            XCTAssertTrue(center.items.isEmpty, "An old read must not publish after unload")
+            return
+        }
+
+        XCTAssertEqual(center.items.map(\.title).sorted(), ["During", "Earlier"])
+        XCTAssertTrue(center.items.allSatisfy { $0.routeContext == newRoute && $0.state == .completed })
+        if let interrupted {
+            // The successor used restore alone. Only this fresh discovery may list the partial run.
+            let current = await restore.restoreThenDiscover(projectURL: a, routeContext: newRoute)
+            XCTAssertEqual(current.count, 1)
+            let runID = try XCTUnwrap(current.first)
+            let item = try XCTUnwrap(center.items.first { $0.id == runID })
+            XCTAssertEqual(item.state, .interrupted)
+            XCTAssertEqual(item.interruptedRunDirectory?.standardizedFileURL.path, interrupted.standardizedFileURL.path)
+            let duplicate = await restore.restoreThenDiscover(projectURL: a, routeContext: newRoute)
+            XCTAssertTrue(duplicate.isEmpty)
+            XCTAssertEqual(center.items.filter { $0.interruptedRunDirectory != nil }.count, 1)
+        }
+        let after = center.begin(title: "After", detail: "Start", operationType: .download,
+                                 cliCommand: nil, routeContext: newRoute).rowID
+        center.log(id: after, level: .info, message: "Reopened marker")
+        XCTAssertTrue(center.complete(id: after, detail: "Done"))
+        recorder.flushSynchronously()
+        let expected = atClose + [PersistedOperationRecord.fileName(for: after),
+                                  PersistedOperationRecord.logFileName(for: after)]
+        XCTAssertEqual(OperationHistoryTestFiles.names(a), expected.sorted(), "The reopened root must record")
+        XCTAssertEqual(OperationHistoryTestFiles.digest(b), untouched)
+
+        let (fresh, reader) = SavedOperationsFixture.launch(lease: writerLease)
+        await reader.restore(projectURL: a, routeContext: route(a))
+        XCTAssertEqual(fresh.items.map(\.title).sorted(), ["After", "During", "Earlier"])
+        let restored = try XCTUnwrap(fresh.items.first { $0.title == "After" })
+        XCTAssertEqual(restored.state, .completed)
+        let loaded = await reader.recorder.loadSavedLog(id: restored.id)
+        XCTAssertTrue(loaded)
+        XCTAssertTrue(fresh.items.first { $0.id == restored.id }?.logEntries.contains {
+            $0.message == "Reopened marker"
+        } == true)
     }
 
     func testTwoWindowsOfOneProjectRestoreItsRowsOnce() async throws {

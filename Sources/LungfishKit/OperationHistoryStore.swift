@@ -169,6 +169,16 @@ public final class OperationHistoryStore: Sendable {
         writer.sync { writePending() }
     }
 
+    /// Join only this project's pending ends. The normal debounce still owns every other write.
+    package func flushPendingEnds(for projectRoot: URL) {
+        writer.sync {
+            let key = Self.canonicalKey(projectRoot)
+            let roots = contents.withLock { Set($0.pending.values.filter(\.withLog).map(\.projectRoot)) }
+            // Resolve aliases outside the lock. Recheck each current pending value when taking it.
+            writePending(endedIn: Set(roots.filter { Self.canonicalKey($0) == key }))
+        }
+    }
+
     func enqueue(_ write: Pending) {
         let generation = contents.withLock { contents -> UInt64 in
             contents.pending[write.fields.recordID] = write
@@ -182,8 +192,13 @@ public final class OperationHistoryStore: Sendable {
     }
 
     /// Runs on the queue. It takes the pending writes under the lock and releases it before any file work.
-    func writePending() {
+    func writePending(endedIn roots: Set<URL>? = nil) {
         let writes = contents.withLock { contents -> [Pending] in
+            if let roots {
+                let matches = contents.pending.filter { $0.value.withLog && roots.contains($0.value.projectRoot) }
+                for id in matches.keys { contents.pending[id] = nil }
+                return Array(matches.values)
+            }
             let writes = Array(contents.pending.values)
             contents.pending.removeAll()
             return writes
