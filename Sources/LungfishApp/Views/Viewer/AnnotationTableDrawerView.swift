@@ -2184,19 +2184,18 @@ public class AnnotationTableDrawerView: NSView, NSTableViewDataSource, NSTableVi
         delegate?.annotationDrawer(self, didRequestDeleteAnnotations: selected)
     }
 
+    private func relatedFeatureIdentity(_ row: AnnotationSearchIndex.SearchResult) -> String {
+        "\(row.trackId):\(row.annotationRowId.map(String.init) ?? row.id.uuidString)"
+    }
+
     @objc func selectRelatedGeneFeaturesAction(_ sender: NSMenuItem) {
         guard let result = sender.representedObject as? AnnotationSearchIndex.SearchResult else { return }
         let related = relatedGeneFeatures(for: result)
         guard !related.isEmpty else { return }
-        let rowIDs = Set(related.compactMap(\.annotationRowId))
-        let names = Set(related.map(\.name))
-        let indexes = displayedAnnotations.enumerated().reduce(into: IndexSet()) { partial, pair in
-            if let rowID = pair.element.annotationRowId, rowIDs.contains(rowID) {
-                partial.insert(pair.offset)
-            } else if names.contains(pair.element.name) {
-                partial.insert(pair.offset)
-            }
-        }
+        let identities = Set(related.map { relatedFeatureIdentity($0) })
+        let indexes = IndexSet(displayedAnnotations.indices.filter {
+            identities.contains(relatedFeatureIdentity(displayedAnnotations[$0]))
+        })
         guard !indexes.isEmpty else { return }
         isSuppressingDelegateCallbacks = true
         defer { isSuppressingDelegateCallbacks = false }
@@ -2238,7 +2237,7 @@ public class AnnotationTableDrawerView: NSView, NSTableViewDataSource, NSTableVi
         let geneName = resultAttrs["gene"] ?? resultAttrs["gene_name"] ?? resultAttrs["gene_id"] ?? result.name
         return sameStrand.filter { row in
             let attrs = row.attributes ?? [:]
-            if row.name == result.name || row.annotationRowId == result.annotationRowId { return true }
+            if row.name == result.name || relatedFeatureIdentity(row) == relatedFeatureIdentity(result) { return true }
             if let id = attrs["ID"], parentTokens.contains(id) { return true }
             if let resultID, (attrs["Parent"] ?? "").split(separator: ",").map(String.init).contains(resultID) { return true }
             let rowGene = attrs["gene"] ?? attrs["gene_name"] ?? attrs["gene_id"] ?? row.name
