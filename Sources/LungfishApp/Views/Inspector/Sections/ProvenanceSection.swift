@@ -237,7 +237,7 @@ struct ProvenanceSection: View {
             } else if viewModel.summary.exitStatusNotRecorded {
                 summaryRow("Exit Status", value: "Not recorded")
             }
-            ForEach(viewModel.summary.timeRows(format: formatDuration)) { summaryRow($0.label, value: $0.value) }
+            ForEach(viewModel.summary.timeRows(format: LungfishFormatters.formatDuration)) { summaryRow($0.label, value: $0.value) }
             summaryRow("Steps", value: "\(viewModel.summary.stepCount)")
             summaryRow("Inputs", value: "\(viewModel.summary.inputCount)")
             summaryRow("Outputs", value: "\(viewModel.summary.outputCount)")
@@ -443,7 +443,7 @@ struct ProvenanceSection: View {
                 }
                 stepObservationRow(.termination, of: step)
                 if let wallTime = step.wallTimeSeconds {
-                    summaryRow("Wall Time", value: formatDuration(wallTime))
+                    summaryRow("Wall Time", value: LungfishFormatters.formatDuration(wallTime))
                 }
                 stepObservationRow(.output, of: step)
                 if let stderr = step.stderr {
@@ -695,10 +695,6 @@ struct ProvenanceSection: View {
     private func matchesSearch(_ value: String) -> Bool {
         guard !normalizedSearch.isEmpty else { return true }
         return value.localizedCaseInsensitiveContains(normalizedSearch)
-    }
-
-    private func formatDuration(_ seconds: TimeInterval) -> String {
-        LungfishFormatters.formatDuration(seconds)
     }
 
     private func copyToPasteboard(_ text: String) {

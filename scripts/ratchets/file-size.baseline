@@ -27,7 +27,7 @@ Sources/LungfishApp/Views/Inspector/Sections/VariantSection.swift 807
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ClassifierDisplay.swift 1343
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+ContentDisplay.swift 993
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController+FASTQImport.swift 996
-Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1134
+Sources/LungfishApp/Views/MainWindow/MainSplitViewController+GenomicsDisplay.swift 1117
 Sources/LungfishApp/Views/MainWindow/MainSplitViewController.swift 829
 Sources/LungfishApp/Views/MainWindow/MainWindowController.swift 1133
 Sources/LungfishApp/Views/Mapping/MappingWizardSheet.swift 1024
@@ -44,9 +44,9 @@ Sources/LungfishApp/Views/Sidebar/SidebarViewController+MenuDelegate.swift 1134
 Sources/LungfishApp/Views/Sidebar/SidebarViewController+OutlineDataSource.swift 1103
 Sources/LungfishApp/Views/Sidebar/SidebarViewController.swift 2637
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Columns.swift 1229
-Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Filtering.swift 2443
+Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+Filtering.swift 2441
 Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView+TableView.swift 933
-Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView.swift 2394
+Sources/LungfishApp/Views/Viewer/AnnotationTableDrawerView.swift 2393
 Sources/LungfishApp/Views/Viewer/EnhancedCoordinateRulerView.swift 1159
 Sources/LungfishApp/Views/Viewer/FASTACollectionViewController.swift 1157
 Sources/LungfishApp/Views/Viewer/FASTQDatasetViewController.swift 2002
