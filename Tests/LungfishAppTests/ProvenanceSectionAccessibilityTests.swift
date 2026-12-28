@@ -70,6 +70,43 @@ final class ProvenanceSectionAccessibilityTests: XCTestCase {
         XCTAssertEqual(AXTree.value(command), recorded)
     }
 
+    func testSidecarSummaryExposesOneRecordedPathWhenDisplayPathsMatch() throws {
+        // Synthetic strings only. The same display text cannot identify these two records.
+        let tail = "Exports/B.fastq.lungfish-provenance.json"
+        let first = "/synthetic/First.lungfish/" + tail
+        let second = "/synthetic/Second.lungfish/" + tail
+        for (expected, other) in [(first, second), (second, first)] {
+            let model = ProvenanceInspectorViewModel()
+            model.summary.workflowName = "Synthetic S1 run 21"
+            model.summary.sidecarPath = expected
+            model.summary.sidecarDisplayPath = tail
+            let window = host(ProvenanceSection(viewModel: model))
+            waitUntilOnRunLoop { AXTree.element(in: window, identifier: "provenance-summary-value") != nil }
+            let summary = try XCTUnwrap(AXTree.element(in: window, identifier: "provenance-run-summary"))
+            let descendants = AXTree.all(in: summary).dropFirst()
+            let matches = descendants.filter { AXTree.value($0) == expected }
+            XCTAssertEqual(matches.count, 1, "The project-relative display alone does not identify the record")
+            XCTAssertFalse(descendants.contains { AXTree.value($0) == other })
+            XCTAssertFalse(descendants.contains { AXTree.value($0) == expected.replacingOccurrences(of: "B.fastq", with: "A.fastq") })
+        }
+    }
+
+    func testWithheldSummaryHasNoSidecarPath() throws {
+        let model = ProvenanceInspectorViewModel()
+        model.summary.workflowName = "A.fastq"
+        model.summary.statusLabel = "Stale record"
+        let window = host(ProvenanceSection(viewModel: model))
+        waitUntilOnRunLoop { AXTree.element(in: window, identifier: "provenance-summary-value") != nil }
+        let summary = try XCTUnwrap(AXTree.element(in: window, identifier: "provenance-run-summary"))
+        let descendants = AXTree.all(in: summary).dropFirst()
+        XCTAssertTrue(descendants.contains { AXTree.value($0) == "A.fastq" })
+        for node in descendants {
+            for text in [AXTree.label(node), AXTree.value(node)].compactMap({ $0 }) {
+                XCTAssertFalse(text == "Sidecar" || text.contains(".lungfish-provenance.json"))
+            }
+        }
+    }
+
     /// Hosts `content` in a window and returns that window, the root of the
     /// tree to walk. SwiftUI builds its accessibility nodes only once an
     /// assistive client is attached, and this app-level attribute is how such

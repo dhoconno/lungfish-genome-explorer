@@ -245,9 +245,12 @@ struct ProvenanceSection: View {
                 summaryRow("Signatures", value: "\(viewModel.summary.signatureCount)")
             }
             if let sidecarPath = viewModel.summary.sidecarPath {
-                summaryRow("Sidecar", value: viewModel.summary.sidecarDisplayPath ?? sidecarPath)
-                    .help(sidecarPath)
-                    .accessibilityValue(sidecarPath)
+                summaryRow(
+                    "Sidecar",
+                    value: viewModel.summary.sidecarDisplayPath ?? sidecarPath,
+                    recorded: sidecarPath
+                )
+                .help(sidecarPath)
             }
         }
     }

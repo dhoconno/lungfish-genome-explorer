@@ -215,6 +215,18 @@ final class ProvenanceSectionSourceTests: XCTestCase {
         XCTAssertFalse(allText.contains(where: { $0 == "Unknown" }))
     }
 
+    func testSidecarSummaryShowsRelativePathAndExposesTheFullPathOnTheValue() throws {
+        let model = makeViewModel()
+        let relative = "Exports/B.fastq.lungfish-provenance.json"
+        let full = "/Practice.lungfish/" + relative
+        model.summary.sidecarPath = full
+        model.summary.sidecarDisplayPath = relative
+        let section = try ProvenanceSection(viewModel: model).inspect()
+        let value = try section.find(text: relative)
+        XCTAssertEqual(try value.accessibilityIdentifier(), "provenance-summary-value")
+        XCTAssertEqual(try value.accessibilityValue().string(), full)
+    }
+
     func testProvenanceSectionUsesSwiftUITextSelectionForSummaryRows() throws {
         // Behavioral replacement for the summary-row half of the original grep: the
         // summary rows' value Text actually renders with `.textSelection(.enabled)`
