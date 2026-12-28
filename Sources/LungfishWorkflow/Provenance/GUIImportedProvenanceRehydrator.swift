@@ -511,7 +511,7 @@ public enum GUIImportedProvenanceRehydrator {
         }
     }
 
-    private static func validateFileOutputIntegrity(
+    static func validateFileOutputIntegrity(
         _ descriptors: [ProvenanceFileDescriptor],
         sourceURL: URL, cancellationCheck: () throws -> Void
     ) throws {

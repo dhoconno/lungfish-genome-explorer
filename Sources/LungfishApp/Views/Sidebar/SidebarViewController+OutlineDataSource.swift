@@ -948,6 +948,7 @@ extension SidebarViewController: NSOutlineViewDataSource {
         }
 
         var outcome = SidebarDragDropOutcome(kind: .move)
+        var recorded = SidebarRecordedTransfers(.move)
         var movedCount = 0
         for sourceItem in sourceItems {
             guard let sourceURL = sourceItem.url else {
@@ -973,12 +974,10 @@ extension SidebarViewController: NSOutlineViewDataSource {
                 continue
             }
 
-            var destURL = standardizedDestinationFolderURL.appendingPathComponent(sourceURL.lastPathComponent)
-            if FileManager.default.fileExists(atPath: destURL.path) {
-                destURL = uniqueDestinationURL(for: sourceURL, in: standardizedDestinationFolderURL)
-            }
+            let destURL = uniqueDestinationURL(for: sourceURL, in: standardizedDestinationFolderURL)
 
             do {
+                if try recorded.enqueueIfRecorded(from: sourceURL, to: destURL) { continue }
                 try FileManager.default.moveItem(at: sourceURL, to: destURL)
                 rehydrateScientificProvenance(from: sourceURL, to: destURL)
                 rewriteAnalysisManifestReferencesIfNeeded(from: sourceURL, to: destURL)
@@ -991,13 +990,12 @@ extension SidebarViewController: NSOutlineViewDataSource {
             }
         }
 
-        if movedCount > 0 {
-            requestReloadFromFilesystem()
-        }
+        submitRecordedTransfers(recorded)
+        if movedCount > 0 { requestReloadFromFilesystem() }
         if outcome.hasPartialFailure {
-            presentDragDropPartialFailureAlert(outcome, totalSelected: sourceItems.count)
+            presentDragDropPartialFailureAlert(outcome, totalSelected: sourceItems.count - recorded.requests.count)
         }
-        return movedCount == sourceItems.count
+        return movedCount + recorded.requests.count == sourceItems.count
     }
 
     /// Copies an item to a new destination
@@ -1032,6 +1030,7 @@ extension SidebarViewController: NSOutlineViewDataSource {
         }
 
         var outcome = SidebarDragDropOutcome(kind: .copy)
+        var recorded = SidebarRecordedTransfers(.copy)
         var copiedCount = 0
         for sourceItem in sourceItems {
             guard let sourceURL = sourceItem.url else {
@@ -1043,6 +1042,7 @@ extension SidebarViewController: NSOutlineViewDataSource {
             let destURL = uniqueDestinationURL(for: sourceURL, in: destFolderURL.standardizedFileURL, copyStyle: true)
 
             do {
+                if try recorded.enqueueIfRecorded(from: sourceURL, to: destURL) { continue }
                 try FileManager.default.copyItem(at: sourceURL, to: destURL)
                 rehydrateScientificProvenance(from: sourceURL, to: destURL)
                 copiedCount += 1
@@ -1054,13 +1054,12 @@ extension SidebarViewController: NSOutlineViewDataSource {
             }
         }
 
-        if copiedCount > 0 {
-            requestReloadFromFilesystem()
-        }
+        submitRecordedTransfers(recorded)
+        if copiedCount > 0 { requestReloadFromFilesystem() }
         if outcome.hasPartialFailure {
-            presentDragDropPartialFailureAlert(outcome, totalSelected: sourceItems.count)
+            presentDragDropPartialFailureAlert(outcome, totalSelected: sourceItems.count - recorded.requests.count)
         }
-        return copiedCount == sourceItems.count
+        return copiedCount + recorded.requests.count == sourceItems.count
     }
 
     private func presentDragDropPartialFailureAlert(_ outcome: SidebarDragDropOutcome, totalSelected: Int) {
@@ -1076,7 +1075,7 @@ extension SidebarViewController: NSOutlineViewDataSource {
         alert.beginSheetModal(for: window)
     }
 
-    private func uniqueDestinationURL(for sourceURL: URL, in destinationFolderURL: URL, copyStyle: Bool = false) -> URL {
+    func uniqueDestinationURL(for sourceURL: URL, in destinationFolderURL: URL, copyStyle: Bool = false) -> URL {
         var destURL = destinationFolderURL.appendingPathComponent(sourceURL.lastPathComponent)
         guard FileManager.default.fileExists(atPath: destURL.path) else {
             return destURL

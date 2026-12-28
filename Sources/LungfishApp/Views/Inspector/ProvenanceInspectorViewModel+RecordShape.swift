@@ -48,6 +48,44 @@ struct ProvenanceRecordShapeRule: Equatable, Sendable {
     }
 }
 
+enum ProvenanceAuditStatus: String, Equatable {
+    case notRequired
+    case present
+    case missing
+    case invalid
+    case incomplete
+    case stale
+    case unverified
+    case legacy
+}
+
+struct ProvenanceAuditResult: Equatable {
+    var status: ProvenanceAuditStatus
+    var requirement: ProvenanceRequirement
+    var sidecarURL: URL?
+    var messages: [String]
+    /// Whether the record is a bare run or primitive record, the Older record format, whatever its status.
+    var isOlderRecordFormat = false
+    /// Completed file checks must be repeated even if only the payload changed.
+    var checkedSelectedOutput = false
+
+    var isBlocking: Bool {
+        switch status {
+        case .missing, .invalid, .incomplete, .stale, .unverified:
+            return !requirement.isNotRequired
+        case .notRequired, .present, .legacy:
+            return false
+        }
+    }
+
+    static let notRequired = ProvenanceAuditResult(
+        status: .notRequired,
+        requirement: .notRequired,
+        sidecarURL: nil,
+        messages: []
+    )
+}
+
 extension ProvenanceAuditStatus {
     /// The status as the Provenance tab spells it.
     ///
@@ -65,6 +103,7 @@ extension ProvenanceAuditStatus {
         case .incomplete: return "Incomplete record"
         case .invalid: return "Invalid record"
         case .stale: return "Stale record"
+        case .unverified: return "File not verified"
         }
     }
 

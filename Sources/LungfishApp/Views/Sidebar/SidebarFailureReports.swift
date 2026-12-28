@@ -26,8 +26,26 @@ enum SidebarFailureReports {
         )
     }
 
+    static func fileTransfers(_ failures: [(name: String, error: any Error)], step: String) -> FailureReport {
+        let issues = failures.compactMap { $0.error as? SidebarFileTransferError }
+        let guidance = issues.first {
+            if case .recovery = $0 { return true }
+            return false
+        } ?? issues.first
+        return FailureReport(
+            failedStep: step,
+            whatHappened: "Lungfish could not finish changing \(listOfNames(failures.map(\.name))). " +
+                (guidance?.reason ?? "The file and its saved record could not be handled together."),
+            nextStep: guidance?.nextStep ?? "Check that the project is writable and try a fresh destination folder.",
+            itemErrors: failures
+        )
+    }
+
     static func rename(_ oldName: String, to newName: String, _ error: any Error) -> FailureReport {
-        FailureReport(
+        if error is SidebarFileTransferError {
+            return fileTransfers([(oldName, error)], step: "Rename \(oldName)")
+        }
+        return FailureReport(
             failedStep: "Rename \(oldName)",
             whatHappened: "The item keeps its old name.",
             nextStep: "Check that no other item in the folder is named \(newName) and that the project folder can be written to, then rename it again.",
@@ -36,7 +54,10 @@ enum SidebarFailureReports {
     }
 
     static func moveItems(_ failures: [(name: String, error: any Error)]) -> FailureReport {
-        FailureReport(
+        if failures.contains(where: { $0.error is SidebarFileTransferError }) {
+            return fileTransfers(failures, step: "Move the selected items")
+        }
+        return FailureReport(
             failedStep: "Move the selected items",
             whatHappened: "Lungfish could not move \(listOfNames(failures.map(\.name))).",
             nextStep: "Check that the destination folder can be written to, then move them again.",

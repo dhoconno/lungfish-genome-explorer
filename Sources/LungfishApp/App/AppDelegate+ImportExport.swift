@@ -40,44 +40,54 @@ extension AppDelegate {
         exportProvenance(format: .json)
     }
 
-    private func exportProvenance(format: ProvenanceExportFormat) {
-        let current = currentProvenanceExportReading()
-        switch current.resolution {
-        case .resolved(let source):
-            presentProvenanceExportSheet(source: source, shape: current.shape ?? .envelope, format: format)
-            return
-        case .unresolvedSelection:
-            showNoProvenanceAlert()
-            return
-        case .noCurrentSource:
-            break
-        }
+    private struct MenuExport {
+        let id = UUID()
+        let selection: AppProvenanceMenuSelection
+    }
 
-        Task {
-            // The latest completed run the recorder still holds, as the record its save writes.
-            let envelopes = await ProvenanceRecorder.shared.canonicalEnvelopes()
-            guard let envelope = envelopes.first(where: { $0.status == .completed }) else {
-                self.showNoProvenanceAlert()
-                return
-            }
-            let sidecarURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("lungfish-provenance-export-\(envelope.id.uuidString)")
-                .appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+    private static var menuExportID: UUID?
+    private static var menuExportWork: Task<AppProvenanceMenuExport?, Error>?
+
+    private var provenanceMenuWindow: NSWindow? {
+        activeMainWindowController()?.window ?? mainWindowController?.window ?? NSApp.keyWindow
+    }
+
+    private func exportProvenance(format: ProvenanceExportFormat) {
+        guard let window = provenanceMenuWindow else { return }
+        let action = MenuExport(selection: provenanceMenuSelection(in: window))
+        Self.menuExportWork?.cancel()
+        Self.menuExportID = action.id
+        let work = Task.detached(priority: .userInitiated) {
+            try await AppProvenanceMenuExport.prepare(selection: action.selection, format: format)
+        }
+        Self.menuExportWork = work
+        Task { @MainActor [weak self, weak window] in
+            let result = await work.result
+            guard Self.menuExportID == action.id else { return }
+            Self.menuExportWork = nil
+            guard let self, let window, self.acceptsMenuExport(action, window: window) else { return }
             do {
-                try ProvenanceWriter(signingProvider: nil).write(envelope, toSidecar: sidecarURL)
-                self.presentProvenanceExportSheet(
-                    source: AppProvenanceExportSource(
-                        selectedURL: sidecarURL,
-                        sourceSidecarURL: sidecarURL,
-                        envelope: envelope
-                    ),
-                    shape: .envelope,
-                    format: format
-                )
+                guard let prepared = try result.get() else {
+                    self.showNoProvenanceAlert()
+                    return
+                }
+                self.presentProvenanceExportSheet(prepared, action: action, window: window)
             } catch {
-                self.showFailure(AppFailureReports.prepareProvenanceForExport(error))
+                Self.presentProvenanceExportSummary(Self.provenanceExportFailureSummary(error.localizedDescription), window: window)
             }
         }
+    }
+
+    private func acceptsMenuExport(_ action: MenuExport, window: NSWindow) -> Bool {
+        guard Self.menuExportID == action.id, window === provenanceMenuWindow, window.isVisible else { return false }
+        guard action.selection == provenanceMenuSelection(in: window) else {
+            Self.presentProvenanceExportSummary(
+                Self.provenanceExportFailureSummary("The selection changed. Select the file and try the export again."),
+                window: window
+            )
+            return false
+        }
+        return true
     }
 
     /// What File > Export > Provenance would export now.
@@ -96,7 +106,12 @@ extension AppDelegate {
     func currentProvenanceExportReading() -> (
         resolution: AppProvenanceExportResolution, shape: ProvenanceEnvelopeReader.RecordShape?
     ) {
-        let splitViewController = mainWindowController?.mainSplitViewController
+        provenanceMenuSelection().reading()
+    }
+
+    private func provenanceMenuSelection(in window: NSWindow? = nil) -> AppProvenanceMenuSelection {
+        let controller = (window?.windowController as? MainWindowController) ?? mainWindowController
+        let splitViewController = controller?.mainSplitViewController
         let viewerController = splitViewController?.viewerController
         let viewerCandidates: [URL?] = [
             viewerController?.currentFASTQDatasetURL,
@@ -107,63 +122,52 @@ extension AppDelegate {
             viewerController?.referenceBundleViewportController?.currentInput?.renderedBundleURL,
             viewerController?.currentDocument?.url,
         ]
-        var shape: ProvenanceEnvelopeReader.RecordShape?
-        let resolution = AppProvenanceExportSourceResolver.resolve(
-            viewerCandidates: viewerCandidates,
-            sidebarSelection: splitViewController?.sidebarController?.selectedFileURL,
-            findRecord: { url in
-                guard let found = ProvenanceRecorder.findProvenanceReading(for: url) else { return nil }
-                shape = found.reading.shape
-                return (sidecarURL: found.sidecarURL, envelope: found.reading.envelope)
-            }
+        return AppProvenanceMenuSelection(
+            project: controller?.projectSession.projectURL, viewerCandidates: viewerCandidates,
+            sidebarSelection: splitViewController?.sidebarController?.selectedFileURL
         )
-        return (resolution, shape)
     }
 
     private func presentProvenanceExportSheet(
-        source: AppProvenanceExportSource,
-        shape: ProvenanceEnvelopeReader.RecordShape,
-        format: ProvenanceExportFormat
+        _ prepared: AppProvenanceMenuExport, action: MenuExport, window: NSWindow
     ) {
-        guard let window = activeMainWindowController()?.window ?? mainWindowController?.window ?? NSApp.keyWindow else {
-            return
-        }
-        let request = ProvenanceExportRequest(
-            envelope: source.envelope,
-            sourceSidecarURL: source.sourceSidecarURL,
-            selectedURL: source.selectedURL,
-            shape: shape,
-            format: format
-        )
-        // Plan decision S7. The pin gate's sheet comes before the save panel.
-        ProvenanceExportPinGatePresenter.present(request, window: window) { allowUnpinned in
-            self.presentProvenanceSavePanel(request, allowUnpinned: allowUnpinned, window: window)
+        let request = prepared.request
+        ProvenanceExportPinGatePresenter.present(gate: prepared.gate, window: window) { allowUnpinned in
+            guard self.acceptsMenuExport(action, window: window) else { return }
+            self.presentProvenanceSavePanel(request, allowUnpinned: allowUnpinned, window: window, prepared: prepared, action: action)
         }
     }
 
-    private func presentProvenanceSavePanel(_ request: ProvenanceExportRequest, allowUnpinned: Bool, window: NSWindow) {
+    private func presentProvenanceSavePanel(
+        _ request: ProvenanceExportRequest, allowUnpinned: Bool, window: NSWindow,
+        prepared: AppProvenanceMenuExport, action: MenuExport
+    ) {
         let savePanel = AppFilePanelFactory.provenanceExportPanel(
             defaultDirectoryName: defaultProvenanceExportDirectoryName(for: request.format, sourceURL: request.selectedURL),
             sourceURL: request.selectedURL
         )
-        savePanel.beginSheetModal(for: window) { response in
+        savePanel.beginSheetModal(for: window) { [weak self, weak window] response in
             guard response == .OK, let outputDirectory = savePanel.url else { return }
-            do {
-                let existingIsDirectory = self.existingDirectoryState(outputDirectory)
-                if existingIsDirectory == false {
-                    throw ProvenanceError.exportFailed(
-                        "The selected path exists and is not a folder: \(outputDirectory.path)"
+            let check = Task.detached(priority: .userInitiated) {
+                var directory: ObjCBool = false
+                if FileManager.default.fileExists(atPath: outputDirectory.path, isDirectory: &directory), !directory.boolValue {
+                    throw ProvenanceError.exportFailed("The selected path exists and is not a folder: \(outputDirectory.path)")
+                }
+                try prepared.checkCurrent()
+            }
+            Task { @MainActor [weak self, weak window] in
+                let result = await check.result
+                guard let self, let window, self.acceptsMenuExport(action, window: window) else { return }
+                do {
+                    try result.get()
+                    AppDelegate.runProvenanceExport(
+                        request: request, allowUnpinned: allowUnpinned, outputDirectory: outputDirectory, window: window
+                    )
+                } catch {
+                    AppDelegate.presentProvenanceExportSummary(
+                        AppDelegate.provenanceExportFailureSummary(error.localizedDescription), window: window
                     )
                 }
-                // Phase 2.12 lane 12.38, B9. The row runs `lungfish-cli provenance export` and the leaf writes the folder.
-                AppDelegate.runProvenanceExport(
-                    request: request, allowUnpinned: allowUnpinned, outputDirectory: outputDirectory, window: window
-                )
-            } catch {
-                debugLog("Provenance export refused: \(error)")
-                AppDelegate.presentProvenanceExportSummary(
-                    AppDelegate.provenanceExportFailureSummary(error.localizedDescription), window: window
-                )
             }
         }
     }
@@ -172,14 +176,6 @@ extension AppDelegate {
         let baseName = sourceURL.deletingPathExtension().lastPathComponent
         let safeBaseName = baseName.isEmpty ? "provenance" : baseName
         return "\(safeBaseName)-provenance-\(format.cliToken)"
-    }
-
-    private func existingDirectoryState(_ url: URL) -> Bool? {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            return nil
-        }
-        return isDirectory.boolValue
     }
 
     private func showNoProvenanceAlert() {

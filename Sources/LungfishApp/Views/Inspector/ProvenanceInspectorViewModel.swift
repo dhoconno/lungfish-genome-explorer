@@ -20,41 +20,6 @@ enum ProvenanceRequirement: Equatable {
     }
 }
 
-enum ProvenanceAuditStatus: String, Equatable {
-    case notRequired
-    case present
-    case missing
-    case invalid
-    case incomplete
-    case stale
-    case legacy
-}
-
-struct ProvenanceAuditResult: Equatable {
-    var status: ProvenanceAuditStatus
-    var requirement: ProvenanceRequirement
-    var sidecarURL: URL?
-    var messages: [String]
-    /// Whether the record is a bare run or primitive record, the Older record format, whatever its status.
-    var isOlderRecordFormat = false
-
-    var isBlocking: Bool {
-        switch status {
-        case .missing, .invalid, .incomplete, .stale:
-            return !requirement.isNotRequired
-        case .notRequired, .present, .legacy:
-            return false
-        }
-    }
-
-    static let notRequired = ProvenanceAuditResult(
-        status: .notRequired,
-        requirement: .notRequired,
-        sidecarURL: nil,
-        messages: []
-    )
-}
-
 struct ProvenanceCoverageMonitor {
     private let scientificExtensions: Set<String> = [
         "lungfishref",
@@ -481,11 +446,12 @@ final class ProvenanceInspectorViewModel {
     /// `currentItem` and `isLoading` update at once. The sidecar lookup and the lineage walk run in
     /// `Task.detached`, because a nonisolated async function with no suspension point would run on
     /// the caller's thread. One open asks for the same item two to four times, so a load of the
-    /// item whose lookup is running, or finished with no sidecar changed since, returns at once.
+    /// item whose lookup is running returns at once. Only folder and history lookups can also reuse a
+    /// finished lookup when the sidecar index is unchanged. A payload can change independently.
     /// Any other load cancels the running lookup, whose result the generation check then drops
     /// without a word, as UX ruling Q-S1 sets for a lookup a selection change replaced.
     func load(item: ProvenanceInspectableItem, clearWhenUnavailable: Bool = false, speaksForViewer: Bool = true) {
-        if let lookup, lookup.item == item, currentItem == item,
+        if let lookup, lookup.item == item, currentItem == item, !audit.checkedSelectedOutput,
            lookup.sidecarChanges == lineageResolver.sidecarIndex.changeCount {
             return
         }
@@ -507,7 +473,7 @@ final class ProvenanceInspectorViewModel {
             let outcome = await task.value
             guard let self, thisGeneration == self.loadGeneration, let outcome else { return }
             self.isLoading = false
-            if clearWhenUnavailable, outcome.resolvedEnvelope == nil {
+            if clearWhenUnavailable, outcome.resolvedEnvelope == nil, !outcome.audit.checkedSelectedOutput {
                 self.clear(speaksForViewer: speaksForViewer)
             } else {
                 self.apply(outcome, item: item)
@@ -551,10 +517,18 @@ final class ProvenanceInspectorViewModel {
         let resolved = runRecord.flatMap { url in
             ((try? ProvenanceEnvelopeReader.read(fromSidecar: url)) ?? nil).map { (sidecarURL: url, reading: $0) }
         } ?? item.url.flatMap { ProvenanceRecorder.findProvenanceReading(for: $0) }
-        let audit = monitor.audit(item, resolved: resolved)
+        var audit = monitor.audit(item, resolved: resolved)
         guard let url = item.url, let resolved else {
             return LookupOutcome(audit: audit, resolvedEnvelope: nil, resolvedSidecarURL: nil, upstreamRuns: [])
         }
+        let proof: SelectedOutputProof?
+        do {
+            proof = try verifySelectedOutput(at: url, record: resolved.sidecarURL, reading: resolved.reading)
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return nil }
+            return withheldOutput(audit, reason: error)
+        }
+        audit.checkedSelectedOutput = proof != nil
         let envelope = resolved.reading.envelope
         // The records that fed this one, upstream first, so the lineage
         // starts at the reads rather than at the selected result.
@@ -571,7 +545,7 @@ final class ProvenanceInspectorViewModel {
             recordFolder = keptDefinitionFolder(of: envelope, from: recordFolder)
             kind = AffectedResults.kind(of: envelope, recordFolder: recordFolder)
         }
-        return LookupOutcome(
+        let outcome = LookupOutcome(
             audit: audit,
             resolvedEnvelope: envelope,
             resolvedSidecarURL: resolved.sidecarURL,
@@ -581,6 +555,11 @@ final class ProvenanceInspectorViewModel {
             affectedResultKind: kind,
             affectedRows: affectedRows(for: item, envelope: envelope, kind: kind, recordFolder: recordFolder)
         )
+        guard !Task.isCancelled else { return nil }
+        if let proof, !proof.stillMatches(url, record: resolved.sidecarURL) {
+            return withheldOutput(audit, reason: OutputCheckFailure.changed)
+        }
+        return outcome
     }
 
     /// The folder that holds the definition a demultiplexing run kept: `recordFolder`, or the nearest folder above it, up to
@@ -670,6 +649,7 @@ final class ProvenanceInspectorViewModel {
     #endif
 
     func export(format: ProvenanceExportFormat) {
+        guard resolvedEnvelope != nil else { return }
         onExportRequested?(format)
     }
 
@@ -819,7 +799,7 @@ final class ProvenanceInspectorViewModel {
         switch status {
         case .notRequired, .present:
             return "Provenance"
-        case .missing, .invalid, .incomplete, .stale, .legacy:
+        case .missing, .invalid, .incomplete, .stale, .legacy, .unverified:
             return status.displayName
         }
     }

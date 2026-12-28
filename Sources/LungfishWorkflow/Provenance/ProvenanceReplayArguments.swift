@@ -9,6 +9,7 @@
 // 1. An output word names an output descriptor of the record, or lies (after the relocation moves it) under the record's
 //    own folder and names no input descriptor. It becomes the fresh-folder token plus its path relative to the record's
 //    folder, or to the project when it lies outside that folder. A replay writes nothing anywhere else.
+//    The FASTQ read-ID command declares one output base. Only its derived filenames appear in the descriptors.
 // 2. An input word, moved by the relocation, names an input descriptor. It becomes that descriptor's path.
 // 3. Any other word goes out as recorded (C4), such as a reference database, a managed tool or a file outside the project.
 // The record is never written (D1). The function reads no file.
@@ -67,7 +68,7 @@ public struct ProvenanceReplayArguments: Sendable, Equatable {
 
     /// `argv` as the replay runs it. A word that holds no absolute or project path is left as it is.
     public func arguments(_ argv: [String]) -> [String] {
-        argv.map { word in
+        var replayed = argv.map { word in
             guard let part = Self.pathPart(of: word), let path = resolved(part.path) else { return word }
             switch place(of: path) {
             case .output(let relative): return part.prefix + Self.freshFolder + (relative.isEmpty ? "" : "/" + relative)
@@ -75,6 +76,37 @@ public struct ProvenanceReplayArguments: Sendable, Equatable {
             case .recorded: return word
             }
         }
+
+        // ReadExtractionService derives x.fastq.gz (or one file per mate) from --output x.fastq.
+        // A copied record can still name the original folder in that one operand. Keep the requested
+        // leaf so the CLI derives the names itself. Leave the other operands to the ordinary rule.
+        guard recordFolder != nil, !outputs.isEmpty, let index = Self.readIDOutputIndex(in: argv),
+              !replayed[index].hasPrefix(Self.freshFolder), resolved(argv[index]) != nil,
+              let leaf = argv[index].split(separator: "/", omittingEmptySubsequences: false).last,
+              !leaf.isEmpty, leaf != ".", leaf != ".." else { return replayed }
+        replayed[index] = Self.freshFolder + "/" + String(leaf)
+        return replayed
+    }
+
+    /// Exactly the loose FASTQ route emitted by ExtractReadsSubcommand.provenanceCommand.
+    /// No BAM, bundle, other strategy or arbitrary tool's --output gets this exception.
+    private static func readIDOutputIndex(in argv: [String]) -> Int? {
+        guard argv.count >= 10,
+              argv.starts(with: [CLICommandIdentity.executableName, "extract", "reads", "--by-id", "--ids"]),
+              !argv[5].isEmpty, !argv[5].hasPrefix("--") else { return nil }
+        var i = 6
+        while i + 1 < argv.count, argv[i] == "--source" {
+            guard !argv[i + 1].isEmpty, !argv[i + 1].hasPrefix("--") else { return nil }
+            i += 2
+        }
+        guard i > 6 else { return nil }
+        if i < argv.count, ["--keep-read-pairs", "--no-keep-read-pairs"].contains(argv[i]) { i += 1 }
+        guard i + 1 < argv.count, argv[i] == "--output" else { return nil }
+        if i + 2 != argv.count {
+            guard i + 4 == argv.count, argv[i + 2] == AnalysisTimeLimit.optionName,
+                  let minutes = Int(argv[i + 3]), AnalysisTimeLimit(minutes: minutes) != nil else { return nil }
+        }
+        return i + 1
     }
 
     /// The inputs the replay of `argv` reads, each with the SHA-256 its descriptor recorded or nil for a legacy record,

@@ -85,6 +85,12 @@ extension ExtractReadsSubcommand {
         let task = Task { () -> Result<ExtractReadsOutcome, any Error> in
             do {
                 return .success(try await command.extract())
+            } catch let recovery as ScientificPublicationRecoveryRequired {
+                // Even after SIGTERM, a failed rollback needs its recovery paths, never "Nothing was published."
+                return .failure(recovery)
+            } catch let changed as ExtractionBundleOwnershipChanged {
+                // A late SIGTERM cannot retract a publication or establish ownership of a replacement.
+                return .failure(changed)
             } catch {
                 // A tool stopped by the cancel fails with its own error, which is the cancel.
                 return .failure(Task.isCancelled ? CancellationError() : error)
@@ -116,7 +122,8 @@ extension ExtractReadsSubcommand {
             stderr: Self.cancelledMessage,
             status: .cancelled,
             outputDirectory: outputURL.deletingLastPathComponent(),
-            writeFileSidecars: false
+            writeFileSidecars: false,
+            sharedOutputDirectory: true
         )
     }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import LungfishWorkflow
 
@@ -105,6 +106,34 @@ enum CLIProvenanceSupport {
             || filename.contains(".lungfish-provenance.json")
     }
 
+    /// An existing folder record can be the only account of an earlier export.
+    /// Leave it and its signing files in place. A file keeps its own focused
+    /// record. Runs with several outputs or none also need a whole-run record.
+    private static func writeSharedDirectoryRecord(
+        _ envelope: ProvenanceEnvelope, in directory: URL, writer: ProvenanceWriter,
+        hasSingleFileRecord: Bool
+    ) throws {
+        let canonical = directory.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        let reserved = ProvenancePublicationArtifacts.sidecarArtifacts(for: canonical).contains { url in
+            var metadata = stat()
+            return url.path.withCString { Darwin.lstat($0, &metadata) == 0 || errno != ENOENT }
+        }
+        // A loose file inside a project or bundle never owns its root or roll-up.
+        if !reserved && !ProvenanceWriter.isBundleDirectory(directory) {
+            do {
+                try writer.writeNew(envelope, toSidecar: canonical)
+                return
+            } catch ProvenanceWriterError.exclusivePublicationFailed(_, let code) where code == EEXIST {
+                // Another writer published first. Keep its record too.
+            }
+        }
+        if !hasSingleFileRecord {
+            let identifier = directory.appendingPathComponent(".lungfish-run-\(envelope.id.uuidString)")
+            let run = ProvenanceRecorder.fileSidecarURL(for: identifier)
+            try writer.writeNew(envelope, toSidecar: run)
+        }
+    }
+
     @discardableResult
     static func recordSingleStepRun(
         name: String,
@@ -130,10 +159,19 @@ enum CLIProvenanceSupport {
         status: RunStatus,
         outputDirectory: URL,
         writeFileSidecars: Bool = true,
+        sharedOutputDirectory: Bool = false,
+        looseFiles: LooseReadIDPublication? = nil,
+        stagedBundle: ExtractionBundleRecording? = nil,
         envelopeTransform: ((ProvenanceEnvelope) throws -> ProvenanceEnvelope)? = nil,
         publicationArtifactDidWrite:
             (@Sendable (ProvenanceWriterMutation) throws -> Void)? = nil
     ) async throws -> ProvenanceEnvelope {
+        if let stagedBundle {
+            guard looseFiles == nil, !sharedOutputDirectory, writeFileSidecars,
+                  outputDirectory == stagedBundle.destination, outputs == stagedBundle.payloads else {
+                throw ExtractReadsRefusal("The bundle record does not match the staged extraction.")
+            }
+        }
         let completedAt = Date()
         let startedAt = completedAt.addingTimeInterval(-wallTime)
         let runtimeIdentity = ProvenanceRuntimeIdentity()
@@ -205,7 +243,8 @@ enum CLIProvenanceSupport {
             builder = try appendOutputRecord(
                 output,
                 to: builder,
-                recordedSnapshot: recordedOutputSnapshotPaths.contains(URL(fileURLWithPath: output.path).canonicalFilePath)
+                recordedSnapshot: stagedBundle != nil
+                    || recordedOutputSnapshotPaths.contains(URL(fileURLWithPath: output.path).canonicalFilePath)
             )
         }
 
@@ -229,17 +268,39 @@ enum CLIProvenanceSupport {
         let writer = publicationArtifactDidWrite.map {
             ProvenanceWriter(publicationMutationDidOccur: $0)
         } ?? ProvenanceWriter()
-        try writer.write(envelope, to: outputDirectory)
+        if let looseFiles {
+            guard sharedOutputDirectory, writeFileSidecars, outputDirectory == looseFiles.directory else {
+                throw ExtractReadsRefusal("The extraction record does not match its output folder.")
+            }
+            try looseFiles.publish(envelope, writer: writer) {
+                try writeSharedDirectoryRecord(
+                    envelope, in: outputDirectory, writer: writer, hasSingleFileRecord: outputs.count == 1
+                )
+            }
+            return envelope
+        }
+        if let stagedBundle {
+            try writer.write(envelope, to: stagedBundle.directory, bundleLayoutRoot: outputDirectory)
+        } else if sharedOutputDirectory {
+            try writeSharedDirectoryRecord(
+                envelope, in: outputDirectory, writer: writer,
+                hasSingleFileRecord: writeFileSidecars && outputs.count == 1
+            )
+        } else {
+            try writer.write(envelope, to: outputDirectory)
+        }
 
         guard writeFileSidecars else { return envelope }
         for output in outputs {
             guard !shouldUseDescriptorVerbatim(for: output.path) else {
                 continue
             }
-            let outputURL = URL(fileURLWithPath: output.path)
+            let outputURL = stagedBundle?.directory.appendingPathComponent(output.filename)
+                ?? URL(fileURLWithPath: output.path)
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: outputURL.path, isDirectory: &isDirectory),
                   !isDirectory.boolValue else {
+                if stagedBundle != nil { throw CocoaError(.fileReadUnknown) }
                 if isDirectory.boolValue {
                     let focusedEnvelope = envelope.focusedOnOutput(ProvenanceFileDescriptor(fileRecord: output))
                     try writer.write(focusedEnvelope, to: outputURL)

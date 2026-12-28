@@ -14,7 +14,7 @@ import LungfishCore
 import LungfishWorkflow
 
 /// One provenance export the app is about to write, as both GUI paths describe it.
-struct ProvenanceExportRequest {
+struct ProvenanceExportRequest: Sendable {
     let envelope: ProvenanceEnvelope
     let sourceSidecarURL: URL?
     /// The file or bundle the export describes, which the recorded command names.
@@ -119,7 +119,14 @@ enum ProvenanceExportPinGatePresenter {
         exporter: ProvenanceExporter = ProvenanceExporter(),
         proceed: @escaping (_ allowUnpinned: Bool) -> Void
     ) {
-        decide(gate: request.pinGate(exporter: exporter), show: { model, answer in
+        present(gate: request.pinGate(exporter: exporter), window: window, proceed: proceed)
+    }
+
+    /// The File menu computes this gate with its checked record off the main actor.
+    static func present(
+        gate: ProvenanceExportPinGate, window: NSWindow, proceed: @escaping (_ allowUnpinned: Bool) -> Void
+    ) {
+        decide(gate: gate, show: { model, answer in
             showSheet(model, window: window, answer: answer)
         }, proceed: proceed)
     }

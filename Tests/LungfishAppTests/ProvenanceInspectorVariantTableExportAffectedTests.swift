@@ -106,6 +106,12 @@ final class ProvenanceInspectorVariantTableExportAffectedTests: XCTestCase {
             explicit: ["tab": .string(tab), "outputFormat": .string("tsv")],
             resolvedDefaults: ["query": .array(query), "rowCount": .integer(1)]
         )
+        // This test selects an actual file. Replace the fixture's placeholder digest at every output site.
+        let output = try ProvenanceFileDescriptor.file(url: table, format: .text, role: .output)
+        envelope.files = envelope.files.filter { $0.role != .output } + [output]
+        envelope.output = output
+        envelope.outputs = [output]
+        envelope.steps[0].outputs = [output]
         try ProvenanceJSON.encoder.encode(envelope).write(to: ProvenanceRecorder.fileSidecarURL(for: table))
         return table
     }

@@ -23,9 +23,59 @@ struct ProvenanceCommand: AsyncParsableCommand {
         return (resolved.sidecarURL, resolved.reading.envelope)
     }
 
+    /// A record can have any name. Avoid passing a FASTQ, alignment or other non-JSON
+    /// payload to the whole-document reader just to discover its adjacent record.
+    private static func mayBeRecord(_ url: URL) throws -> Bool {
+        do {
+            guard try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                return false
+            }
+            let file = try FileHandle(forReadingFrom: url)
+            defer { try? file.close() }
+            return try hasJSONObjectPrefix(file)
+        } catch let cancellation as CancellationError {
+            throw cancellation
+        } catch {
+            // Direct reading has always been best effort. The normal finder can still succeed.
+            return false
+        }
+    }
+
+    /// Every shape the reader accepts starts with an object. Allow the Unicode byte order
+    /// marks and up to three zero padding bytes between ASCII characters in UTF-16/32.
+    /// Only rule out impossible records here. The reader still decides whether JSON is valid.
+    static func hasJSONObjectPrefix(_ file: FileHandle) throws -> Bool {
+        var bytes = Data()
+        while bytes.count < 4 {
+            try Task.checkCancellation()
+            guard let chunk = try file.read(upToCount: 4 - bytes.count), !chunk.isEmpty else { break }
+            bytes.append(chunk)
+        }
+        let marks = [
+            Data([0x00, 0x00, 0xfe, 0xff]), Data([0xff, 0xfe, 0x00, 0x00]),
+            Data([0xef, 0xbb, 0xbf]), Data([0xfe, 0xff]), Data([0xff, 0xfe]),
+        ]
+        if let mark = marks.first(where: { bytes.starts(with: $0) }) {
+            bytes.removeFirst(mark.count)
+        }
+        var zeros = 0
+        while true {
+            for byte in bytes {
+                switch byte {
+                case 0 where zeros < 3: zeros += 1
+                case 9, 10, 13, 32: zeros = 0
+                default: return byte == 0x7b // opening brace
+                }
+            }
+            try Task.checkCancellation()
+            guard let chunk = try file.read(upToCount: 4096), !chunk.isEmpty else { return false }
+            bytes = chunk
+        }
+    }
+
     /// The record for a sidecar, data file, bundle or folder, with the shape the reader decoded it in.
     ///
-    /// A file is read as a sidecar first, as `ProvenanceRecorder.loadEnvelope(fromSidecar:)` reads it,
+    /// A possible JSON object is read as a sidecar first, as `ProvenanceRecorder.loadEnvelope(fromSidecar:)` reads it,
     /// and otherwise found by `ProvenanceRecorder.findProvenanceReading(for:)`. A typed mapping record
     /// goes to the finder first, because only the finder converts it and reads it as a typed record,
     /// which is never the Older record format (plan decision V6).
@@ -39,7 +89,8 @@ struct ProvenanceCommand: AsyncParsableCommand {
                let resolved = ProvenanceRecorder.findProvenanceReading(for: url) {
                 return resolved
             }
-            if let reading = (try? ProvenanceEnvelopeReader.read(fromSidecar: url)) ?? nil {
+            if try mayBeRecord(url),
+               let reading = (try? ProvenanceEnvelopeReader.read(fromSidecar: url)) ?? nil {
                 // Any JSON object reads as a primitive record, so a data file such as
                 // `<reads>.lungfish-meta.json` gives way to the record that lists it as an output.
                 if reading.shape == .primitive, let resolved = ProvenanceRecorder.findProvenanceReading(for: url) {
@@ -264,8 +315,9 @@ struct ProvenanceCommand: AsyncParsableCommand {
         static func exportReport(_ request: ExportRequest) throws -> [String] {
             let inputURL = URL(fileURLWithPath: request.input)
             let outputURL = URL(fileURLWithPath: request.output)
-            let provenanceSource = try ProvenanceCommand.resolveProvenanceReading(inputURL)
+            let candidate = try ProvenanceCommand.resolveProvenanceReading(inputURL)
             let selectedExportFormat = try ProvenanceExportFormat.cliValue(request.exportFormat)
+            let provenanceSource = try checkedSource(input: inputURL, candidate: candidate)
             let exporter = ProvenanceExporter()
             // Plan decision S7. The gate runs before anything is written, never inside exportBundle.
             let gate = exporter.pinGate(
@@ -298,7 +350,9 @@ struct ProvenanceCommand: AsyncParsableCommand {
                 fallbackArgv.append(ProvenanceExporter.allowUnpinnedFlag)
             }
             let exportArgv = Self.exportArgv(processArguments: request.processArguments, fallback: fallbackArgv)
-            let bundle = try stageAndPublish(outputURL: outputURL) { stagingURL in
+            let bundle = try stageAndPublish(
+                outputURL: outputURL, beforePublish: provenanceSource.beforePublish
+            ) { stagingURL in
                 try exporter.exportBundle(
                     provenanceSource.reading.envelope,
                     format: selectedExportFormat,
@@ -315,11 +369,67 @@ struct ProvenanceCommand: AsyncParsableCommand {
                 + bundle.copiedSidecarURLs.map { "Wrote provenance artifact to \($0.path)" }
         }
 
+        /// A directory or explicit record requests history. A data file requests the
+        /// record of that file's current bytes. Check before staging and guard both
+        /// generations again after staging without hashing the payload twice.
+        static func checkedSource(
+            input: URL, candidate: (sidecarURL: URL, reading: ProvenanceEnvelopeReader.Reading)
+        ) throws -> (sidecarURL: URL, reading: ProvenanceEnvelopeReader.Reading, beforePublish: () throws -> Void) {
+            let record = candidate.sidecarURL
+            guard input.standardizedFileURL.path != record.standardizedFileURL.path else {
+                return (record, candidate.reading, {})
+            }
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: input.path, isDirectory: &isDirectory) else {
+                throw CLIError.inputFileNotFound(path: input.path)
+            }
+            guard !isDirectory.boolValue else { return (record, candidate.reading, {}) }
+
+            let refusal = CLIError.validationFailed(errors: [
+                "Could not verify this file against the output SHA-256 and size in its provenance record.",
+                "Restore the matching file and record or repeat the operation in a new location.",
+                "To inspect the historical record alone, give the sidecar file as the input."
+            ])
+            // Discovery already decoded a candidate before we knew which record to stamp.
+            // Read it again between stamps and use only this reading for validation, the
+            // pin gate and rendering. The finder preserves typed mappings and avoids
+            // probing the data file itself as JSON again.
+            try Task.checkCancellation()
+            guard let recordStamp = ProvenanceFileStamp(url: record),
+                  let source = ProvenanceRecorder.findProvenanceReading(for: input),
+                  source.sidecarURL.standardizedFileURL.path == record.standardizedFileURL.path,
+                  ProvenanceFileStamp(url: record) == recordStamp else { throw refusal }
+            let fileStamp: ProvenanceFileStamp
+            do {
+                fileStamp = try source.reading.envelope.validateOutputFile(at: input, recordURL: record) {
+                    try Task.checkCancellation()
+                }
+            } catch let cancellation as CancellationError {
+                throw cancellation
+            } catch {
+                throw refusal
+            }
+            return (record, source.reading, {
+                guard ProvenanceFileStamp(url: input) == fileStamp,
+                      ProvenanceFileStamp(url: record) == recordStamp else {
+                    throw CLIError.validationFailed(errors: [
+                        "The selected file or its record changed during export. Check both files and try again."
+                    ])
+                }
+            })
+        }
+
         /// Builds in a hidden sibling of a new `outputURL`, or in a hidden folder inside an existing one, named as the
         /// shared export code names its temporary files, reaches the cancel checkpoint, then publishes (decision
         /// MGR-12.38-B9, items 2 and 3). A new folder takes one exclusive rename. An existing folder keeps today's
         /// merge, so the files the report does not write stay. The staging folder is removed on every end.
         static func stageAndPublish<Staged>(outputURL: URL, stage: (URL) throws -> Staged) throws -> Staged {
+            try stageAndPublish(outputURL: outputURL, beforePublish: {}, stage: stage)
+        }
+
+        static func stageAndPublish<Staged>(
+            outputURL: URL, beforePublish: () throws -> Void, stage: (URL) throws -> Staged
+        ) throws -> Staged {
             let fileManager = FileManager.default
             var isDirectory: ObjCBool = false
             let exists = fileManager.fileExists(atPath: outputURL.path, isDirectory: &isDirectory)
@@ -336,6 +446,7 @@ struct ProvenanceCommand: AsyncParsableCommand {
             defer { try? fileManager.removeItem(at: stagingURL) }
             let staged = try stage(stagingURL)
             try ViewerExportLeaf.checkpointAfterStaging()
+            try beforePublish()
             if exists {
                 try publishMerging(stagingURL, into: outputURL)
             } else {

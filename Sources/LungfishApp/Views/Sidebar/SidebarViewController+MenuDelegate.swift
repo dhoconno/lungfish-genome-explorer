@@ -831,6 +831,11 @@ extension SidebarViewController: NSMenuDelegate {
         let newURL = url.deletingLastPathComponent().appendingPathComponent(newFilename)
 
         do {
+            var recorded = SidebarRecordedTransfers(.rename)
+            if try recorded.enqueueIfRecorded(from: url, to: newURL) {
+                submitRecordedTransfers(recorded)
+                return
+            }
             try FileManager.default.moveItem(at: url, to: newURL)
             rehydrateScientificProvenance(from: url, to: newURL)
             rewriteAnalysisManifestReferencesIfNeeded(from: url, to: newURL)
@@ -856,6 +861,8 @@ extension SidebarViewController: NSMenuDelegate {
             return
         }
 
+        var recorded = SidebarRecordedTransfers(.copy)
+        var failures: [(name: String, error: any Error)] = []
         for item in items {
             guard let url = item.url else { continue }
 
@@ -871,12 +878,18 @@ extension SidebarViewController: NSMenuDelegate {
             }
 
             do {
+                if try recorded.enqueueIfRecorded(from: url, to: newURL) { continue }
                 try FileManager.default.copyItem(at: url, to: newURL)
                 rehydrateScientificProvenance(from: url, to: newURL)
                 sidebarLogger.info("contextMenuDuplicate: Created '\(newURL.lastPathComponent, privacy: .public)'")
             } catch {
+                failures.append((item.title, error))
                 sidebarLogger.error("contextMenuDuplicate: Failed - \(error.localizedDescription, privacy: .public)")
             }
+        }
+        submitRecordedTransfers(recorded)
+        if !failures.isEmpty {
+            FailurePresenter.present(SidebarFailureReports.fileTransfers(failures, step: "Duplicate the selected items"), in: view.window)
         }
         // Immediately refresh sidebar for instant feedback
         requestReloadFromFilesystem()
@@ -1076,6 +1089,7 @@ extension SidebarViewController: NSMenuDelegate {
         sidebarLogger.info("contextMenuMoveToFolder: Moving \(items.count) items to '\(destinationURL.lastPathComponent, privacy: .public)'")
 
         var failedItems: [(SidebarItem, Error)] = []
+        var recorded = SidebarRecordedTransfers(.move)
 
         for item in items {
             guard let sourceURL = item.url else { continue }
@@ -1092,28 +1106,9 @@ extension SidebarViewController: NSMenuDelegate {
                 continue
             }
 
-            let destURL = destinationURL.appendingPathComponent(sourceURL.lastPathComponent)
-
+            let finalURL = uniqueDestinationURL(for: sourceURL, in: destinationURL)
             do {
-                // Check for existing file with same name
-                let finalURL: URL
-                if FileManager.default.fileExists(atPath: destURL.path) {
-                    // Generate unique name
-                    var uniqueURL = destURL
-                    var counter = 1
-                    let baseName = sourceURL.deletingPathExtension().lastPathComponent
-                    let ext = sourceURL.pathExtension
-
-                    while FileManager.default.fileExists(atPath: uniqueURL.path) {
-                        counter += 1
-                        let newName = ext.isEmpty ? "\(baseName) \(counter)" : "\(baseName) \(counter).\(ext)"
-                        uniqueURL = destinationURL.appendingPathComponent(newName)
-                    }
-
-                    finalURL = uniqueURL
-                } else {
-                    finalURL = destURL
-                }
+                if try recorded.enqueueIfRecorded(from: sourceURL, to: finalURL) { continue }
                 try FileManager.default.moveItem(at: sourceURL, to: finalURL)
                 rehydrateScientificProvenance(from: sourceURL, to: finalURL)
                 rewriteAnalysisManifestReferencesIfNeeded(from: sourceURL, to: finalURL)
@@ -1124,6 +1119,7 @@ extension SidebarViewController: NSMenuDelegate {
             }
         }
 
+        submitRecordedTransfers(recorded)
         // Refresh sidebar
         requestReloadFromFilesystem()
 

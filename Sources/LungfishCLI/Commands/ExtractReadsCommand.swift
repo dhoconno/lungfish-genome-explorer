@@ -52,7 +52,9 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         By Read IDs (--by-id):
           Extracts reads from FASTQ files matching read IDs in a text file.
           Use --source (repeatable) for paired-end inputs and --keep-read-pairs
-          to include both mates when either matches.
+          to include both mates when either matches. For loose --source
+          outputs, choose a new name. An existing FASTQ, record, signature
+          or public key at any derived output name stops the extraction.
 
         By BAM Region (--by-region):
           Extracts reads from a sorted, indexed BAM file for one or more
@@ -408,13 +410,17 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         // The words of a TaxTriage scan, which the record keeps as the app's does (EXTRACT-CLI-RECORD-NO-SCAN-NOTE).
         var scanNotes: [String] = []
 
+        let looseFiles = try LooseReadIDPublication.prepare(for: self, directory: outputDir, base: outputBase)
+        defer { looseFiles?.discard() }
+        var bundleStaging = try ReadIDBundleStaging(for: self, directory: outputDir, base: outputBase)
+        defer { bundleStaging?.discard() }
         if byId {
-            result = try await runByReadID(
-                service: service,
-                formatter: formatter,
-                outputDir: outputDir,
-                outputBase: outputBase
+            let extracted = try await runByReadID(
+                service: service, formatter: formatter,
+                outputDir: looseFiles?.stagingDirectory ?? bundleStaging?.directory ?? outputDir, outputBase: outputBase
             )
+            try bundleStaging?.checkPayloads(extracted)
+            result = try looseFiles?.finalResult(extracted) ?? extracted
         } else if byRegion {
             result = try await runByBAMRegion(
                 service: service,
@@ -452,32 +458,30 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
                 )
             )
 
-            let createdBundleURL = try await service.createBundle(
-                from: result,
-                sourceName: bundleName ?? outputBase,
-                selectionDescription: "extract",
-                metadata: metadata,
-                in: outputDir, runClock: runClock
-            )
-            bundleURL = createdBundleURL
-            if let outputRoles, let payload = result.fastqURLs.first {
-                FASTQMixedLayoutHint.write(outputRoles, beside: createdBundleURL.appendingPathComponent(payload.lastPathComponent))
+            let createdBundleURL = try await ReadIDBundleStaging.publish(retainingOnRecovery: &bundleStaging) {
+                try await service.createRecordedBundle(
+                    from: result, sourceName: bundleName ?? outputBase, selectionDescription: "extract",
+                    metadata: metadata, in: outputDir, runClock: runClock
+                ) { [outputRoles, scanNotes] staged in
+                    if let outputRoles, let payload = staged.payloads.first {
+                        FASTQMixedLayoutHint.write(outputRoles, beside: staged.directory.appendingPathComponent(payload.filename))
+                    }
+                    try await self.recordProvenance(
+                        result: result, outputURL: outputURL, stagedBundle: staged, looseFiles: nil,
+                        runClock: runClock, alignmentIndexURL: alignmentIndexURL, scanNotes: scanNotes
+                    )
+                }
             }
-
+            bundleURL = createdBundleURL
             say("")
             say(formatter.success("Created bundle: \(createdBundleURL.lastPathComponent)"))
+        } else {
+            try await recordProvenance(
+                result: result, outputURL: outputURL, stagedBundle: nil, looseFiles: looseFiles,
+                runClock: runClock, alignmentIndexURL: alignmentIndexURL, scanNotes: scanNotes
+            )
         }
 
-        try await recordProvenance(
-            result: result,
-            outputURL: outputURL,
-            bundleURL: bundleURL,
-            runClock: runClock,
-            alignmentIndexURL: alignmentIndexURL,
-            scanNotes: scanNotes
-        )
-
-        // Print summary
         say("")
         say(formatter.header("Extraction Summary"))
         say(formatter.keyValueTable([
@@ -486,7 +490,8 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             ("Paired-end", result.pairedEnd ? "yes" : "no"),
             ("Output files", result.fastqURLs.map { $0.lastPathComponent }.joined(separator: ", ")),
         ]))
-        for url in result.fastqURLs {
+        for file in result.fastqURLs {
+            let url = bundleURL?.appendingPathComponent(file.lastPathComponent) ?? file
             let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
             say("  \(formatter.path(url.path)) (\(formatReadsBytes(size)))")
         }
@@ -501,11 +506,13 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
     private func recordProvenance(
         result: ReadExtractionResult,
         outputURL: URL,
-        bundleURL: URL?,
+        stagedBundle: ExtractionBundleRecording?,
+        looseFiles: LooseReadIDPublication?,
         runClock: ProvenanceRunClock,
         alignmentIndexURL: URL?,
         scanNotes: [String]
     ) async throws {
+        let bundleURL = stagedBundle?.destination
         var parameters = AnalysisTimeLimit.recording(strategyParameterValues(alignmentIndexURL: alignmentIndexURL))
         parameters["output"] = .file(outputURL)
         parameters["createBundle"] = .boolean(createBundle || bundleName != nil)
@@ -515,8 +522,6 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
         if let bundleURL {
             parameters["outputBundle"] = .file(bundleURL)
         }
-
-        let outputRecords = outputFileRecords(for: result, bundleURL: bundleURL)
 
         var defaults: [String: ParameterValue] = [
             "createBundle": .boolean(false),
@@ -540,27 +545,20 @@ struct ExtractReadsSubcommand: AsyncParsableCommand {
             toolVersion: WorkflowRun.currentAppVersion,
             command: provenanceCommand(outputURL: outputURL),
             inputs: provenanceInputRecords(alignmentIndexURL: alignmentIndexURL),
-            outputs: outputRecords,
+            outputs: try stagedBundle?.payloads ?? looseFiles?.records() ?? outputFileRecords(for: result),
+            recordedOutputSnapshotPaths: Set(looseFiles?.destinations.map(\.canonicalFilePath) ?? []),
             exitCode: 0,
             wallTime: runClock.elapsed,
             stderr: nil,
             status: .completed,
-            outputDirectory: bundleURL ?? outputURL.deletingLastPathComponent()
+            outputDirectory: bundleURL ?? outputURL.deletingLastPathComponent(),
+            sharedOutputDirectory: bundleURL == nil,
+            looseFiles: looseFiles, stagedBundle: stagedBundle
         )
     }
 
-    private func outputFileRecords(
-        for result: ReadExtractionResult,
-        bundleURL: URL?
-    ) -> [FileRecord] {
-        if let bundleURL {
-            return result.fastqURLs
-                .map { bundleURL.appendingPathComponent($0.lastPathComponent) }
-                .filter { FileManager.default.fileExists(atPath: $0.path) }
-                .map { ProvenanceRecorder.fileRecord(url: $0, role: .output) }
-        }
-
-        return result.fastqURLs
+    private func outputFileRecords(for result: ReadExtractionResult) -> [FileRecord] {
+        result.fastqURLs
             .filter { FileManager.default.fileExists(atPath: $0.path) }
             .map { ProvenanceRecorder.fileRecord(url: $0, role: .output) }
     }

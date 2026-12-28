@@ -656,7 +656,7 @@ struct ProvenanceSection: View {
         switch viewModel.audit.status {
         case .present:
             return "checkmark.seal"
-        case .missing, .invalid, .incomplete, .stale:
+        case .missing, .invalid, .incomplete, .stale, .unverified:
             return "exclamationmark.triangle"
         case .legacy:
             return "clock.arrow.circlepath"

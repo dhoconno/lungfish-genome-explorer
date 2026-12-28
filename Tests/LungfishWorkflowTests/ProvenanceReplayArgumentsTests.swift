@@ -82,6 +82,64 @@ struct ProvenanceReplayArgumentsTests {
             == ["tool", "\(p)/Inputs/r.fq", "\(token)/out.fq", "\(token)/Reports/sum.txt"])
     }
 
+    @Test func readIDOutputOperandKeepsTheRequestedNameInTheFreshFolder() {
+        let command = ["lungfish-cli", "extract", "reads", "--by-id", "--ids", "\(p)/Inputs/ids.txt",
+                       "--source", "\(p)/Inputs/source.fastq", "--output", "\(p)/Old/x.fastq"]
+        for output in ["Old/x.fastq.gz", "Old/x copy.fastq.gz", "New/x.fastq.gz"] {
+            let folder = output.hasPrefix("Old/") ? "Old" : "New"
+            let replay = rule(to: folder, inputs: ["Inputs/ids.txt": "ids", "Inputs/source.fastq": "reads"],
+                              outputs: [output])
+            let rendered = replay.arguments(command)
+            #expect(rendered == Array(command.dropLast()) + ["\(token)/x.fastq"])
+            #expect(replay.checkedInputs(command).map(\.sha256) == ["ids", "reads"])
+            #expect(command.last == "\(p)/Old/x.fastq")
+        }
+    }
+
+    @Test func readIDPairKeepsOneOutputBaseAndItsInputChecks() {
+        let replay = rule(to: "New", inputs: ["Inputs/ids": "ids", "Inputs/a": "r1", "Inputs/b": "r2"],
+                          outputs: ["New/two_reads_R1.fastq.gz", "New/two_reads_R2.fastq.gz"])
+        let command = ["lungfish-cli", "extract", "reads", "--by-id", "--ids", "@/Inputs/ids",
+                       "--source", "@/Inputs/a", "--source", "@/Inputs/b", "--keep-read-pairs",
+                       "--output", "@/Old/two reads.fq", "--time-limit", "10"]
+        #expect(replay.arguments(command) == [
+            "lungfish-cli", "extract", "reads", "--by-id", "--ids", "\(p)/Inputs/ids",
+            "--source", "\(p)/Inputs/a", "--source", "\(p)/Inputs/b", "--keep-read-pairs",
+            "--output", "\(token)/two reads.fq", "--time-limit", "10",
+        ])
+        #expect(replay.checkedInputs(command).map(\.sha256) == ["ids", "r1", "r2"])
+    }
+
+    @Test func onlyTheReadIDOutputOccurrenceChangesWhenTheInputHasTheSameName() {
+        let replay = rule(to: "New", inputs: ["Inputs/x.fastq": "reads", "Inputs/ids": "ids"],
+                          outputs: ["New/x.fastq.gz"])
+        let prefix = ["lungfish-cli", "extract", "reads", "--by-id", "--ids", "\(p)/Inputs/ids",
+                      "--source", "\(p)/Inputs/x.fastq", "--no-keep-read-pairs", "--output"]
+        let command = prefix + ["\(p)/Inputs/x.fastq"]
+        #expect(replay.arguments(command) == prefix + ["\(token)/x.fastq"])
+        #expect(replay.checkedInputs(command).map(\.path) == ["\(p)/Inputs/ids", "\(p)/Inputs/x.fastq"])
+    }
+
+    @Test func readIDHandlingLeavesOtherCommandsAndExistingOutputRulesAlone() {
+        let replay = rule(to: "New", inputs: [:], outputs: ["New/x.fastq.gz", "Reports/result.fastq"])
+        let destination = ["--output", "\(p)/Old/x.fastq"]
+        let prefix = ["lungfish-cli", "extract", "reads"]
+        let byID = prefix + ["--by-id", "--ids", "ids", "--source", "sample.fastq"]
+        let untouched: [[String]] = [
+            prefix + ["--by-classifier", "--result", "r"] + destination,
+            prefix + ["--by-id", "--ids", "ids", "--bam", "a.bam"] + destination,
+            ["other"] + Array(byID.dropFirst()) + destination,
+            byID + destination + ["--bundle"],
+            byID + destination + destination,
+            byID + ["--output", "relative.fastq"],
+        ]
+        for command in untouched { #expect(replay.arguments(command) == command) }
+        let classifier = prefix + ["--by-classifier", "--result", "r", "--output"]
+        #expect(replay.arguments(classifier + ["\(p)/New/x.fastq.gz"]) == classifier + ["\(token)/x.fastq.gz"])
+        #expect(replay.arguments(byID + ["--output", "\(p)/Reports/result.fastq"]).last
+                == "\(token)/Reports/result.fastq")
+    }
+
     /// Review 13.45-M2 Fix 1 (SWIFT 5, C3). The Python input check hashes an input in 1 MiB chunks and once, so a replay of
     /// a large run is not read whole into memory before its first tool, and a mismatch names the digest it computed.
     @Test func thePythonInputCheckStreamsEachInputInChunksAndHashesItOnce() {

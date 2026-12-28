@@ -941,91 +941,62 @@ public actor ReadExtractionService {
         metadata: ExtractionMetadata,
         in outputDirectory: URL, runClock: ProvenanceRunClock? = nil
     ) throws -> URL {
-        let fm = FileManager.default
-
-        // Build bundle name: {sourceName}_{selectionDescription}_extract
-        let bundleName = ExtractionBundleNaming.bundleName(
-            source: sourceName,
-            selection: selectionDescription
+        var prepared = try prepareExtraction(
+            from: result, sourceName: sourceName, selectionDescription: selectionDescription,
+            metadata: metadata, in: outputDirectory, runClock: runClock
         )
-        let bundleDirName = "\(bundleName).\(FASTQBundle.directoryExtension)"
-        let finalBundleURL = outputDirectory.appendingPathComponent(bundleDirName)
+        do { try prepared.stage.publish() } catch { try prepared.stage.restore(after: error) }
+        let destination = prepared.record.destination
+        logger.info("Created extraction bundle: \(destination.lastPathComponent, privacy: .public)")
+        return destination
+    }
 
-        // Stage into a hidden sibling and rename atomically so a failure part
-        // way through never leaves a half-built bundle where the sidebar can
-        // see it.
-        let bundleURL = outputDirectory.appendingPathComponent(
-            ".\(bundleDirName).staging-\(UUID().uuidString)"
+    func prepareExtraction(
+        from result: ExtractionResult, sourceName: String, selectionDescription: String,
+        metadata: ExtractionMetadata, in outputDirectory: URL, runClock: ProvenanceRunClock?
+    ) throws -> (stage: StagedReadExtractionBundle, record: ExtractionBundleRecording) {
+        let destination = try Self.availableBundleURL(
+            sourceName: sourceName, selectionDescription: selectionDescription, in: outputDirectory
         )
-
+        var stage = try StagedReadExtractionBundle(destination: destination)
         do {
-            try fm.createDirectory(at: bundleURL, withIntermediateDirectories: true)
-        } catch {
-            throw ExtractionError.bundleCreationFailed(
-                "Could not create bundle directory: \(error.localizedDescription)"
+            try stage.movePayloads(result.fastqURLs)
+            let payloads = try prepareBundle(
+                from: result, metadata: metadata, in: stage.directory,
+                destination: destination, runClock: runClock
             )
-        }
-
-        // Any throw after this point discards the staging directory entirely.
-        var staged = true
-        defer {
-            if staged { try? fm.removeItem(at: bundleURL) }
-        }
-
-        // Move FASTQ files into the bundle
-        for fastqURL in result.fastqURLs {
-            let destURL = bundleURL.appendingPathComponent(fastqURL.lastPathComponent)
-            do {
-                if fm.fileExists(atPath: destURL.path) {
-                    try fm.removeItem(at: destURL)
-                }
-                try fm.moveItem(at: fastqURL, to: destURL)
-            } catch {
-                throw ExtractionError.bundleCreationFailed(
-                    "Could not move \(fastqURL.lastPathComponent) into bundle: \(error.localizedDescription)"
-                )
-            }
-        }
-
-        // Promote the staged payload directory into place. Everything after
-        // this point writes sidecars at the FINAL path so recorded provenance
-        // paths match where the files actually live. Any later failure removes
-        // the promoted bundle so no partial bundle is left behind.
-        do {
-            if fm.fileExists(atPath: finalBundleURL.path) {
-                try fm.removeItem(at: finalBundleURL)
-            }
-            try fm.moveItem(at: bundleURL, to: finalBundleURL)
-            staged = false
+            return (stage, ExtractionBundleRecording(
+                directory: stage.directory, destination: destination, payloads: payloads
+            ))
         } catch {
-            throw ExtractionError.bundleCreationFailed(
-                "Could not finalize bundle directory: \(error.localizedDescription)"
-            )
+            try stage.restore(after: error)
         }
+    }
 
-        var promoted = true
-        defer {
-            if promoted { try? fm.removeItem(at: finalBundleURL) }
-        }
-
+    // All fallible work precedes the exclusive rename. Only descriptors name the public destination.
+    private func prepareBundle(
+        from result: ExtractionResult, metadata: ExtractionMetadata, in bundleURL: URL,
+        destination: URL, runClock: ProvenanceRunClock?
+    ) throws -> [FileRecord] {
         // Write extraction-metadata.json (provenance)
-        let metadataURL = finalBundleURL.appendingPathComponent("extraction-metadata.json")
+        let metadataURL = bundleURL.appendingPathComponent("extraction-metadata.json")
         do {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let metadataData = try encoder.encode(metadata)
-            try metadataData.write(to: metadataURL)
+            try metadataData.write(to: metadataURL, options: .withoutOverwriting)
         } catch {
             throw ExtractionError.bundleCreationFailed(
                 "Could not write extraction metadata: \(error.localizedDescription)"
             )
         }
 
+        let payloads: [FileRecord]
         do {
-            try writeExtractionProvenance(
-                bundleURL: finalBundleURL,
-                payloadURLs: result.fastqURLs.map { finalBundleURL.appendingPathComponent($0.lastPathComponent) },
+            payloads = try writeExtractionProvenance(
+                bundleURL: bundleURL, destination: destination,
+                payloadURLs: result.fastqURLs.map { bundleURL.appendingPathComponent($0.lastPathComponent) },
                 metadataURL: metadataURL,
                 metadata: metadata,
                 readCount: result.readCount, runClock: runClock
@@ -1039,7 +1010,7 @@ public actor ReadExtractionService {
         // Write PersistedFASTQMetadata for the primary FASTQ
         if let primaryFASTQ = result.fastqURLs.first {
             let movedPrimaryName = primaryFASTQ.lastPathComponent
-            let movedPrimaryURL = finalBundleURL.appendingPathComponent(movedPrimaryName)
+            let movedPrimaryURL = bundleURL.appendingPathComponent(movedPrimaryName)
 
             var persistedMeta = PersistedFASTQMetadata()
             persistedMeta.downloadSource = "read-extraction"
@@ -1050,7 +1021,7 @@ public actor ReadExtractionService {
                 originalFilenames: result.fastqURLs.map(\.lastPathComponent),
                 ingestionDate: metadata.extractionDate
             )
-            FASTQMetadataStore.save(persistedMeta, for: movedPrimaryURL)
+            try FASTQMetadataStore.write(persistedMeta, for: movedPrimaryURL)
         }
 
         // A FASTA payload is not discoverable by FASTQBundle's physical-file
@@ -1060,7 +1031,7 @@ public actor ReadExtractionService {
            SequenceFormat.from(url: primary) == .fasta {
             let fastaFilename = primary.lastPathComponent
             let manifest = FASTQDerivedBundleManifest(
-                name: bundleName,
+                name: destination.deletingPathExtension().lastPathComponent,
                 parentBundleRelativePath: ".",
                 rootBundleRelativePath: ".",
                 rootFASTQFilename: fastaFilename,
@@ -1071,32 +1042,30 @@ public actor ReadExtractionService {
                     query: "classifier-read-extraction"
                 ),
                 cachedStatistics: try FASTQDatasetStatistics.measuringFASTA(
-                    at: finalBundleURL.appendingPathComponent(fastaFilename)
+                    at: bundleURL.appendingPathComponent(fastaFilename)
                 ),
                 pairingMode: nil,
                 sequenceFormat: .fasta
             )
             do {
-                try FASTQBundle.saveDerivedManifest(manifest, in: finalBundleURL)
+                try FASTQBundle.saveDerivedManifest(manifest, in: bundleURL)
             } catch {
                 throw ExtractionError.bundleCreationFailed(
                     "Could not write derived bundle manifest: \(error.localizedDescription)"
                 )
             }
         }
-
-        promoted = false
-        logger.info("Created extraction bundle: \(bundleDirName, privacy: .public)")
-        return finalBundleURL
+        return payloads
     }
 
     private func writeExtractionProvenance(
         bundleURL: URL,
+        destination: URL,
         payloadURLs: [URL],
         metadataURL: URL,
         metadata: ExtractionMetadata,
         readCount: Int, runClock: ProvenanceRunClock?
-    ) throws {
+    ) throws -> [FileRecord] {
         let commandString = metadata.parameters["reproducibleCommand"]
         let command = commandString.map { ["sh", "-lc", $0] }
             ?? [CLICommandIdentity.executableName, "extract", "reads", "--by-classifier"]
@@ -1112,9 +1081,15 @@ public actor ReadExtractionService {
         } else {
             inputRecords = []
         }
-        let outputRecords =
-            payloadURLs.map { ProvenanceRecorder.fileRecord(url: $0, format: extractionFormat(for: $0), role: .output) }
-            + [ProvenanceRecorder.fileRecord(url: metadataURL, format: .json, role: .output)]
+        let outputRecords = try (payloadURLs + [metadataURL]).map { staged in
+            let format: FileFormat = staged == metadataURL ? .json : extractionFormat(for: staged)
+            let record = ProvenanceRecorder.fileRecord(url: staged, format: format, role: .output)
+            guard record.sha256 != nil, record.sizeBytes != nil else { throw CocoaError(.fileReadUnknown) }
+            return FileRecord(
+                path: destination.appendingPathComponent(staged.lastPathComponent).path,
+                sha256: record.sha256, sizeBytes: record.sizeBytes, format: format, role: .output
+            )
+        }
         let parameters = metadata.parameters.reduce(into: [String: ParameterValue]()) { partialResult, entry in
             partialResult[entry.key] = .string(entry.value)
         }
@@ -1160,7 +1135,14 @@ public actor ReadExtractionService {
             wallTimeSeconds: wallTime,
             exitStatus: 0
         )
-        try ProvenanceWriter().write(envelope, to: bundleURL)
+        try ProvenanceWriter().write(envelope, to: bundleURL, bundleLayoutRoot: destination)
+        // The command records the payloads, without the service's trailing metadata descriptor.
+        return outputRecords.prefix(payloadURLs.count).map { output in
+            FileRecord(
+                path: output.path, sha256: output.sha256, sizeBytes: output.sizeBytes,
+                format: FileFormat.inferred(fromPath: output.path), role: .output
+            )
+        }
     }
 
     private func extractionFormat(for url: URL) -> FileFormat {

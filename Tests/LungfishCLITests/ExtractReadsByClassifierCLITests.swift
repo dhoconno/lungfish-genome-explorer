@@ -441,6 +441,86 @@ final class ExtractReadsByClassifierCLITests: XCTestCase {
         XCTAssertEqual(selectionArgv, ["--sample", "A", "--accession=NC_001", "--sample=B", "--accession", "NC_002"])
     }
 
+    /// Replaying a recorded classifier bundle must leave its public -o path vacant on refusal.
+    func testClassifierOccupiedBundleRefusesWithoutPublishingLooseReads() async throws {
+        do {
+            _ = try await NativeToolRunner.shared.findTool(.seqkit)
+        } catch {
+            try ToolAvailability.skipOrFail("Managed seqkit is required: \(error)")
+        }
+        let root = try TestTempDirectory.make(prefix: "occupied-classifier-bundle")
+        defer { TestTempDirectory.cleanup(root) }
+        let projectRoot = root.resolvingSymlinksInPath()
+        let result = try Self.writeGenusWithOwnReadResult(in: projectRoot)
+        let folder = projectRoot.appendingPathComponent("Project.lungfish/Extractions", isDirectory: true)
+        let output = folder.appendingPathComponent("Fixture.fastq")
+        let selection = [
+            "--by-classifier", "--tool", "kraken2", "--result", result.path,
+            "--taxon", "12", "--read-format", "fastq",
+        ]
+        func command(_ args: [String]) throws -> ExtractReadsSubcommand {
+            var command = try ExtractReadsSubcommand.parse(args)
+            command.testingRawArgs = args
+            return command
+        }
+
+        let fm = FileManager.default
+        let row = selection + ["--bundle", "--bundle-name", "Fixture", "-o", output.path]
+        let first = try await command(row).extract()
+        let leaf = ExtractionBundleNaming.bundleName(source: "Fixture", selection: "extract") + ".lungfishfastq"
+        let bundle = folder.appendingPathComponent(leaf, isDirectory: true)
+        XCTAssertEqual(first.outputs, [bundle.path])
+        XCTAssertEqual(first.readCount, 1)
+        let payload = bundle.appendingPathComponent(output.lastPathComponent)
+        XCTAssertEqual(try String(contentsOf: payload, encoding: .utf8).split(separator: "\n").first, "@a3")
+        let record = bundle.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        let focused = ProvenanceRecorder.fileSidecarURL(for: payload)
+        let originals = try [payload, record, focused].map { ($0, try Data(contentsOf: $0)) }
+        let before = Set(try fm.contentsOfDirectory(atPath: folder.path))
+        // Use the project's resolved argv. Only this fixture's entire command can reach the parser.
+        let saved = try XCTUnwrap(ProvenanceEnvelopeReader.loadCanonical(fromSidecar: record))
+        let argv = try XCTUnwrap(saved.durableReplayArgv)
+        let prefix = [CLICommandIdentity.executableName, "extract", "reads"]
+        let expected = prefix + selection + ["--output", output.path, "--bundle", "--bundle-name", "Fixture"]
+        let files = saved.files + saved.steps.flatMap { $0.inputs + $0.outputs }
+        guard argv == expected, saved.argv == argv, !before.contains(output.lastPathComponent),
+              saved.output?.path == payload.path, saved.outputs.map(\.path) == [payload.path],
+              files.contains(where: { $0.role == .input }),
+              files.allSatisfy({ file in
+                  let path = file.path
+                  let input = file.role == .input && path.hasPrefix(result.path + "/")
+                  guard input || (file.role == .output && path == payload.path) else { return false }
+                  return URL(fileURLWithPath: path).resolvingSymlinksInPath().path == path
+              }) else {
+            return XCTFail("Expected only the temporary Kraken2 result and the named fixture output")
+        }
+        let replay = Array(argv.dropFirst(prefix.count))
+        let recorded = try command(replay)
+        do {
+            _ = try await recorded.extract()
+            XCTFail("Replayed an occupied classifier bundle")
+        } catch let refusal as ExtractReadsRefusal {
+            XCTAssertTrue(refusal.message.contains(leaf), refusal.message)
+        } catch {
+            XCTFail("Expected a named input refusal, got \(error.localizedDescription)")
+        }
+        for (url, bytes) in originals {
+            XCTAssertTrue(try Data(contentsOf: url) == bytes, url.lastPathComponent)
+        }
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: folder.path)), before)
+        guard !fm.fileExists(atPath: output.path) else {
+            return XCTFail("The refused command published a loose FASTQ beside the bundle")
+        }
+
+        // The suggested new bundle name alone must be sufficient for retry.
+        var renamed = replay
+        renamed[renamed.count - 1] = "Retry" // The full-array guard pins the final --bundle-name value.
+        let retry = try await command(renamed).extract()
+        XCTAssertEqual(retry.readCount, 1)
+        XCTAssertNotEqual(retry.outputs, first.outputs)
+        XCTAssertFalse(fm.fileExists(atPath: output.path))
+    }
+
     // MARK: - --taxon-scope (BIO's ruling on Phase 2.12 lane 12.11, section 2)
 
     /// Genus 10 holds g1 of its own beside a1 to a3 in its species. `--taxon-scope exact` takes g1 alone,
@@ -516,6 +596,68 @@ final class ExtractReadsByClassifierCLITests: XCTestCase {
             brackenURL: nil, runtime: 1, toolVersion: "2.17.1", provenanceId: nil
         ).save(to: directory)
         return directory
+    }
+
+    /// Adding a new loose FASTQ must preserve the only record of the images already in this folder.
+    func testClassifierFilePreservesEarlierBulkGraphicRecord() async throws {
+        do {
+            _ = try await NativeToolRunner.shared.findTool(.seqkit)
+        } catch {
+            try ToolAvailability.skipOrFail("Managed seqkit is required: \(error)")
+        }
+        let root = try TestTempDirectory.make(prefix: "classifier-after-figures")
+        defer { TestTempDirectory.cleanup(root) }
+        let result = try Self.writeGenusWithOwnReadResult(in: root)
+        let project = root.appendingPathComponent("Project.lungfish", isDirectory: true)
+        let bundle = try BundleExportGraphicCommandTests.makeBundle(in: project)
+        let bed = project.appendingPathComponent("regions.bed")
+        try "chr1\t100\t200\tfirst\nchr1\t999\t2000\n".write(to: bed, atomically: true, encoding: .utf8)
+        let folder = project.appendingPathComponent("figures", isDirectory: true)
+        let parsed = try LungfishCLI.parseAsRoot([
+            "bundle", "export-graphic", bundle.path, "--regions-file", bed.path,
+            "--track", "genes", "--output-format", "png", "-o", folder.path,
+        ])
+        let graphic = try XCTUnwrap(parsed as? BundleExportGraphicSubcommand)
+        _ = try await graphic.export(events: CLIEventEmitter(enabled: false) { _ in })
+
+        let shared = folder.appendingPathComponent(ProvenanceRecorder.provenanceFilename)
+        let original = try Data(contentsOf: shared)
+        let figures = ["first.png", "chr1_999_2000.png"].map { folder.appendingPathComponent($0) }
+        let hashes = try figures.map { try ProvenanceFileHasher.sha256(of: $0) }
+        for figure in figures {
+            let adjacent = ProvenanceRecorder.fileSidecarURL(for: figure)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: adjacent.path))
+            let before = try XCTUnwrap(ProvenanceRecorder.findProvenanceEnvelope(for: figure))
+            XCTAssertEqual(before.sidecarURL.standardizedFileURL, shared.standardizedFileURL)
+            XCTAssertTrue(before.envelope.argv.contains("--regions-file"))
+        }
+
+        let output = folder.appendingPathComponent("exact.fastq")
+        let args = [
+            "--by-classifier", "--tool", "kraken2", "--result", result.path,
+            "--taxon", "10", "--taxon-scope", "exact", "-o", output.path,
+        ]
+        var command = try ExtractReadsSubcommand.parse(args)
+        command.testingRawArgs = args
+        try await command.run()
+
+        let lines = try String(contentsOf: output, encoding: .utf8).split(separator: "\n")
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(lines.first, "@g1")
+        let reads = try ProvenanceCommand.resolveProvenanceSource(output)
+        XCTAssertEqual(reads.sidecarURL.standardizedFileURL, ProvenanceRecorder.fileSidecarURL(for: output).standardizedFileURL)
+        XCTAssertEqual(reads.envelope.options.explicit["readCount"], .integer(1))
+        XCTAssertEqual(reads.envelope.outputs.first?.checksumSHA256, try ProvenanceFileHasher.sha256(of: output))
+        XCTAssertEqual(try figures.map { try ProvenanceFileHasher.sha256(of: $0) }, hashes)
+
+        let current = try XCTUnwrap(ProvenanceRecorder.loadEnvelope(from: folder))
+        XCTAssertTrue(current.argv.contains("--regions-file"), "Folder record now names \(current.workflowName)")
+        XCTAssertTrue(try Data(contentsOf: shared) == original, "The figures lost their original folder record")
+        for figure in figures {
+            let after = ProvenanceRecorder.findProvenanceEnvelope(for: figure)
+            XCTAssertEqual(after?.sidecarURL.standardizedFileURL, shared.standardizedFileURL, figure.lastPathComponent)
+            XCTAssertEqual(after?.envelope.argv.contains("--regions-file"), true, figure.lastPathComponent)
+        }
     }
 
     // MARK: - makeExtractionOptions flow-through

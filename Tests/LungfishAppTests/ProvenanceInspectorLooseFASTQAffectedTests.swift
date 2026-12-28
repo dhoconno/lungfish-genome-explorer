@@ -85,6 +85,12 @@ final class ProvenanceInspectorLooseFASTQAffectedTests: XCTestCase {
         )
         envelope.runtimeIdentity = ProvenanceRuntimeIdentity(appVersion: app)
         envelope.options = ProvenanceOptions(explicit: options)
+        // This test selects an actual file. Replace the fixture's placeholder digest at every output site.
+        let output = try ProvenanceFileDescriptor.file(url: fastq, format: .fastq, role: .output)
+        envelope.files = envelope.files.filter { $0.role != .output } + [output]
+        envelope.output = output
+        envelope.outputs = [output]
+        envelope.steps[0].outputs = [output]
         try ProvenanceJSON.encoder.encode(envelope).write(to: ProvenanceRecorder.fileSidecarURL(for: fastq))
         return fastq
     }

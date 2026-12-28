@@ -162,7 +162,7 @@ final class ProvenanceExportCommandTests: XCTestCase {
             argv: ["seqkit", "seq", dataURL.path],
             inputPath: "source.fastq",
             outputPath: dataURL.path
-        )
+        ).focusedOnOutput(try .file(url: dataURL, format: .fastq, role: .output))
         try ProvenanceJSON.encoder.encode(envelope).write(to: sidecarURL, options: .atomic)
 
         let command = try ProvenanceCommand.ExportSubcommand.parse([
