@@ -1,6 +1,6 @@
 # Saved Operations list, format version 1
 
-Lungfish Genome Explorer (LGE) keeps the Operations list of each project inside the project. The list comes back after the project closes and opens again, after a relaunch and in a copy of the project folder, and each row stays until a person clears it. Each row is two files. The types are `PersistedOperationRecord` (`Sources/LungfishKit/PersistedOperationRecord.swift`) and `PersistedOperationLog` (`Sources/LungfishKit/PersistedOperationLog.swift`), and the store that reads and writes them follows this page.
+Lungfish Genome Explorer (LGE) keeps the Operations list of each project inside the project. The list comes back after the project closes and opens again, after a relaunch and in a copy of the project folder, and each row stays until a person clears it. Each saved row has a record and may have a separate log. The types are `PersistedOperationRecord` (`Sources/LungfishKit/PersistedOperationRecord.swift`) and `PersistedOperationLog` (`Sources/LungfishKit/PersistedOperationLog.swift`), and the store that reads and writes them follows this page.
 
 ## Where the files are
 
@@ -61,10 +61,12 @@ Each entry holds `timestamp` (a time), `level` (`debug`, `info`, `warning` or `e
 | --- | --- | --- |
 | Begin | The record, with state `running` | A running row |
 | A log line or a progress update | Nothing | Nothing to recover |
-| An end | The log first, then the record again with `hasSavedLog` true. The record is the commit point | The old record. A reader treats the log as absent until the record says `hasSavedLog` |
+| A job ends while the recorder is attached to the project | The log first, then the record with `hasSavedLog` true if the log was saved. The record is the commit point | The old record. A reader treats the log as absent until the record says `hasSavedLog` |
 | The quit or close flush | The record of each row still running or cancelling, with the flush time as `finishedAt` and the flush's `stopMark` | The row reads as a crash |
 | Clear | A delete of the record, then of the log | A log with no record |
 | An open that may write | A delete of each log that has no record. `DurableReplace` recovery removes the stages a stopped write left (`Sources/LungfishCore/Storage/DurableReplace.swift:76-80`) | Nothing to recover |
+
+When a job ends while the [recorder](../../Sources/LungfishKit/OperationCenter+SavedHistory.swift) is detached from the project, it queues no update or log. If a worker acknowledges cancellation during that time, the saved `cancelling` record keeps its `projectClose` mark and loads as Interrupted. If the recorder reattaches first, the live row stays Cancelling until acknowledgement. The recorder can then save `cancelled` without a close mark.
 
 Every publication goes through `DurableReplace` and every rename through `PortableRename`, as `docs/contracts/EXTERNAL-VOLUMES.md` sets. A write stages `.<name>.lungfish-stage-<UUID>` beside its target, and on exFAT it rotates through a `.lungfish-swap-` tombstone.
 
@@ -118,11 +120,11 @@ A project opens read-only when another process holds its lock or a project file 
 
 ## What a store refuses
 
-A store reads and writes only while every row of this table holds. When one fails, it keeps the rows in memory, writes nothing, logs one line and tells the panel that the list is not saved.
+A read-only session can load saved records. The store checks permission to write when it processes a pending change.
 
 | Check | What the store does |
 | --- | --- |
-| The project is writable, its volume is present and this process holds the writer lease (`ProjectStore.swift:404-410`), read before each write | An end that arrives after the project closed or the lease went writes nothing |
+| The project is writable, its volume is present and this process holds the writer lease | If this check fails, the [store](../../Sources/LungfishKit/OperationHistoryStore+Files.swift) skips the write, logs the refusal and tells the panel that the list is not saved |
 | `.lungfish` and `operations/` are real folders | The store checks each with `lstat` and neither reads from nor writes into a symbolic link |
 | The project root exists | The store never calls `createDirectory` on the root or above it, and makes `.lungfish/operations/` only under a root whose lease it holds |
 | A file holds the `formatVersion` this build reads | A file of a newer version is never overwritten or deleted. A log is an orphan only when no `<recordID>.json` file exists, whatever that file's version, so a log beside a record this build cannot read stays |
