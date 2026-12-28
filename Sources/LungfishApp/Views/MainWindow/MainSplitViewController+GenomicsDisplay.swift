@@ -13,44 +13,9 @@ import os.log
 extension MainSplitViewController {
     /// Display genomics file - cache-first, then load via DocumentManager.
     func displayGenomicsFile(url: URL) {
-        // FASTQ bundles use the streaming statistics dashboard
-        if FASTQBundle.isBundleURL(url) {
-            loadFASTQDatasetInBackground(sourceURL: url)
-            return
-        }
-
-        // Naked FASTQ files in the project: auto-bundle in place, then display the bundle
-        if FASTQBundle.isFASTQFileURL(url),
-           !FASTQBundle.isBundleURL(url.deletingLastPathComponent()) {
-            guard canWriteProjectOutputs(workflowName: "FASTQ import") else {
-                loadFASTQDatasetInBackground(sourceURL: url)
-                return
-            }
-            let parentDir = url.deletingLastPathComponent()
-            let baseName = FASTQBundle.deriveBaseName(from: url)
-            let bundleURL = parentDir.appendingPathComponent("\(baseName).\(FASTQBundle.directoryExtension)")
-
-            // If bundle already exists (e.g. from a previous partial import), just display it
-            if FASTQBundle.isBundleURL(bundleURL) {
-                loadFASTQDatasetInBackground(sourceURL: bundleURL)
-                return
-            }
-
-            do {
-                _ = try FASTQAutoBundleWorkflow.wrapNakedFASTQ(sourceURL: url, bundleURL: bundleURL)
-                mainSplitLogger.info("displayGenomicsFile: Auto-bundled naked FASTQ \(url.lastPathComponent) → \(bundleURL.lastPathComponent)")
-                sidebarController.requestReloadFromFilesystem()
-                loadFASTQDatasetInBackground(sourceURL: bundleURL)
-            } catch {
-                mainSplitLogger.error("displayGenomicsFile: Failed to auto-bundle FASTQ: \(error)")
-                // Fall back to displaying naked file
-                loadFASTQDatasetInBackground(sourceURL: url)
-            }
-            return
-        }
-
-        // FASTQ file inside a bundle — just display it
-        if FASTQBundle.resolvePrimaryFASTQURL(for: url) != nil {
+        // Selection is read-only. The loose file and a same-name bundle can hold
+        // different samples. Keep the exact selection for both the viewer and Inspector.
+        if FASTQBundle.isBundleURL(url) || FASTQBundle.isFASTQFileURL(url) {
             loadFASTQDatasetInBackground(sourceURL: url)
             return
         }
@@ -337,13 +302,14 @@ extension MainSplitViewController {
         let bundleDisplayMeta = FASTQBundle.isBundleURL(standardizedSourceURL)
             ? FASTQMetadataStore.load(for: standardizedSourceURL)
             : nil
-        let cachedStatisticsMeta = statisticsCacheURL.flatMap {
+        // A standalone file can replace another sample without changing its name or
+        // size. Its adjacent metadata has no binding to the selected bytes.
+        let isBundled = FASTQBundle.isBundleURL(standardizedSourceURL)
+            || FASTQBundle.isBundleURL(standardizedSourceURL.deletingLastPathComponent())
+        let cachedStatisticsMeta = isBundled ? (statisticsCacheURL.flatMap {
             FASTQMetadataStore.load(for: $0)
-        } ?? bundleDisplayMeta ?? demuxSummaryMeta
-        let displayMeta = cachedStatisticsMeta
-            ?? FASTQMetadataStore.load(for: fastqURL)
-            ?? bundleDisplayMeta
-            ?? demuxSummaryMeta
+        } ?? bundleDisplayMeta ?? demuxSummaryMeta) : nil
+        let displayMeta = isBundled ? (cachedStatisticsMeta ?? FASTQMetadataStore.load(for: fastqURL)) : nil
         let payloadStamp = resolvedFASTQURLs.map { url -> String in
             var info = stat() // follows links, and inode and ctime catch a same-size copy
             return stat(url.path, &info) == 0 ? "\(url.path)|\(info.st_dev)|\(info.st_ino)|\(info.st_size)|\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)|\(info.st_ctimespec.tv_sec).\(info.st_ctimespec.tv_nsec)" : url.path

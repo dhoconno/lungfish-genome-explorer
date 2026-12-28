@@ -232,7 +232,13 @@ final class ProvenanceOlderRecordFormatTests: XCTestCase {
                 XCTAssertNotEqual(model.audit.status, .legacy, "\(item.id) is not older")
                 XCTAssertFalse(titles(model).contains(olderTitle), "\(item.id) is not older")
             }
-            XCTAssertEqual(model.audit, ProvenanceCoverageMonitor().audit(model.currentItem!), "\(item.id): audit and lookup agree")
+            // The corpus selects a folder for its root record and a file for an adjacent record.
+            let expectsCheck = materialized.sidecar.lastPathComponent != ProvenanceCompatCorpus.sidecarFilename
+            var expected = ProvenanceCoverageMonitor().audit(model.currentItem!)
+            XCTAssertFalse(expected.checkedSelectedOutput, "\(item.id): coverage must not check file bytes")
+            XCTAssertEqual(model.audit.checkedSelectedOutput, expectsCheck, "\(item.id): selected output check")
+            expected.checkedSelectedOutput = expectsCheck
+            XCTAssertEqual(model.audit, expected, "\(item.id): audit and lookup agree")
             XCTAssertFalse(titles(model).contains("Legacy provenance"), "\(item.id)")
         }
         XCTAssertEqual(older, 5, "The corpus holds three bare runs and two primitive records.")

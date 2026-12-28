@@ -195,7 +195,7 @@ final class ProvenanceReadOnlyTests: XCTestCase {
             ProvenanceInspectableItem(
                 url: gff3, sidebarType: .annotation, contentMode: .genomics, displayName: "MN908947.3.gff3"
             ),
-            in: project
+            in: project, expectSelectedOutputCheck: true
         )
 
         XCTAssertEqual(model.resolvedSidecarURL?.lastPathComponent, sidecarName)
@@ -244,7 +244,7 @@ final class ProvenanceReadOnlyTests: XCTestCase {
             ProvenanceInspectableItem(
                 url: gff3, sidebarType: .annotation, contentMode: .genomics, displayName: "MN908947.3.gff3"
             ),
-            in: project
+            in: project, expectSelectedOutputCheck: true
         )
 
         XCTAssertEqual(Data(model.rawJSON.utf8), try Data(contentsOf: sidecar))
@@ -408,6 +408,10 @@ final class ProvenanceReadOnlyTests: XCTestCase {
         try place(Data("old".utf8), at: root.appendingPathComponent("edited.txt"))
         try place(Data("gone".utf8), at: root.appendingPathComponent("removed.txt"))
         try place(Data("mode".utf8), at: root.appendingPathComponent("mode.txt"))
+        // A private test runner may already create files with mode 600.
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o400], ofItemAtPath: root.appendingPathComponent("mode.txt").path
+        )
         try FileManager.default.createSymbolicLink(at: retargeted, withDestinationURL: kept)
         for name in ["kept.txt", "dated.txt", "edited.txt", "removed.txt", "mode.txt"] {
             try FileManager.default.setAttributes(
@@ -455,6 +459,7 @@ final class ProvenanceReadOnlyTests: XCTestCase {
     private func assertReadingLeavesProjectUnchanged(
         _ item: ProvenanceInspectableItem,
         in project: URL,
+        expectSelectedOutputCheck: Bool = false,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async throws -> ProvenanceInspectorViewModel {
@@ -472,7 +477,11 @@ final class ProvenanceReadOnlyTests: XCTestCase {
             "Reading the provenance of \(item.url?.lastPathComponent ?? "the item") changed the project.",
             file: file, line: line
         )
-        XCTAssertEqual(audited, model.audit, "The audit and the lookup disagree.", file: file, line: line)
+        XCTAssertFalse(audited.checkedSelectedOutput, file: file, line: line)
+        XCTAssertEqual(model.audit.checkedSelectedOutput, expectSelectedOutputCheck, file: file, line: line)
+        var expected = audited
+        expected.checkedSelectedOutput = expectSelectedOutputCheck
+        XCTAssertEqual(expected, model.audit, "The audit and the lookup disagree.", file: file, line: line)
         return model
     }
 

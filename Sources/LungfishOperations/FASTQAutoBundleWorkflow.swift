@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Lungfish Contributors
 // SPDX-License-Identifier: MIT
 
+import Darwin
 import Foundation
 import LungfishCore
 import LungfishIO
@@ -14,6 +15,7 @@ package struct FASTQAutoBundleResult: Sendable {
 }
 
 enum FASTQAutoBundleError: Error, LocalizedError, Sendable, Equatable {
+    case publishedNeedsReview(String)
     case sourceIsNotFASTQ(String)
     case sourceAlreadyInsideBundle(String)
     case destinationExists(String)
@@ -22,6 +24,8 @@ enum FASTQAutoBundleError: Error, LocalizedError, Sendable, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .publishedNeedsReview(let path):
+            return "The bundle was published, but its ownership or the original record changed. Check both locations before retrying: \(path)"
         case .sourceIsNotFASTQ(let path):
             return "Source is not a FASTQ file: \(path)"
         case .sourceAlreadyInsideBundle(let path):
@@ -69,21 +73,44 @@ package enum FASTQAutoBundleWorkflow {
         let sourceMetadataURL = FASTQMetadataStore.metadataURL(for: sourceURL)
         let finalPayloadURL = bundleURL.appendingPathComponent(sourceURL.lastPathComponent)
         let finalMetadataURL = bundleURL.appendingPathComponent(sourceMetadataURL.lastPathComponent)
-        let stagingBundleURL = stagingBundleURL(for: bundleURL)
-        let stagingPayloadURL = stagingBundleURL.appendingPathComponent(sourceURL.lastPathComponent)
-        let stagingMetadataURL = stagingBundleURL.appendingPathComponent(sourceMetadataURL.lastPathComponent)
         let runClock = ProvenanceRunClock()
+        let recordURL = ProvenanceRecorder.fileSidecarURL(for: sourceURL)
+        let parent = try FileSystemObjectIdentity.noFollow(parentURL)
+        // Never split a signed record from its companion files or migrate a linked input.
+        for url in [sourceURL, sourceMetadataURL] + ProvenancePublicationArtifacts.fileSidecarArtifacts(for: sourceURL) {
+            var info = stat()
+            if lstat(url.path, &info) != 0, errno == ENOENT { continue }
+            guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+                  UInt64(truncatingIfNeeded: info.st_dev) == parent.device,
+                  url == sourceURL || url == sourceMetadataURL || url == recordURL else {
+                throw FASTQAutoBundleError.sourceProvenanceDoesNotDescribeSource(sourceURL.path)
+            }
+        }
+        let recordStamp = ProvenanceFileStamp(url: recordURL)
         let sourceDescriptor = try ProvenanceFileDescriptor.file(url: sourceURL, format: .fastq, role: .input)
         let sourceEnvelope = try loadSourceProvenanceEnvelope(for: sourceURL)
+        if let sourceEnvelope {
+            // Rewriting a step is only valid for the exact output whose bytes we verified.
+            // The Inspector can show a renamed pair, but bundling would rewrite its history.
+            let outputs = sourceEnvelope.outputs + [sourceEnvelope.output].compactMap { $0 }
+                + sourceEnvelope.steps.flatMap(\.outputs) + sourceEnvelope.files.filter { $0.role == .output }
+            guard sourceEnvelope.signatures.isEmpty, sourceEnvelope.priorSignatures.isEmpty,
+                  sourceEnvelope.legacyRun == nil, Set(outputs.map(\.path)).count == 1,
+                  outputs.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL == sourceURL }),
+                  recordStamp != nil else {
+                throw FASTQAutoBundleError.sourceProvenanceDoesNotDescribeSource(sourceURL.path)
+            }
+            try sourceEnvelope.validateOutputFile(at: sourceURL, recordURL: recordURL)
+        }
+        guard recordStamp == ProvenanceFileStamp(url: recordURL) else {
+            throw FASTQAutoBundleError.sourceProvenanceDoesNotDescribeSource(sourceURL.path)
+        }
         let sourceHadMetadata = fileManager.fileExists(atPath: sourceMetadataURL.path)
 
+        var stage = try StagedReadExtractionBundle(destination: bundleURL)
         do {
-            try fileManager.createDirectory(at: stagingBundleURL, withIntermediateDirectories: true)
-            try fileManager.moveItem(at: sourceURL, to: stagingPayloadURL)
-            if sourceHadMetadata {
-                try fileManager.moveItem(at: sourceMetadataURL, to: stagingMetadataURL)
-            }
-            try fileManager.moveItem(at: stagingBundleURL, to: bundleURL)
+            try stage.movePayloads(sourceHadMetadata ? [sourceURL, sourceMetadataURL] : [sourceURL],
+                                   fileManager: fileManager)
 
             let completedAt = runClock.now
             let envelope = try provenanceEnvelope(
@@ -91,33 +118,44 @@ package enum FASTQAutoBundleWorkflow {
                 sourceDescriptor: sourceDescriptor,
                 sourceURL: sourceURL,
                 bundleURL: bundleURL,
+                stagedIn: stage.directory,
                 payloadURL: finalPayloadURL,
                 metadataURL: sourceHadMetadata ? finalMetadataURL : nil,
                 startedAt: runClock.startedAt,
                 completedAt: completedAt,
                 runtimeIdentity: runtimeIdentity
             )
-            try provenanceWriter.write(envelope, to: bundleURL)
-            removeObsoleteSourceSidecar(for: sourceURL, fileManager: fileManager)
-            return FASTQAutoBundleResult(
-                bundleURL: bundleURL,
-                payloadURL: finalPayloadURL,
-                provenanceURL: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
-            )
+            // Write only inside our private directory, using the final URLs for all records.
+            try provenanceWriter.write(envelope, to: stage.directory, bundleLayoutRoot: bundleURL)
+            guard recordStamp == ProvenanceFileStamp(url: recordURL) else {
+                throw FASTQAutoBundleError.sourceProvenanceDoesNotDescribeSource(sourceURL.path)
+            }
+            try stage.publish()
         } catch {
-            rollback(
-                sourceURL: sourceURL,
-                sourceMetadataURL: sourceMetadataURL,
-                stagingBundleURL: stagingBundleURL,
-                stagingPayloadURL: stagingPayloadURL,
-                stagingMetadataURL: stagingMetadataURL,
-                finalBundleURL: bundleURL,
-                finalPayloadURL: finalPayloadURL,
-                finalMetadataURL: finalMetadataURL,
-                fileManager: fileManager
-            )
-            throw error
+            try stage.restore(after: error, payloadFirst: true)
         }
+
+        // Publication succeeded. A subsequent conflict must never roll back the
+        // published directory or recursively remove a new occupant of the old path.
+        guard stage.ownsPublishedDirectory else { throw FASTQAutoBundleError.publishedNeedsReview(bundleURL.path) }
+        if let recordStamp {
+            var info = stat()
+            for url in [sourceURL] + ProvenancePublicationArtifacts.fileSidecarArtifacts(for: sourceURL)
+            where url != recordURL {
+                guard lstat(url.path, &info) != 0, errno == ENOENT else {
+                    throw FASTQAutoBundleError.publishedNeedsReview(recordURL.path)
+                }
+            }
+            guard lstat(recordURL.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+                  recordStamp == ProvenanceFileStamp(url: recordURL), unlink(recordURL.path) == 0 else {
+                throw FASTQAutoBundleError.publishedNeedsReview(recordURL.path)
+            }
+        }
+        return FASTQAutoBundleResult(
+            bundleURL: bundleURL,
+            payloadURL: finalPayloadURL,
+            provenanceURL: bundleURL.appendingPathComponent(ProvenanceWriter.provenanceFilename)
+        )
     }
 
     private static func provenanceEnvelope(
@@ -125,6 +163,7 @@ package enum FASTQAutoBundleWorkflow {
         sourceDescriptor: ProvenanceFileDescriptor,
         sourceURL: URL,
         bundleURL: URL,
+        stagedIn directory: URL,
         payloadURL: URL,
         metadataURL: URL?,
         startedAt: Date,
@@ -137,14 +176,21 @@ package enum FASTQAutoBundleWorkflow {
             role: .output,
             originPath: sourceURL.path
         )
-        let payloadDescriptor = try ProvenanceFileDescriptor.file(
-            url: payloadURL,
-            format: .fastq,
-            role: .output,
-            originPath: sourceURL.path
-        )
+        func output(_ url: URL, format: FileFormat, origin: String? = nil) throws -> ProvenanceFileDescriptor {
+            let staged = directory.appendingPathComponent(url.lastPathComponent)
+            let file = try ProvenanceFileDescriptor.file(url: staged, format: format, role: .output)
+            return ProvenanceFileDescriptor(
+                path: url.path, checksumSHA256: file.checksumSHA256, fileSize: file.fileSize,
+                format: format, role: .output, originPath: origin
+            )
+        }
+        let payloadDescriptor = try output(payloadURL, format: .fastq, origin: sourceURL.path)
+        guard payloadDescriptor.checksumSHA256 == sourceDescriptor.checksumSHA256,
+              payloadDescriptor.fileSize == sourceDescriptor.fileSize else {
+            throw FASTQAutoBundleError.sourceProvenanceDoesNotDescribeSource(sourceURL.path)
+        }
         let metadataDescriptor = try metadataURL.map {
-            try ProvenanceFileDescriptor.file(url: $0, format: .json, role: .output)
+            try output($0, format: .json)
         }
         let outputs = [bundleDescriptor, payloadDescriptor] + (metadataDescriptor.map { [$0] } ?? [])
         let argv = [
@@ -182,7 +228,7 @@ package enum FASTQAutoBundleWorkflow {
         let rewrittenSourceEnvelope = try sourceEnvelope.map {
             let rewritten = try GUIImportedProvenanceRehydrator.rewriteOutputDescriptors(
                 in: $0,
-                pathMap: [sourceURL.path: payloadURL.path]
+                pathMap: [sourceURL.path: payloadURL.path], finalDescriptor: payloadDescriptor
             )
             try validateRewrittenSourceEnvelope(rewritten, sourceURL: sourceURL)
             return rewritten
@@ -243,53 +289,6 @@ package enum FASTQAutoBundleWorkflow {
             .map { URL(fileURLWithPath: $0.path).standardizedFileURL.path }
         if outputPaths.contains(sourcePath) {
             throw FASTQAutoBundleError.sourceProvenanceDoesNotDescribeSource(sourceURL.path)
-        }
-    }
-
-    private static func stagingBundleURL(for bundleURL: URL) -> URL {
-        let parentURL = bundleURL.deletingLastPathComponent()
-        let name = bundleURL.deletingPathExtension().lastPathComponent
-        return parentURL.appendingPathComponent(
-            ".\(name).\(UUID().uuidString).\(FASTQBundle.directoryExtension)",
-            isDirectory: true
-        )
-    }
-
-    private static func rollback(
-        sourceURL: URL,
-        sourceMetadataURL: URL,
-        stagingBundleURL: URL,
-        stagingPayloadURL: URL,
-        stagingMetadataURL: URL,
-        finalBundleURL: URL,
-        finalPayloadURL: URL,
-        finalMetadataURL: URL,
-        fileManager: FileManager
-    ) {
-        if fileManager.fileExists(atPath: finalPayloadURL.path),
-           !fileManager.fileExists(atPath: sourceURL.path) {
-            try? fileManager.moveItem(at: finalPayloadURL, to: sourceURL)
-        } else if fileManager.fileExists(atPath: stagingPayloadURL.path),
-                  !fileManager.fileExists(atPath: sourceURL.path) {
-            try? fileManager.moveItem(at: stagingPayloadURL, to: sourceURL)
-        }
-
-        if fileManager.fileExists(atPath: finalMetadataURL.path),
-           !fileManager.fileExists(atPath: sourceMetadataURL.path) {
-            try? fileManager.moveItem(at: finalMetadataURL, to: sourceMetadataURL)
-        } else if fileManager.fileExists(atPath: stagingMetadataURL.path),
-                  !fileManager.fileExists(atPath: sourceMetadataURL.path) {
-            try? fileManager.moveItem(at: stagingMetadataURL, to: sourceMetadataURL)
-        }
-
-        try? fileManager.removeItem(at: finalBundleURL)
-        try? fileManager.removeItem(at: stagingBundleURL)
-    }
-
-    private static func removeObsoleteSourceSidecar(for sourceURL: URL, fileManager: FileManager) {
-        let sidecarURL = ProvenanceRecorder.fileSidecarURL(for: sourceURL)
-        if fileManager.fileExists(atPath: sidecarURL.path) {
-            try? fileManager.removeItem(at: sidecarURL)
         }
     }
 

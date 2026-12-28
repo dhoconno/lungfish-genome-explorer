@@ -548,44 +548,34 @@ final class OperationRoutingTests: XCTestCase {
     }
 
     func testSidebarFileOperationsRehydrateScientificProvenanceAfterFinalPathChanges() throws {
-        // SidebarViewController.swift was split into focused files; read the
-        // combined source so methods that moved into an extension are still found.
         let source = combinedSidebarViewControllerSource()
-
-        let copyBody = try sourceFunctionBody(
-            named: "private func copyItems(_ sourceItems: [SidebarItem], toFolderURL destFolderURL: URL, at index: Int) -> Bool",
-            endingBefore: "private func uniqueDestinationURL",
-            in: source
-        )
-        XCTAssertTrue(copyBody.contains("rehydrateScientificProvenance"))
-
-        let renameBody = try sourceFunctionBody(
-            named: "private func performRename",
-            endingBefore: "@objc func duplicateSelectedSidebarItems",
-            in: source
-        )
-        XCTAssertTrue(renameBody.contains("rehydrateScientificProvenance"))
-
-        let duplicateBody = try sourceFunctionBody(
-            named: "@objc func duplicateSelectedSidebarItems",
-            endingBefore: "// MARK: - FASTQ Export",
-            in: source
-        )
-        XCTAssertTrue(duplicateBody.contains("rehydrateScientificProvenance"))
-
-        let moveBody = try sourceFunctionBody(
-            named: "private func moveItems(_ sourceItems: [SidebarItem], toFolderURL destFolderURL: URL, at index: Int) -> Bool",
-            endingBefore: "/// Copies an item to a new destination",
-            in: source
-        )
-        XCTAssertTrue(moveBody.contains("rehydrateScientificProvenance"))
-
-        let moveToFolderBody = try sourceFunctionBody(
-            named: "@objc private func contextMenuMoveToFolder",
-            endingBefore: "// Refresh sidebar",
-            in: source
-        )
-        XCTAssertTrue(moveToFolderBody.contains("rehydrateScientificProvenance"))
+        let drop = "(_ sourceItems: [SidebarItem], toFolderURL destFolderURL: URL, at index: Int) -> Bool"
+        let routes = [
+            ("private func copyItems" + drop, "copy", "sourceURL", "destURL"),
+            ("private func performRename", "rename", "url", "newURL"),
+            ("@objc func duplicateSelectedSidebarItems", "copy", "url", "newURL"),
+            ("private func moveItems" + drop, "move", "sourceURL", "destURL"),
+            ("@objc private func contextMenuMoveToFolder", "move", "sourceURL", "finalURL"),
+        ]
+        for (method, action, origin, destination) in routes {
+            // Stop at this method's closing brace, independent of the next helper's visibility.
+            let body = try sourceFunctionBody(named: method, endingBefore: "\n    }", in: source)
+            let lines = body.split(separator: "\n").map { String($0).trimmingCharacters(in: .whitespaces) }
+            let enqueue = "if try recorded.enqueueIfRecorded(from: \(origin), to: \(destination))"
+            let submit = "submitRecordedTransfers(recorded)"
+            let dispatch = action == "rename" ? [enqueue + " {", submit, "return", "}"] : [enqueue + " { continue }"]
+            let operation = action == "copy" ? "copyItem" : "moveItem"
+            let fallback = [
+                "try FileManager.default.\(operation)(at: \(origin), to: \(destination))",
+                "rehydrateScientificProvenance(from: \(origin), to: \(destination))",
+            ]
+            let start = try XCTUnwrap(lines.firstIndex(of: dispatch[0]), "Missing recorded-file branch in \(method)")
+            XCTAssertTrue(lines[..<start].contains("var recorded = SidebarRecordedTransfers(.\(action))"), method)
+            XCTAssertTrue(lines[start...].starts(with: dispatch + fallback), method)
+            if action != "rename" {
+                XCTAssertTrue(lines.dropFirst(start + dispatch.count + fallback.count).contains(submit), method)
+            }
+        }
     }
 
     func testCLIImportPathDoesNotOverwriteCLIWrittenProvenanceWithEmptyAppRun() throws {
