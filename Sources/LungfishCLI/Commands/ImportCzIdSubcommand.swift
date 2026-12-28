@@ -216,9 +216,14 @@ extension ImportCommand {
 /// A private sibling holds the unpublished directory. Only payload moves into the public namespace.
 private final class CzIdImportStage {
     struct Unavailable: LocalizedError {
-        var errorDescription: String? {
+        var errorDescription: String? =
             "Could not publish the CZ-ID result. Check the Classifications folder and its permissions."
-        }
+
+        static let lockOccupied = Unavailable(
+            errorDescription: "A CZ-ID import lock already exists for this sample. "
+                + "Wait for other imports to finish, then retry. "
+                + "If the lock persists, keep this project intact and import into a new project."
+        )
     }
 
     let payload: URL
@@ -247,8 +252,13 @@ private final class CzIdImportStage {
         try verify()
     }
 
-    private func createDirectory(_ directory: Int32, _ leaf: String, _ mode: mode_t) throws -> Int32 {
-        guard Darwin.mkdirat(directory, leaf, mode) == 0 else { throw Unavailable() }
+    private func createDirectory(
+        _ directory: Int32, _ leaf: String, _ mode: mode_t, onExists: Unavailable = Unavailable()
+    ) throws -> Int32 {
+        guard Darwin.mkdirat(directory, leaf, mode) == 0 else {
+            if errno == EEXIST { throw onExists }
+            throw Unavailable()
+        }
         var created = stat()
         guard Darwin.fstatat(directory, leaf, &created, AT_SYMLINK_NOFOLLOW) == 0,
               created.st_mode & S_IFMT == S_IFDIR else { throw Unavailable() }
@@ -293,7 +303,7 @@ private final class CzIdImportStage {
         if PortableRename.isUnsupportedExclusiveRename(code) {
             // Serialize the reservation fallback per destination without lengthening its leaf name.
             let lockName = ".cz-id-" + destination.deletingPathExtension().lastPathComponent + ".lock"
-            let lock = try createDirectory(parent, lockName, 0o700)
+            let lock = try createDirectory(parent, lockName, 0o700, onExists: .lockOccupied)
             defer {
                 if matches(lock, in: parent, named: lockName) {
                     Darwin.unlinkat(parent, lockName, AT_REMOVEDIR)

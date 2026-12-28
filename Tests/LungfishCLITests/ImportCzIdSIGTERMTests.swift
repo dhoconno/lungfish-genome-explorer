@@ -154,7 +154,7 @@ final class ImportCzIdSIGTERMTests: XCTestCase {
         )
         let parent = project.appendingPathComponent("Classifications", isDirectory: true)
         let bundle = parent.appendingPathComponent("Held-Sample.lungfishtax", isDirectory: true)
-        let reached = await waitUntil(timeout: .seconds(60), pollInterval: .milliseconds(20)) {
+        let reached = await waitUntil(budget: .lookup, pollInterval: .milliseconds(20)) {
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path) else { return false }
             let prefix = ".cz-id-"
             let stages = names.filter {
