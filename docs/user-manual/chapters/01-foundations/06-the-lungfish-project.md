@@ -466,7 +466,17 @@ Click **Log** on a row to see the details below the list. For a job that runs th
 
 <!-- SHOT: operations-panel-row -->
 
-The panel lists the current session’s jobs. When you reopen a project, LGE can also list an unfinished run as **Interrupted**. A BLAST search that NCBI is still holding keeps its row after you quit and reopen LGE, as [Follow a search that NCBI holds](../06-classification/06-blast-verification.md#follow-a-search-that-ncbi-holds) explains. **Clear Completed** at the foot of the panel, also in the **Operations** menu, removes finished rows. **Operations > Cancel All Operations** stops every running job after asking you to confirm. The provenance record stays with the result after the Operations Panel row is cleared or LGE relaunches.
+When you reopen a project, the panel shows its saved rows, including finished jobs. Seeing a row in the current session does not confirm that LGE saved it. Check the bottom of the project’s panel for a warning if the project is read-only or LGE couldn’t save the list. Jobs outside a project, such as tool installs, stay only for this session. LGE keeps the 20 most recent finished rows for those jobs.
+
+**If you use Stable 2026.11.27 or 2026.12.7**, choose **File > Open Project Folder…** or **File > Open Recent** to open another project in a separate window. Let jobs finish before you close the first project. If you have several windows for that project, close the ones marked **(Read Only)** first.
+
+These versions can miss a recently finished job and its log when a new project replaces the first in the same window. This can also happen if you close the last writable window while a read-only copy stays open.
+
+**If a job is missing**, reopen the project and choose **Operations > Show Operations Panel**. Look for the output in the project or the folder you chose. Keep the files and check that they belong to the intended run. A missing row alone does not mean the job failed. Don’t repeat a job just to replace the row or log.
+
+Reopening a project does not restart an **Interrupted** analysis. A BLAST search that NCBI is still holding keeps its row after you quit and reopen LGE, as [Follow a search that NCBI holds](../06-classification/06-blast-verification.md#follow-a-search-that-ncbi-holds) explains.
+
+Check **Log** before clearing a row. Long logs can omit entries. **Clear Completed** at the foot of the panel or in the **Operations** menu removes finished rows, including failures. Rows linked to partial output stay while that output is on disk. In a writable project, clearing a saved row also removes its saved log. Clearing a row leaves the result’s provenance record in place. **Operations > Cancel All Operations** asks for confirmation before cancelling running jobs across all projects.
 
 Right-click a row to see the actions available for that job and status. You can also use **Actions** in the details pane or **Operations > Selected Operation**. The shortcuts are Cmd-Opt-C for **Copy CLI Command**, Cmd-Opt-L for **View Log**, and Cmd-Opt-O for **Reveal Output Files**.
 
